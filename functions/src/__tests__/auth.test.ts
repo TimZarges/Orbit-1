@@ -218,4 +218,35 @@ describe("sanitizeExportValue (Art. 20 DSGVO Datenschutz-Filter)", () => {
     expect(cleaned.plannedWorkouts).toHaveLength(1);
     expect(cleaned.plannedWorkouts[0].nutrition.fluidsMlPerHour).toBe(750);
   });
+
+  it("erhält Chats, Kommentare und Mitteilungen im Art.-20-Export und entfernt Secrets", () => {
+    const cleaned = sanitizeExportValue({
+      chats: [
+        {
+          id: "ath_coach",
+          status: "ACTIVE",
+          messages: [
+            {
+              id: "m1",
+              type: "ACTIVITY_SHARE",
+              text: "Super Block!",
+              attachedActivityId: "act_1",
+              accessToken: "secret_should_vanish",
+            },
+          ],
+        },
+      ],
+      comments: [
+        { id: "c1", text: "Konstante Watt!", sharedToChat: true },
+      ],
+      notifications: [
+        { id: "n1", type: "CHAT_MESSAGE", title: "Neue Nachricht", isRead: false },
+      ],
+    }) as Record<string, any>;
+
+    expect(cleaned.chats[0].messages[0].attachedActivityId).toBe("act_1");
+    expect(cleaned.chats[0].messages[0].accessToken).toBeUndefined();
+    expect(cleaned.comments[0].sharedToChat).toBe(true);
+    expect(cleaned.notifications[0].type).toBe("CHAT_MESSAGE");
+  });
 });

@@ -1,20 +1,39 @@
+/// Datei-Header: `lib/features/notifications/models/app_notification.dart`
+/// Zweck: Datenmodell für In-App-Mitteilungen (`users/{uid}/notifications/{id}`)
+/// in ORBIT V2.0.0 Phase 2.6 (Chat-Nachrichten, erkannte PRs, geplante Trainings,
+/// absolvierte Einheiten, Einheits-Kommentare sowie Schwellenwert-/Sync-Hinweise).
+/// Architektur-Einordnung: Modellschicht (`lib/features/notifications/models/`).
+library;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// Typen von System- und Trainings-Benachrichtigungen in der ORBIT-Applikation.
+/// Typen von In-App-Mitteilungen in ORBIT (V1 + V2.0.0 Phase 2.6).
 enum NotificationType {
+  /// Neue 1:1-Chat-Nachricht von Coach oder Athlet.
+  chatMessage,
+
+  /// Neuer persönlicher Rekord (z. B. 5-Min-Power, 5-km-Bestzeit).
+  prAchieved,
+
+  /// Neues geplantes Training vom Coach im Kalender.
+  workoutPlanned,
+
+  /// Neue absolvierte Trainingseinheit (z. B. für den Coach).
+  activityCompleted,
+
+  /// Neuer Kommentar an einer absolvierten oder geplanten Einheit.
+  activityComment,
+
   /// Neuer sportwissenschaftlicher Schwellenwert erkannt (z. B. FTP, CSS).
   thresholdFound,
-
-  /// Neuer persönlicher Rekord (z. B. 5-Min-Power, 5-km-Pace).
-  prAchieved,
 
   /// Garmin-Synchronisation erfolgreich abgeschlossen.
   garminSynced,
 
-  /// Neues Workout vom Trainer zugewiesen.
+  /// Legacy-Typ: Neues Workout vom Trainer zugewiesen.
   workoutAssigned,
 
-  /// Kommentar des Trainers zu einem Workout.
+  /// Legacy-Typ: Kommentar des Trainers.
   coachComment,
 
   /// Allgemeine System- oder Sicherheitsmitteilung.
@@ -23,10 +42,18 @@ enum NotificationType {
   /// Wandelt den String-Code aus Firestore in das Enum um.
   static NotificationType fromString(String? val) {
     switch (val?.toUpperCase()) {
-      case 'THRESHOLD_FOUND':
-        return NotificationType.thresholdFound;
+      case 'CHAT_MESSAGE':
+        return NotificationType.chatMessage;
       case 'PR_ACHIEVED':
         return NotificationType.prAchieved;
+      case 'WORKOUT_PLANNED':
+        return NotificationType.workoutPlanned;
+      case 'ACTIVITY_COMPLETED':
+        return NotificationType.activityCompleted;
+      case 'ACTIVITY_COMMENT':
+        return NotificationType.activityComment;
+      case 'THRESHOLD_FOUND':
+        return NotificationType.thresholdFound;
       case 'GARMIN_SYNCED':
         return NotificationType.garminSynced;
       case 'WORKOUT_ASSIGNED':
@@ -41,10 +68,18 @@ enum NotificationType {
   /// Gibt den Firestore-kompatiblen String-Schlüssel zurück.
   String toDbString() {
     switch (this) {
-      case NotificationType.thresholdFound:
-        return 'THRESHOLD_FOUND';
+      case NotificationType.chatMessage:
+        return 'CHAT_MESSAGE';
       case NotificationType.prAchieved:
         return 'PR_ACHIEVED';
+      case NotificationType.workoutPlanned:
+        return 'WORKOUT_PLANNED';
+      case NotificationType.activityCompleted:
+        return 'ACTIVITY_COMPLETED';
+      case NotificationType.activityComment:
+        return 'ACTIVITY_COMMENT';
+      case NotificationType.thresholdFound:
+        return 'THRESHOLD_FOUND';
       case NotificationType.garminSynced:
         return 'GARMIN_SYNCED';
       case NotificationType.workoutAssigned:
@@ -57,50 +92,82 @@ enum NotificationType {
   }
 }
 
-/// Datenmodell für eine Mitteilung im ORBIT Notification Center.
-///
-/// Dient der zentralen Bündelung aller systemischen Ereignisse
-/// (PRs, Diagnostik, Garmin-Sync, Coaching-Updates) getrennt vom 1:1 Coach-Chat.
+/// Datenmodell für eine In-App-Mitteilung (`users/{uid}/notifications/{id}`).
 class AppNotification {
   /// Eindeutige ID des Dokuments.
   final String id;
 
-  /// Überschrift der Mitteilung.
+  /// Deutsche Überschrift der Mitteilung (Standard).
   final String title;
 
-  /// Fließtext oder Details.
+  /// Optionale englische Überschrift der Mitteilung.
+  final String? titleEn;
+
+  /// Deutscher Fließtext oder Details.
   final String body;
 
-  /// Typ der Mitteilung für Icon und Farbkodierung.
+  /// Optionaler englischer Fließtext.
+  final String? bodyEn;
+
+  /// Typ der Mitteilung für Icon und semantische Zuordnung.
   final NotificationType type;
 
-  /// Optionales Deep-Link-Ziel (z. B. `/diagnostics`, `/calendar`, `/activities/xyz`).
+  /// Optionales Deep-Link-Ziel (z. B. `/chat/...`, `/activities/...`, `/calendar`).
   final String? route;
 
-  /// Status, ob die Mitteilung bereits gelesen wurde.
+  /// Optionale Ziel-Dokument-ID (z. B. `chatId`, `activityId`, `workoutId`).
+  final String? targetId;
+
+  /// Optionaler Zieltyp (`CHAT`, `ACTIVITY`, `PLANNED_WORKOUT`, `PR`).
+  final String? targetType;
+
+  /// Status, ob die Mitteilung bereits gelesen wurde (synchron mit `isRead`).
   final bool read;
 
   /// Zeitstempel der Erstellung.
   final DateTime createdAt;
 
-  /// Erstellt eine AppNotification Instanz.
+  /// Erstellt eine [AppNotification]-Instanz.
   const AppNotification({
     required this.id,
     required this.title,
+    this.titleEn,
     required this.body,
+    this.bodyEn,
     required this.type,
     this.route,
+    this.targetId,
+    this.targetType,
     this.read = false,
     required this.createdAt,
   });
 
-  /// Erstellt eine Instanz aus Firestore-Daten.
+  /// Alias für `read` gemäß V2-Datenmodell (`isRead`).
+  bool get isRead => read;
+
+  /// Liefert den lokalisierten Titel passend zur gewählten App-Sprache.
+  String localizedTitle({required bool isEn}) {
+    if (isEn && titleEn != null && titleEn!.trim().isNotEmpty) {
+      return titleEn!.trim();
+    }
+    return title;
+  }
+
+  /// Liefert den lokalisierten Text passend zur gewählten App-Sprache.
+  String localizedBody({required bool isEn}) {
+    if (isEn && bodyEn != null && bodyEn!.trim().isNotEmpty) {
+      return bodyEn!.trim();
+    }
+    return body;
+  }
+
+  /// Erstellt eine Instanz aus einem Firestore-Dokument.
   factory AppNotification.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
     return AppNotification.fromMap(doc.id, data);
   }
 
-  /// Erstellt eine Instanz aus einer Map.
+  /// Erstellt eine Instanz aus einer Roh-Map.
   factory AppNotification.fromMap(String id, Map<String, dynamic> data) {
     DateTime created;
     final rawCreated = data['createdAt'];
@@ -112,45 +179,68 @@ class AppNotification {
       created = DateTime.now();
     }
 
+    final resolvedRead =
+        (data['isRead'] as bool?) ?? (data['read'] as bool?) ?? false;
+
     return AppNotification(
       id: id,
       title: data['title'] as String? ?? 'Mitteilung',
+      titleEn: data['titleEn'] as String?,
       body: data['body'] as String? ?? '',
+      bodyEn: data['bodyEn'] as String?,
       type: NotificationType.fromString(data['type'] as String?),
       route: data['route'] as String?,
-      read: data['read'] as bool? ?? false,
+      targetId: data['targetId'] as String?,
+      targetType: data['targetType'] as String?,
+      read: resolvedRead,
       createdAt: created,
     );
   }
 
-  /// Wandelt das Modell in eine speicherbare Firestore-Map um.
+  /// Wandelt das Modell in eine Firestore-kompatible Map um (`read` + `isRead` synchron).
   Map<String, dynamic> toMap() {
     return {
       'title': title,
+      if (titleEn != null && titleEn!.trim().isNotEmpty)
+        'titleEn': titleEn!.trim(),
       'body': body,
+      if (bodyEn != null && bodyEn!.trim().isNotEmpty) 'bodyEn': bodyEn!.trim(),
       'type': type.toDbString(),
-      if (route != null) 'route': route,
+      if (route != null && route!.trim().isNotEmpty) 'route': route!.trim(),
+      if (targetId != null && targetId!.trim().isNotEmpty)
+        'targetId': targetId!.trim(),
+      if (targetType != null && targetType!.trim().isNotEmpty)
+        'targetType': targetType!.trim(),
       'read': read,
+      'isRead': read,
       'createdAt': Timestamp.fromDate(createdAt),
     };
   }
 
-  /// Erzeugt eine Kopie mit veränderten Feldern.
+  /// Erzeugt eine Kopie mit gezielt geänderten Feldern.
   AppNotification copyWith({
     String? id,
     String? title,
+    String? titleEn,
     String? body,
+    String? bodyEn,
     NotificationType? type,
     String? route,
+    String? targetId,
+    String? targetType,
     bool? read,
     DateTime? createdAt,
   }) {
     return AppNotification(
       id: id ?? this.id,
       title: title ?? this.title,
+      titleEn: titleEn ?? this.titleEn,
       body: body ?? this.body,
+      bodyEn: bodyEn ?? this.bodyEn,
       type: type ?? this.type,
       route: route ?? this.route,
+      targetId: targetId ?? this.targetId,
+      targetType: targetType ?? this.targetType,
       read: read ?? this.read,
       createdAt: createdAt ?? this.createdAt,
     );

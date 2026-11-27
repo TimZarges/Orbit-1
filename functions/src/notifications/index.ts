@@ -56,6 +56,74 @@ export function isQuietTime(
 }
 
 /**
+ * Zulässige In-App-Mitteilungstypen für ORBIT V2.0.0 Phase 2.6.
+ */
+export type InAppNotificationType =
+  | "CHAT_MESSAGE"
+  | "PR_ACHIEVED"
+  | "WORKOUT_PLANNED"
+  | "ACTIVITY_COMPLETED"
+  | "ACTIVITY_COMMENT"
+  | "THRESHOLD_FOUND"
+  | "GARMIN_SYNCED"
+  | "WORKOUT_ASSIGNED"
+  | "COACH_COMMENT"
+  | "SYSTEM";
+
+/**
+ * Schreibt eine strukturierte, zweisprachige In-App-Mitteilung in
+ * `users/{recipientId}/notifications` (ORBIT V2.0.0 Phase 2.6).
+ *
+ * Was: Erzeugt das Mitteilungsdokument mit `read: false`, `isRead: false`,
+ * Typ, DE/EN-Texten sowie Deep-Link-Route und Ziel-ID.
+ * Warum: Einheitlicher Server-Schreibpfad für Chat-, PR-, Planungs- und
+ * Kommentar-Benachrichtigungen ohne Client-Spoofing-Risiko.
+ */
+export async function createInAppNotification({
+  recipientId,
+  type,
+  title,
+  body,
+  titleEn,
+  bodyEn,
+  route,
+  targetId,
+  targetType,
+}: {
+  recipientId: string;
+  type: InAppNotificationType;
+  title: string;
+  body: string;
+  titleEn?: string;
+  bodyEn?: string;
+  route?: string;
+  targetId?: string;
+  targetType?: string;
+}): Promise<void> {
+  if (!recipientId) return;
+  const db = admin.firestore();
+  const payload: Record<string, unknown> = {
+    type,
+    title: title.slice(0, 200),
+    body: body.slice(0, 1000),
+    read: false,
+    isRead: false,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  };
+  if (titleEn) payload.titleEn = titleEn.slice(0, 200);
+  if (bodyEn) payload.bodyEn = bodyEn.slice(0, 1000);
+  if (route) payload.route = route.slice(0, 300);
+  if (targetId) payload.targetId = targetId.slice(0, 160);
+  if (targetType) payload.targetType = targetType.slice(0, 60);
+
+  await db
+    .collection("users")
+    .doc(recipientId)
+    .collection("notifications")
+    .add(payload);
+}
+
+/**
  * Sendet eine datenschutzkonforme Push-Benachrichtigung an einen Athleten oder Trainer.
  * Beachtet:
  * 1. Nutzer-Opt-in je Kategorie (`settings.notifications[category]`)

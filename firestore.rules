@@ -23,8 +23,14 @@ service cloud.firestore {
     // Collection: activities/{activityId}
     // Fields: athleteId, coachId, ...
     //
+    // Subcollection: activities/{activityId}/comments/{commentId}
+    // Fields: authorId, authorName, authorRole, text, sharedToChat, chatId, createdAt
+    //
     // Collection: plannedWorkouts/{workoutId}
     // Fields: athleteId, coachId, createdBy, localDate, sport, subSport, title, description, status, plannedDurationSec, plannedDistanceM, plannedLoad, intensity, structure, nutrition, activityId, completedActivityId, templateId, createdAt, updatedAt
+    //
+    // Subcollection: plannedWorkouts/{workoutId}/comments/{commentId}
+    // Fields: authorId, authorName, authorRole, text, sharedToChat, chatId, createdAt
     //
     // Subcollection: users/{uid}/aggregates/{date}
     // Fields: dailyLoad, ctl, atl, tsb, orbitScore, metricsVersion
@@ -48,7 +54,7 @@ service cloud.firestore {
     // Fields: athleteId, coachId, participants, lastMessage, updatedAt, unread, status
     //
     // Subcollection: chats/{chatId}/messages/{messageId}
-    // Fields: senderId, type, status, text, attachment, activityShare, createdAt
+    // Fields: senderId, type, status, text, attachment, activityShare, plannedWorkoutShare, attachedActivityId, attachedPlannedWorkoutId, createdAt
     //
     // Subcollection: chats/{chatId}/state/{uid}
     // Fields: lastReadAt
@@ -60,7 +66,7 @@ service cloud.firestore {
     // Fields: nextReminderAtUtc, nextWeeklySummaryAtUtc
     //
     // Subcollection: users/{uid}/notifications/{notificationId}
-    // Fields: title, body, type, route, read, readAt, createdAt
+    // Fields: title, body, titleEn, bodyEn, type, route, targetId, targetType, read, isRead, readAt, createdAt
     //
     // Collection: coachDashboard/{coachId}/athletes/{athleteId}
     // Fields: athleteId, coachId, name, avatarUrl, sport, formStatus, ctl, atl, tsb, compliance7d, actualLoad7d, plannedLoad7d, unreadMessagesCount, pendingProposalsCount, latestActivity, raceGoal, alert, updatedAt
@@ -294,19 +300,103 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid in chatId.split('_');
     }
 
+    /**
+     * Prüft, ob ein 1:1-Chat (`chats/{chatId}`) existiert und aktiv ist.
+     * Sperrt Schreibzugriffe sofort, wenn das Chat-Dokument `status == 'REVOKED'` trägt
+     * oder eine zugehörige Trainer-Verknüpfung (`coachLinks/{chatId}`) existiert und nicht
+     * mehr `status == 'ACTIVE'` hat (DSGVO-Sofortsperre nach Trennung).
+     */
     function isChatActive(chatId) {
       let chatPath = /databases/$(database)/documents/chats/$(chatId);
-      return exists(chatPath) && (!('status' in get(chatPath).data) || get(chatPath).data.status != 'REVOKED');
+      let linkPath = /databases/$(database)/documents/coachLinks/$(chatId);
+      return exists(chatPath) &&
+        (!('status' in get(chatPath).data) || get(chatPath).data.status != 'REVOKED') &&
+        (!exists(linkPath) || get(linkPath).data.status == 'ACTIVE');
     }
 
+    /**
+     * Validiert eine neue 1:1-Chatnachricht (`chats/{chatId}/messages/{messageId}`, 0 `let`-Variablen).
+     * Erlaubt neben Text-/Mediennachrichten auch eingebettete Trainings-Referenzen
+     * (`ACTIVITY_SHARE`, `WORKOUT_SHARE`, `attachedActivityId`, `attachedPlannedWorkoutId`,
+     * `activityShare`, `plannedWorkoutShare`), begrenzt Map-/Schlüsselgrößen (DoS-Schutz)
+     * und blockiert privilegierte Felder.
+     */
     function isValidMessageCreate(data) {
-      let hasRequired = 'senderId' in data && 'type' in data && 'status' in data;
-      let typeOk = data.type in ['TEXT', 'IMAGE', 'FILE', 'ACTIVITY_SHARE'];
-      let statusOk = data.status == 'SENT';
-      let textOk = !('text' in data) || checkStringSize(data.text, 0, 10000);
-      let attachmentOk = !('attachment' in data) || data.attachment is map;
-      let activityShareOk = !('activityShare' in data) || data.activityShare is map;
-      return hasRequired && typeOk && statusOk && textOk && attachmentOk && activityShareOk;
+      return
+        // Pflichtfelder und zulässige Nachrichtentypen inkl. Workout-Referenzen
+        'senderId' in data &&
+        'type' in data &&
+        'status' in data &&
+        data.type in ['TEXT', 'IMAGE', 'FILE', 'ACTIVITY_SHARE', 'WORKOUT_SHARE'] &&
+        data.status == 'SENT' &&
+        // Optionaler Nachrichtentext mit Längenbegrenzung gegen DoS
+        (!('text' in data) || checkOptionalStringSize(data.text, 0, 10000)) &&
+        // Optionale IDs eingebetteter Aktivitäten oder geplanter Trainings
+        (!('attachedActivityId' in data) || checkOptionalStringSize(data.attachedActivityId, 1, 128)) &&
+        (!('attachedPlannedWorkoutId' in data) || checkOptionalStringSize(data.attachedPlannedWorkoutId, 1, 128)) &&
+        // Optionale Anhänge / Vorschau-Maps mit Schlüssel-Limit (max. 15 Schlüssel)
+        (!('attachment' in data) || data.attachment == null || (data.attachment is map && data.attachment.keys().size() <= 15)) &&
+        (!('activityShare' in data) || data.activityShare == null || (data.activityShare is map && data.activityShare.keys().size() <= 15)) &&
+        (!('plannedWorkoutShare' in data) || data.plannedWorkoutShare == null || (data.plannedWorkoutShare is map && data.plannedWorkoutShare.keys().size() <= 15)) &&
+        // Maximale Schlüsselanzahl zur Abwehr von Schema-Aufblähung
+        data.keys().size() <= 18 &&
+        // Privilegierte Rollen- und Verknüpfungsfelder strikt ablehnen
+        !('role' in data) &&
+        !('isAdmin' in data) &&
+        !('trainerVerified' in data) &&
+        !('coachId' in data);
+    }
+
+    /**
+     * Validiert einen Kommentar an einer absolvierten Aktivität oder einer geplanten Einheit
+     * (`activities/{activityId}/comments/{commentId}` bzw. `plannedWorkouts/{workoutId}/comments/{commentId}`,
+     * 0 `let`-Variablen).
+     * Erzwingt authentifizierte Autoren-Identität (`authorId == request.auth.uid`), begrenzt Text- und
+     * Metadaten-Längen (DoS-Schutz) und blockiert privilegierte Felder.
+     */
+    function isValidTrainingComment(data) {
+      return
+        // Pflichtfelder: echte Autoren-UID und nicht-leerer Kommentartext
+        'authorId' in data &&
+        data.authorId is string &&
+        data.authorId == request.auth.uid &&
+        'text' in data &&
+        checkStringSize(data.text, 1, 2000) &&
+        // Optionale Autoren- und Chat-Verknüpfungs-Metadaten
+        (!('authorName' in data) || checkOptionalStringSize(data.authorName, 0, 120)) &&
+        (!('authorRole' in data) || data.authorRole == null || data.authorRole in ['ATHLETE', 'TRAINER']) &&
+        (!('sharedToChat' in data) || data.sharedToChat is bool) &&
+        (!('chatId' in data) || checkOptionalStringSize(data.chatId, 1, 256)) &&
+        // Maximale Schlüsselanzahl gegen Schema-Aufblähung
+        data.keys().size() <= 10 &&
+        // Privilegierte Rollen- und Verifizierungsfelder strikt ablehnen
+        !('role' in data) &&
+        !('isAdmin' in data) &&
+        !('trainerVerified' in data);
+    }
+
+    /**
+     * Prüft, ob der angemeldete Nutzer Kommentare einer Aktivität lesen oder anlegen darf
+     * (Athlet selbst oder aktiv verknüpfter Trainer mit Aktivitäten-Freigabe).
+     */
+    function canAccessActivityComments(activityId) {
+      let actPath = /databases/$(database)/documents/activities/$(activityId);
+      return isAuthenticated() && exists(actPath) && (
+        get(actPath).data.athleteId == request.auth.uid ||
+        isCoachForActivities(get(actPath).data.athleteId)
+      );
+    }
+
+    /**
+     * Prüft, ob der angemeldete Nutzer Kommentare einer geplanten Trainingseinheit lesen
+     * oder anlegen darf (Athlet selbst oder aktiv verknüpfter Trainer mit Kalender-Freigabe).
+     */
+    function canAccessPlannedWorkoutComments(workoutId) {
+      let workoutPath = /databases/$(database)/documents/plannedWorkouts/$(workoutId);
+      return isAuthenticated() && exists(workoutPath) && (
+        get(workoutPath).data.athleteId == request.auth.uid ||
+        isCoachForCalendar(get(workoutPath).data.athleteId)
+      );
     }
 
     function isValidMessageUpdate() {
@@ -333,17 +423,38 @@ service cloud.firestore {
     }
 
     /**
-     * Validiert ein Benachrichtigungsdokument im In-App Notification Center.
-     * Stellt Typintegrität, Pflichtfelder und Längenbegrenzungen sicher, um DoS-Angriffe zu verhindern.
+     * Validiert ein Benachrichtigungsdokument im In-App Notification Center
+     * (`users/{userId}/notifications/{notificationId}`, 0 `let`-Variablen).
+     * Unterstützt sowohl das Legacy-Feld `read` als auch `isRead`, V2-Mitteilungstypen,
+     * Deep-Link-Ziele (`route`, `targetId`, `targetType`) sowie optionale englische Texte
+     * (`titleEn`, `bodyEn`) und blockiert DoS-Payloads sowie privilegierte Felder.
      */
     function isValidNotificationDoc(data) {
-      return ('title' in data && 'body' in data && 'type' in data && 'read' in data) &&
-             checkStringSize(data.title, 1, 200) &&
-             checkStringSize(data.body, 1, 1000) &&
-             data.type in ['THRESHOLD_FOUND', 'PR_ACHIEVED', 'GARMIN_SYNCED', 'WORKOUT_ASSIGNED', 'COACH_COMMENT', 'SYSTEM'] &&
-             data.read is bool &&
-             (!('route' in data) || checkOptionalStringSize(data.route, 1, 300)) &&
-             data.keys().size() <= 10;
+      return
+        // Pflichtfelder: Titel, Text, Typ und mindestens ein gültiges Gelesen-Flag (`read` oder `isRead`)
+        'title' in data &&
+        'body' in data &&
+        'type' in data &&
+        (('read' in data && data.read is bool) || ('isRead' in data && data.isRead is bool)) &&
+        checkStringSize(data.title, 1, 200) &&
+        checkStringSize(data.body, 1, 1000) &&
+        // Zulässige Mitteilungstypen (V1 + V2)
+        data.type in ['CHAT_MESSAGE', 'PR_ACHIEVED', 'WORKOUT_PLANNED', 'ACTIVITY_COMPLETED', 'ACTIVITY_COMMENT', 'THRESHOLD_FOUND', 'GARMIN_SYNCED', 'WORKOUT_ASSIGNED', 'COACH_COMMENT', 'SYSTEM'] &&
+        // Typ- und Längenprüfungen für optionale Felder
+        (!('read' in data) || data.read is bool) &&
+        (!('isRead' in data) || data.isRead is bool) &&
+        (!('route' in data) || checkOptionalStringSize(data.route, 1, 300)) &&
+        (!('targetId' in data) || checkOptionalStringSize(data.targetId, 1, 160)) &&
+        (!('targetType' in data) || checkOptionalStringSize(data.targetType, 1, 60)) &&
+        (!('titleEn' in data) || checkOptionalStringSize(data.titleEn, 0, 200)) &&
+        (!('bodyEn' in data) || checkOptionalStringSize(data.bodyEn, 0, 1000)) &&
+        // Maximale Schlüsselanzahl gegen Schema-Aufblähung
+        data.keys().size() <= 18 &&
+        // Privilegierte Rollen- und Verknüpfungsfelder strikt ablehnen
+        !('role' in data) &&
+        !('isAdmin' in data) &&
+        !('trainerVerified' in data) &&
+        !('coachId' in data);
     }
 
     function isValidBetaFeedbackCreate(data) {
@@ -605,13 +716,16 @@ service cloud.firestore {
         allow write: if false; // Only Cloud Functions
       }
 
-      // In-App-Benachrichtigungen: Nur der Besitzer darf eigene Notifications lesen, erstellen, quittieren (read/readAt) oder löschen
+      // In-App-Benachrichtigungen (`users/{userId}/notifications/{notificationId}`):
+      // Nur der Besitzer darf eigene Notifications lesen, validiert erstellen,
+      // als gelesen quittieren (`read`, `isRead`, `readAt`) oder löschen.
       match /notifications/{notificationId} {
         allow read: if isOwner(userId);
         allow create: if isOwner(userId) && isValidNotificationDoc(request.resource.data);
         allow update: if isOwner(userId) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']) &&
-          request.resource.data.read is bool;
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'isRead', 'readAt']) &&
+          (!('read' in request.resource.data) || request.resource.data.read is bool) &&
+          (!('isRead' in request.resource.data) || request.resource.data.isRead is bool);
         allow delete: if isOwner(userId);
       }
 
@@ -681,6 +795,21 @@ service cloud.firestore {
       allow create: if isAuthenticated() && request.resource.data.athleteId == request.auth.uid; // Prototype
       allow update: if isAuthenticated() && resource.data.athleteId == request.auth.uid && request.resource.data.athleteId == resource.data.athleteId; // Prototype, immutable athleteId
       allow delete: if isAuthenticated() && resource.data.athleteId == request.auth.uid;
+
+      // Einheits-Kommentare an absolvierten Aktivitäten (`activities/{activityId}/comments/{commentId}`):
+      // Athlet und aktiv verknüpfte Trainer mit Aktivitäten-Freigabe dürfen lesen und validiert kommentieren;
+      // Updates sind gesperrt (Unveränderlichkeit), Löschen ist nur Autor oder Athlet erlaubt.
+      match /comments/{commentId} {
+        allow read: if canAccessActivityComments(activityId);
+        allow create: if canAccessActivityComments(activityId) &&
+          isValidTrainingComment(request.resource.data);
+        allow update: if false;
+        allow delete: if isAuthenticated() && (
+          resource.data.authorId == request.auth.uid ||
+          (exists(/databases/$(database)/documents/activities/$(activityId)) &&
+            get(/databases/$(database)/documents/activities/$(activityId)).data.athleteId == request.auth.uid)
+        );
+      }
     }
 
     // Geplante Trainingseinheiten (`plannedWorkouts/{workoutId}`):
@@ -705,6 +834,21 @@ service cloud.firestore {
         resource.data.athleteId == request.auth.uid ||
         isCoachForCalendar(resource.data.athleteId)
       );
+
+      // Einheits-Kommentare an geplanten Trainings (`plannedWorkouts/{workoutId}/comments/{commentId}`):
+      // Athlet und aktiv verknüpfte Trainer mit Kalender-Freigabe dürfen lesen und validiert kommentieren;
+      // Updates sind gesperrt (Unveränderlichkeit), Löschen ist nur Autor oder Athlet erlaubt.
+      match /comments/{commentId} {
+        allow read: if canAccessPlannedWorkoutComments(workoutId);
+        allow create: if canAccessPlannedWorkoutComments(workoutId) &&
+          isValidTrainingComment(request.resource.data);
+        allow update: if false;
+        allow delete: if isAuthenticated() && (
+          resource.data.authorId == request.auth.uid ||
+          (exists(/databases/$(database)/documents/plannedWorkouts/$(workoutId)) &&
+            get(/databases/$(database)/documents/plannedWorkouts/$(workoutId)).data.athleteId == request.auth.uid)
+        );
+      }
     }
 
     // Trainingsvorlagen (`workoutTemplates/{templateId}`):

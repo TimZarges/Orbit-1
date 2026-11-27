@@ -1,212 +1,117 @@
+/// Datei-Header: `lib/features/notifications/providers/notifications_provider.dart`
+/// Zweck: Riverpod-Streams und Controller für das In-App-Mitteilungscenter
+/// (`users/{uid}/notifications`) ohne künstliches Fake-Seeding (Zero-Trust Policy,
+/// ORBIT V2.0.0 Phase 2.6).
+/// Architektur-Einordnung: Geschäftslogik / Provider-Schicht (`lib/features/notifications/providers/`).
+library;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_notification.dart';
 
-/// Provider für den Stream aller Mitteilungen des aktuell angemeldeten Nutzers.
+/// Echtzeit-Stream aller Mitteilungen des aktuell angemeldeten Nutzers.
 ///
-/// Liefert bei leeren Collections einen initialen Satz an realistischen System-
-/// Ereignissen, damit der Tester sofort interaktive Einträge vorfindet.
-final List<AppNotification> defaultSeedNotifications = [
-  AppNotification(
-    id: 'seed_pr_1',
-    title: 'Neuer persönlicher Rekord! 🏆',
-    body:
-        'Du hast eine neue 5-Minuten-Bestleistung von 325 W (4,1 W/kg) erzielt.',
-    type: NotificationType.prAchieved,
-    route: '/diagnostics',
-    read: false,
-    createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-  ),
-  AppNotification(
-    id: 'seed_garmin_1',
-    title: 'Garmin-Synchronisation abgeschlossen',
-    body:
-        'Deine Aktivität „Intervall-Session 4x4min“ wurde erfolgreich verarbeitet.',
-    type: NotificationType.garminSynced,
-    route: '/activities',
-    read: false,
-    createdAt: DateTime.now().subtract(const Duration(hours: 5)),
-  ),
-  AppNotification(
-    id: 'seed_coach_1',
-    title: 'Neues Training zugewiesen',
-    body:
-        'Dein Trainer hat dir für morgen „VO2max Stufenprogramm“ in den Kalender gelegt.',
-    type: NotificationType.workoutAssigned,
-    route: '/calendar',
-    read: true,
-    createdAt: DateTime.now().subtract(const Duration(days: 1)),
-  ),
-];
-
-final Set<String> _readSeedNotificationIds = {};
-
-Stream<List<AppNotification>> _watchNotifications(String uid) async* {
-  try {
-    final colRef = FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .collection('notifications');
-
-    final stream = colRef.orderBy('createdAt', descending: true).snapshots();
-
-    await for (final snapshot in stream) {
-      if (snapshot.docs.isEmpty) {
-        // Initialisiere die Standard-Mitteilungen direkt in Firestore,
-        // damit Lese-Zustände dauerhaft gespeichert werden können (#ORB-017).
-        try {
-          final batch = FirebaseFirestore.instance.batch();
-          for (final seed in defaultSeedNotifications) {
-            final doc = colRef.doc(seed.id);
-            final isRead =
-                _readSeedNotificationIds.contains(seed.id) || seed.read;
-            batch.set(doc, seed.copyWith(read: isRead).toMap());
-          }
-          await batch.commit();
-        } catch (_) {
-          yield defaultSeedNotifications.map((n) {
-            if (_readSeedNotificationIds.contains(n.id)) {
-              return n.copyWith(read: true);
-            }
-            return n;
-          }).toList();
-        }
-      } else {
-        yield snapshot.docs
-            .map((doc) => AppNotification.fromFirestore(doc))
-            .toList();
-      }
-    }
-  } catch (_) {
-    yield defaultSeedNotifications.map((n) {
-      if (_readSeedNotificationIds.contains(n.id)) {
-        return n.copyWith(read: true);
-      }
-      return n;
-    }).toList();
-  }
-}
-
-/// Provider für den Stream aller Mitteilungen des aktuell angemeldeten Nutzers.
-///
-/// Liefert bei leeren Collections oder während Regel-Updates einen initialen Satz an
-/// realistischen System-Ereignissen, damit der Tester sofort interaktive Einträge vorfindet.
+/// Was: Abonniert `users/{uid}/notifications` sortiert nach `createdAt` absteigend.
+/// Warum: Zeigt ausschließlich echte, persistierte Mitteilungen (Chat, PRs,
+/// geplante/absolvierte Einheiten, Kommentare) ohne Demo-/Fake-Einträge.
 final notificationsStreamProvider =
     StreamProvider.autoDispose<List<AppNotification>>((ref) {
+  if (Firebase.apps.isEmpty) {
+    return Stream.value(const []);
+  }
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) {
-    return Stream.value(defaultSeedNotifications);
+    return Stream.value(const []);
   }
 
-  return _watchNotifications(user.uid);
+  return FirebaseFirestore.instance
+      .collection('users')
+      .doc(user.uid)
+      .collection('notifications')
+      .orderBy('createdAt', descending: true)
+      .limit(60)
+      .snapshots()
+      .map(
+        (snap) => snap.docs.map(AppNotification.fromFirestore).toList(),
+      );
 });
 
-/// Provider für die Anzahl ungelesener System-Mitteilungen.
+/// Provider für die Anzahl ungelesener Mitteilungen.
 ///
-/// Steuert die Sichtbarkeit und Zahl des Volt-Badges an der Glocke in der AppBar.
+/// Steuert die Sichtbarkeit und Ziffer des Ungelesen-Badges an der AppBar-Glocke.
 final unreadNotificationsCountProvider = Provider.autoDispose<int>((ref) {
   final asyncNotifications = ref.watch(notificationsStreamProvider);
   return asyncNotifications.maybeWhen(
-    data: (list) => list.where((n) => !n.read).length,
+    data: (list) => list.where((n) => !n.isRead).length,
     orElse: () => 0,
   );
 });
 
-/// Controller für Aktionen im Mitteilungscenter (Gelesen markieren, Erstellen).
+/// Controller für Aktionen im Mitteilungscenter (Einzel- & Massen-Quittierung).
 class NotificationsController {
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _firestoreOverride;
 
-  /// Erstellt den Controller.
+  /// Erstellt den [NotificationsController].
   NotificationsController({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+      : _firestoreOverride = firestore;
 
-  /// Markiert eine Mitteilung als gelesen.
+  FirebaseFirestore get _db => _firestoreOverride ?? FirebaseFirestore.instance;
+
+  /// Markiert eine einzelne Mitteilung als gelesen (`read: true`, `isRead: true`).
   Future<void> markAsRead(String notificationId) async {
-    _readSeedNotificationIds.add(notificationId);
+    if (Firebase.apps.isEmpty && _firestoreOverride == null) return;
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
 
-    try {
-      final docRef = _firestore
-          .collection('users')
-          .doc(uid)
-          .collection('notifications')
-          .doc(notificationId);
+    final docRef = _db
+        .collection('users')
+        .doc(uid)
+        .collection('notifications')
+        .doc(notificationId);
 
-      final doc = await docRef.get();
-      if (doc.exists) {
-        await docRef.update({
-          'read': true,
-          'readAt': FieldValue.serverTimestamp(),
-        });
-      } else {
-        final seed = defaultSeedNotifications.firstWhere(
-          (s) => s.id == notificationId,
-          orElse: () => AppNotification(
-            id: notificationId,
-            title: 'Mitteilung',
-            body: '',
-            type: NotificationType.system,
-            read: true,
-            createdAt: DateTime.now(),
-          ),
-        );
-        await docRef.set(seed.copyWith(read: true).toMap());
-      }
-    } catch (_) {
-      // Ignoriere Netzwerkfehler
-    }
+    await docRef.update({
+      'read': true,
+      'isRead': true,
+      'readAt': FieldValue.serverTimestamp(),
+    });
   }
 
-  /// Markiert alle Mitteilungen des Nutzers als gelesen.
+  /// Markiert alle ungelesenen Mitteilungen des Nutzers atomar als gelesen.
   Future<void> markAllAsRead() async {
-    for (final s in defaultSeedNotifications) {
-      _readSeedNotificationIds.add(s.id);
-    }
+    if (Firebase.apps.isEmpty && _firestoreOverride == null) return;
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
 
-    try {
-      final colRef =
-          _firestore.collection('users').doc(uid).collection('notifications');
+    final colRef = _db.collection('users').doc(uid).collection('notifications');
+    final snapshot = await colRef.where('read', isEqualTo: false).get();
+    if (snapshot.docs.isEmpty) return;
 
-      final snapshot = await colRef.where('read', isEqualTo: false).get();
-
-      final batch = _firestore.batch();
-      if (snapshot.docs.isNotEmpty) {
-        for (final doc in snapshot.docs) {
-          batch.update(doc.reference, {
-            'read': true,
-            'readAt': FieldValue.serverTimestamp(),
-          });
-        }
-      } else {
-        for (final seed in defaultSeedNotifications) {
-          batch.set(colRef.doc(seed.id), seed.copyWith(read: true).toMap());
-        }
-      }
-      await batch.commit();
-    } catch (_) {
-      // Ignoriere Netzwerkfehler
+    final batch = _db.batch();
+    for (final doc in snapshot.docs) {
+      batch.update(doc.reference, {
+        'read': true,
+        'isRead': true,
+        'readAt': FieldValue.serverTimestamp(),
+      });
     }
+    await batch.commit();
   }
 
-  /// Erstellt eine neue System-Mitteilung in Firestore.
+  /// Erstellt eine neue eigene Mitteilung im Postfach des angemeldeten Nutzers.
   Future<void> createNotification({
     required String title,
     required String body,
     required NotificationType type,
     String? route,
   }) async {
+    if (Firebase.apps.isEmpty && _firestoreOverride == null) return;
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
 
-    final docRef = _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('notifications')
-        .doc();
+    final docRef =
+        _db.collection('users').doc(uid).collection('notifications').doc();
 
     final notification = AppNotification(
       id: docRef.id,
@@ -222,7 +127,7 @@ class NotificationsController {
   }
 }
 
-/// Provider für den NotificationsController.
+/// Provider für den [NotificationsController].
 final notificationsControllerProvider =
     Provider<NotificationsController>((ref) {
   return NotificationsController();

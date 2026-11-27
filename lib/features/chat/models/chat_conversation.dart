@@ -45,6 +45,14 @@ class ChatConversation {
         ) ??
         {};
 
+    final athleteName = data['athleteName'] as String?;
+    final coachName = data['coachName'] as String?;
+    String? resolvedOtherName = data['otherUserName'] as String?;
+    if ((resolvedOtherName == null || resolvedOtherName.trim().isEmpty) &&
+        currentUid != null) {
+      resolvedOtherName = currentUid == athleteId ? coachName : athleteName;
+    }
+
     return ChatConversation(
       id: doc.id,
       athleteId: athleteId,
@@ -56,7 +64,7 @@ class ChatConversation {
       lastMessageType: lastMsg['type'] as String?,
       unreadCounts: unreadMap,
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      otherUserName: data['otherUserName'] as String?,
+      otherUserName: resolvedOtherName,
       otherUserRole: data['otherUserRole'] as String?,
     );
   }

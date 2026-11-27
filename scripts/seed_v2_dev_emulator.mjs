@@ -800,6 +800,251 @@ async function main() {
       );
   }
 
+  console.log("4c/5 Erstelle 1:1 Chat (inkl. Einheits-Karten), Aktivitäts-Kommentare & Mitteilungen für Phase 2.6...");
+  const chatId = `${athlete.uid}_${coach.uid}`;
+  const chatRef = db.collection("chats").doc(chatId);
+  const tMinus3h = admin.firestore.Timestamp.fromDate(new Date(Date.now() - 3 * 3600 * 1000));
+  const tMinus2h = admin.firestore.Timestamp.fromDate(new Date(Date.now() - 2 * 3600 * 1000));
+  const tMinus1h = admin.firestore.Timestamp.fromDate(new Date(Date.now() - 1 * 3600 * 1000));
+  const tMinus20m = admin.firestore.Timestamp.fromDate(new Date(Date.now() - 20 * 60 * 1000));
+
+  await chatRef.set(
+    {
+      athleteId: athlete.uid,
+      coachId: coach.uid,
+      athleteName: athlete.displayName,
+      coachName: coach.displayName,
+      participants: [athlete.uid, coach.uid],
+      status: "ACTIVE",
+      lastMessage: {
+        text: "Super Pacing im dritten Intervall! Schau dir heute die 4×4 min Schwelle an.",
+        senderId: coach.uid,
+        sentAt: tMinus20m,
+        type: "WORKOUT_SHARE",
+      },
+      unreadCount: {
+        [athlete.uid]: 1,
+        [coach.uid]: 0,
+      },
+      updatedAt: tMinus20m,
+    },
+    { merge: true }
+  );
+
+  const seedMessages = [
+    {
+      id: "v2_dev_msg_01",
+      senderId: athlete.uid,
+      type: "TEXT",
+      status: "SENT",
+      text: "Hallo Coach! Die Beine fühlen sich nach dem Ruhetag richtig gut an.",
+      createdAt: tMinus3h,
+    },
+    {
+      id: "v2_dev_msg_02",
+      senderId: athlete.uid,
+      type: "ACTIVITY_SHARE",
+      status: "SENT",
+      text: "Hier meine Schwellen-Einheit von gestern – der Puls blieb im 3. Block stabil.",
+      attachedActivityId: "v2_dev_act_bike_01",
+      activityShare: {
+        activityId: "v2_dev_act_bike_01",
+        title: "Schwellen-Intervalle Rad (3×10 min)",
+        sport: "BIKE",
+        date: "2026-11-26",
+        durationSec: 3600,
+        distanceM: 34200,
+        avgPowerW: 256,
+        avgHr: 158,
+      },
+      createdAt: tMinus2h,
+    },
+    {
+      id: "v2_dev_msg_03",
+      senderId: coach.uid,
+      type: "TEXT",
+      status: "SENT",
+      text: "Starkes aerobes Decoupling unter 3 %! Achte heute auf 75 g KH/h ab Minute 20.",
+      createdAt: tMinus1h,
+    },
+    {
+      id: "v2_dev_msg_04",
+      senderId: coach.uid,
+      type: "WORKOUT_SHARE",
+      status: "SENT",
+      text: "Super Pacing im dritten Intervall! Schau dir heute die 4×4 min Schwelle an.",
+      attachedPlannedWorkoutId: "v2_dev_planned_today_01",
+      plannedWorkoutShare: {
+        plannedWorkoutId: "v2_dev_planned_today_01",
+        title: coachTemplates[0].title,
+        sport: coachTemplates[0].sport,
+        date: addDays(todayDate, 0),
+        plannedDurationSec: coachTemplates[0].estimatedDurationSec,
+        plannedLoad: 78,
+      },
+      createdAt: tMinus20m,
+    },
+  ];
+
+  for (const msg of seedMessages) {
+    const { id, ...msgData } = msg;
+    await chatRef.collection("messages").doc(id).set(msgData, { merge: true });
+  }
+
+  // 2 realistische Kommentare direkt an der Beispiel-Rad-Aktivität
+  const actCommentsCol = db
+    .collection("activities")
+    .doc("v2_dev_act_bike_01")
+    .collection("comments");
+  await actCommentsCol.doc("v2_dev_cmt_01").set(
+    {
+      authorId: coach.uid,
+      authorName: coach.displayName,
+      authorRole: "TRAINER",
+      text: "Sehr sauber gepaced! Die 274 W NP zeigen, dass die FTP stabil nach oben geht.",
+      sharedToChat: true,
+      chatId,
+      createdAt: tMinus1h,
+    },
+    { merge: true }
+  );
+  await actCommentsCol.doc("v2_dev_cmt_02").set(
+    {
+      authorId: athlete.uid,
+      authorName: athlete.displayName,
+      authorRole: "ATHLETE",
+      text: "Danke! Mit 75 g KH/h hatte ich im letzten Block noch spürbar Reserven.",
+      sharedToChat: false,
+      createdAt: tMinus20m,
+    },
+    { merge: true }
+  );
+
+  // In-App-Mitteilungen für Athlet & Coach (Phase 2.6)
+  const athleteNotifications = [
+    {
+      id: "v2_dev_notif_ath_chat",
+      type: "CHAT_MESSAGE",
+      title: `Neue Nachricht von ${coach.displayName}`,
+      titleEn: `New message from ${coach.displayName}`,
+      body: "Super Pacing im dritten Intervall! Schau dir heute die 4×4 min Schwelle an.",
+      bodyEn: "Great pacing in the third interval! Check today's 4×4 min threshold workout.",
+      route: `/chat/${chatId}?athleteId=${athlete.uid}&name=${encodeURIComponent(coach.displayName)}`,
+      targetId: chatId,
+      targetType: "CHAT",
+      read: false,
+      isRead: false,
+      createdAt: tMinus20m,
+    },
+    {
+      id: "v2_dev_notif_ath_pr",
+      type: "PR_ACHIEVED",
+      title: "Neue Bestleistung erkannt (10 km)",
+      titleEn: "New personal best detected (10 km)",
+      body: "Tempolauf mit Endbeschleunigung: Neue Bestzeit auf 5 km & 10 km erkannt.",
+      bodyEn: "Tempo run with fast finish: New 5 km & 10 km personal best detected.",
+      route: "/activities/v2_dev_act_run_02",
+      targetId: "v2_dev_act_run_02",
+      targetType: "ACTIVITY",
+      read: false,
+      isRead: false,
+      createdAt: tMinus1h,
+    },
+    {
+      id: "v2_dev_notif_ath_plan",
+      type: "WORKOUT_PLANNED",
+      title: "Neues Training eingeplant",
+      titleEn: "New workout scheduled",
+      body: `${coach.displayName} hat „${coachTemplates[0].title}“ für heute eingeplant.`,
+      bodyEn: `${coach.displayName} scheduled "${coachTemplates[0].title}" for today.`,
+      route: "/calendar",
+      targetId: "v2_dev_planned_today_01",
+      targetType: "PLANNED_WORKOUT",
+      read: false,
+      isRead: false,
+      createdAt: tMinus2h,
+    },
+    {
+      id: "v2_dev_notif_ath_cmt",
+      type: "ACTIVITY_COMMENT",
+      title: "Kommentar zu „Schwellen-Intervalle Rad“",
+      titleEn: 'Comment on "Threshold Intervals Bike"',
+      body: `${coach.displayName}: Sehr sauber gepaced! Die 274 W NP zeigen stabilen Fortschritt.`,
+      bodyEn: `${coach.displayName}: Very clean pacing! 274 W NP shows steady progress.`,
+      route: "/activities/v2_dev_act_bike_01",
+      targetId: "v2_dev_act_bike_01",
+      targetType: "ACTIVITY",
+      read: true,
+      isRead: true,
+      createdAt: tMinus3h,
+    },
+  ];
+
+  for (const n of athleteNotifications) {
+    const { id, ...nData } = n;
+    await db
+      .collection("users")
+      .doc(athlete.uid)
+      .collection("notifications")
+      .doc(id)
+      .set(nData, { merge: true });
+  }
+
+  const coachNotifications = [
+    {
+      id: "v2_dev_notif_coach_chat",
+      type: "CHAT_MESSAGE",
+      title: `Neue Nachricht von ${athlete.displayName}`,
+      titleEn: `New message from ${athlete.displayName}`,
+      body: "Hier meine Schwellen-Einheit von gestern – der Puls blieb im 3. Block stabil.",
+      bodyEn: "Here is yesterday's threshold session — HR stayed steady in block 3.",
+      route: `/chat/${chatId}?athleteId=${athlete.uid}&name=${encodeURIComponent(athlete.displayName)}`,
+      targetId: chatId,
+      targetType: "CHAT",
+      read: false,
+      isRead: false,
+      createdAt: tMinus2h,
+    },
+    {
+      id: "v2_dev_notif_coach_act",
+      type: "ACTIVITY_COMPLETED",
+      title: "Training absolviert",
+      titleEn: "Activity completed",
+      body: `${athlete.displayName} hat „Schwellen-Intervalle Rad (3×10 min)“ absolviert.`,
+      bodyEn: `${athlete.displayName} completed "Threshold Intervals Bike (3×10 min)".`,
+      route: "/activities/v2_dev_act_bike_01",
+      targetId: "v2_dev_act_bike_01",
+      targetType: "ACTIVITY",
+      read: false,
+      isRead: false,
+      createdAt: tMinus3h,
+    },
+    {
+      id: "v2_dev_notif_coach_cmt",
+      type: "ACTIVITY_COMMENT",
+      title: "Kommentar zu „Schwellen-Intervalle Rad“",
+      titleEn: 'Comment on "Threshold Intervals Bike"',
+      body: `${athlete.displayName}: Mit 75 g KH/h hatte ich im letzten Block noch Reserven.`,
+      bodyEn: `${athlete.displayName}: With 75 g carbs/h I still had reserves in the last block.`,
+      route: "/activities/v2_dev_act_bike_01",
+      targetId: "v2_dev_act_bike_01",
+      targetType: "ACTIVITY",
+      read: true,
+      isRead: true,
+      createdAt: tMinus20m,
+    },
+  ];
+
+  for (const n of coachNotifications) {
+    const { id, ...nData } = n;
+    await db
+      .collection("users")
+      .doc(coach.uid)
+      .collection("notifications")
+      .doc(id)
+      .set(nData, { merge: true });
+  }
+
   console.log("5/5 Fertig! Lokale V2-Dev-Testumgebung erfolgreich initialisiert.");
   console.log("   -> Athlet (Pixel 10 Pro / ORBIT Dev):", athlete.email, "/", athlete.password);
   console.log("   -> Coach  (Safari / localhost:8085): ", coach.email, "/", coach.password);

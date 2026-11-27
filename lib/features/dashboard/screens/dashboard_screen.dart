@@ -279,6 +279,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               title: Text(titles[safeIndex]),
               actions: [
                 const BetaBugReportIconButton(),
+                if (isV2Enabled)
+                  IconButton(
+                    key: const Key('dashboard_chat_icon_button'),
+                    icon: const Icon(Icons.chat_bubble_outline_rounded),
+                    tooltip: lang == 'en' ? '1:1 Chat' : '1:1 Nachrichten',
+                    onPressed: () => context.push('/chats'),
+                  ),
                 if (isV2Enabled) const NotificationBellIconButton(),
                 Builder(
                   builder: (btnContext) => IconButton(

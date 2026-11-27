@@ -1,27 +1,43 @@
+/// Datei-Header: `lib/features/notifications/widgets/notification_bell_icon_button.dart`
+/// Zweck: AppBar-Glockensymbol mit dezentem Ungelesen-Badge gemäß
+/// `docs/design/COLOR_SYSTEM_V1.md` (Light Mode: Logo-Navy `#001F47` + weißer Text,
+/// kein Volt; Dark Mode: Logo-Volt `#CDFB17` + Navy-Text) für ORBIT V2.0.0 Phase 2.6.
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/notifications/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
+import '../../settings/providers/settings_provider.dart';
 import '../providers/notifications_provider.dart';
 import 'notification_center_sheet.dart';
 
-/// Interaktiver AppBar-Button mit Benachrichtigungsglocke und leuchtendem Volt-Badge.
+/// Interaktiver AppBar-Button mit Benachrichtigungsglocke und Ungelesen-Badge.
 ///
-/// Zeigt bei ungelesenen Mitteilungen (PRs, Diagnostik, Garmin-Sync, Coach-Updates)
-/// die genaue Anzahl an und öffnet per Klick das [NotificationCenterSheet].
+/// Was: Beobachtet `unreadNotificationsCountProvider` und öffnet beim Tipp das
+/// [NotificationCenterSheet].
+/// Warum: Hält sich strikt an das ORBIT-Farbsystem (kein Volt auf hellem Grund).
 class NotificationBellIconButton extends ConsumerWidget {
-  /// Erstellt den NotificationBellIconButton.
+  /// Erstellt den [NotificationBellIconButton].
   const NotificationBellIconButton({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unreadCount = ref.watch(unreadNotificationsCountProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lang = ref.watch(
+      settingsControllerProvider.select((s) => s.languageCode),
+    );
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
         IconButton(
+          key: const Key('notification_bell_button'),
           icon: const Icon(Icons.notifications_outlined),
-          tooltip: 'Mitteilungen',
+          tooltip: lang == 'en' ? 'Notifications' : 'Mitteilungen',
           onPressed: () {
             NotificationCenterSheet.show(context);
           },
@@ -32,24 +48,18 @@ class NotificationBellIconButton extends ConsumerWidget {
             top: 6,
             child: IgnorePointer(
               child: Container(
+                key: const Key('notification_unread_badge'),
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                 constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
                 decoration: BoxDecoration(
-                  color: AppColors.volt,
+                  color: accent,
                   borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.volt.withValues(alpha: 0.5),
-                      blurRadius: 4,
-                      spreadRadius: 1,
-                    ),
-                  ],
                 ),
                 child: Center(
                   child: Text(
                     unreadCount > 9 ? '9+' : '$unreadCount',
-                    style: const TextStyle(
-                      color: AppColors.navy,
+                    style: TextStyle(
+                      color: onAccent,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       height: 1,

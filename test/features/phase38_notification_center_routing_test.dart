@@ -1,3 +1,9 @@
+/// Datei-Header: `test/features/phase38_notification_center_routing_test.dart`
+/// Zweck: Widget-Tests für das Mitteilungscenter (ungelesen/gelesen Rahmen nach
+/// `COLOR_SYSTEM_V1.md` im Dark & Light Mode, `dd.mm.yy • 24h` sowie `markAsRead` bei Klick).
+/// Architektur-Einordnung: Test-Suite (`test/features/`).
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,8 +26,6 @@ class _MockNotificationsController extends StateNotifier<AsyncValue<void>>
   @override
   Future<void> markAllAsRead() async {}
 
-  Future<void> deleteNotification(String id) async {}
-
   @override
   Future<void> createNotification({
     required String title,
@@ -33,7 +37,7 @@ class _MockNotificationsController extends StateNotifier<AsyncValue<void>>
 
 void main() {
   testWidgets(
-      'Mitteilungszentrale rendert Volt-Rahmen für ungelesen und markiert bei Klick',
+      'Mitteilungszentrale rendert farbsystemtreue Rahmen (Dark=Volt, Light=Navy) und markiert bei Klick',
       (tester) async {
     final mockController = _MockNotificationsController();
 
@@ -58,6 +62,7 @@ void main() {
       ),
     ];
 
+    // 1. Dark Mode -> Logo-Volt (#CDFB17) für ungelesene Karte
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -65,8 +70,9 @@ void main() {
               .overrideWith((ref) => Stream.value(testNotifications)),
           notificationsControllerProvider.overrideWith((ref) => mockController),
         ],
-        child: const MaterialApp(
-          home: Scaffold(
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: const Scaffold(
             body: NotificationCenterSheet(),
           ),
         ),
@@ -75,39 +81,61 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // 1. Titel und Texte sichtbar
     expect(find.text('Neuer FTP-Schwellenwert'), findsOneWidget);
     expect(find.text('Garmin-Sync erfolgreich'), findsOneWidget);
     expect(find.text('vor 15 Min.'), findsOneWidget);
-    expect(find.text('15.10.2026'), findsOneWidget);
+    expect(find.text('15.10.26 • 10:30'), findsOneWidget);
 
-    // 2. Umrandungen prüfen (Volt für unread, white24 für read)
     final unreadCardFinder = find.byKey(const Key('notification_item_notif_1'));
-    expect(unreadCardFinder, findsOneWidget);
-
     final readCardFinder = find.byKey(const Key('notification_item_notif_2'));
-    expect(readCardFinder, findsOneWidget);
 
-    final unreadContainer = tester.firstWidget<Container>(find.descendant(
-      of: unreadCardFinder,
-      matching: find.byType(Container),
-    ),);
+    final unreadContainer = tester.firstWidget<Container>(
+      find.descendant(of: unreadCardFinder, matching: find.byType(Container)),
+    );
     final unreadBox = unreadContainer.decoration as BoxDecoration;
     expect((unreadBox.border as Border).top.color, AppColors.volt);
     expect((unreadBox.border as Border).top.width, 1.5);
 
-    final readContainer = tester.firstWidget<Container>(find.descendant(
-      of: readCardFinder,
-      matching: find.byType(Container),
-    ),);
+    final readContainer = tester.firstWidget<Container>(
+      find.descendant(of: readCardFinder, matching: find.byType(Container)),
+    );
     final readBox = readContainer.decoration as BoxDecoration;
-    expect((readBox.border as Border).top.color, Colors.white38);
-    expect((readBox.border as Border).top.width, 1.2);
+    expect(
+      (readBox.border as Border).top.color,
+      AppColors.cardBorderFor(isDark: true),
+    );
 
-    // 3. Klick löst markAsRead aus
+    // Klick löst markAsRead aus
     await tester.tap(unreadCardFinder);
     await tester.pumpAndSettle();
-
     expect(mockController.markedReadIds, contains('notif_1'));
+
+    // 2. Light Mode -> Logo-Navy (#001F47) für ungelesene Karte (kein Volt!)
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('light_notifications_scope'),
+        overrides: [
+          notificationsStreamProvider
+              .overrideWith((ref) => Stream.value(testNotifications)),
+          notificationsControllerProvider.overrideWith((ref) => mockController),
+        ],
+        child: MaterialApp(
+          theme: ThemeData.light(),
+          home: const Scaffold(
+            body: NotificationCenterSheet(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final lightUnreadContainer = tester.firstWidget<Container>(
+      find.descendant(
+        of: find.byKey(const Key('notification_item_notif_1')),
+        matching: find.byType(Container),
+      ),
+    );
+    final lightUnreadBox = lightUnreadContainer.decoration as BoxDecoration;
+    expect((lightUnreadBox.border as Border).top.color, AppColors.navy);
   });
 }

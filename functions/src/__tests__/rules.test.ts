@@ -1667,6 +1667,267 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       await assertSucceeds(coachDb.collection("plannedWorkouts").doc("pw_1").delete());
     });
   });
+
+  // ===============================================================
+  // 18. V2.0.0 Phase 2.6: Chat (Einheits-Karten), Kommentare & Mitteilungen
+  // ===============================================================
+  describe("18. V2.0.0 Phase 2.6 — Chat-Referenzen, Einheits-Kommentare & In-App-Mitteilungen", () => {
+    const athleteId = "athChat26";
+    const activeCoachId = "coachChat26";
+    const revokedCoachId = "coachRevoked26";
+    const strangerId = "stranger26";
+    const activeChatId = `${athleteId}_${activeCoachId}`;
+    const revokedChatId = `${athleteId}_${revokedCoachId}`;
+
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db.collection("coachLinks").doc(activeChatId).set({
+          athleteId,
+          coachId: activeCoachId,
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: false },
+        });
+        await db.collection("coachLinks").doc(revokedChatId).set({
+          athleteId,
+          coachId: revokedCoachId,
+          status: "REVOKED",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+        await db.collection("chats").doc(activeChatId).set({
+          athleteId,
+          coachId: activeCoachId,
+          participants: [athleteId, activeCoachId],
+          status: "ACTIVE",
+        });
+        // Selbst wenn chat.status noch nicht synchronisiert wäre, sperrt coachLinks=REVOKED sofort!
+        await db.collection("chats").doc(revokedChatId).set({
+          athleteId,
+          coachId: revokedCoachId,
+          participants: [athleteId, revokedCoachId],
+          status: "ACTIVE",
+        });
+        await db.collection("activities").doc("act_26").set({
+          athleteId,
+          coachId: activeCoachId,
+          sport: "BIKE",
+          title: "Schwellen-Intervalle",
+          localDate: "2026-11-26",
+        });
+        await db.collection("plannedWorkouts").doc("pw_26").set({
+          athleteId,
+          coachId: activeCoachId,
+          createdBy: activeCoachId,
+          sport: "BIKE",
+          title: "4x4 Schwelle",
+          localDate: "2026-11-28",
+          status: "PLANNED",
+        });
+      });
+    });
+
+    it("erlaubt aktiv verbundenem Duo Text + ACTIVITY_SHARE/WORKOUT_SHARE und sperrt REVOKED & Fremde", async () => {
+      const athDb = testEnv.authenticatedContext(athleteId).firestore();
+      const coachDb = testEnv.authenticatedContext(activeCoachId).firestore();
+      const revokedDb = testEnv.authenticatedContext(revokedCoachId).firestore();
+      const strangerDb = testEnv.authenticatedContext(strangerId).firestore();
+
+      // Athlet teilt Aktivität inkl. Text
+      await assertSucceeds(
+        athDb.collection("chats").doc(activeChatId).collection("messages").doc("m_act").set({
+          senderId: athleteId,
+          type: "ACTIVITY_SHARE",
+          status: "SENT",
+          text: "Schau dir Block 3 an!",
+          attachedActivityId: "act_26",
+          activityShare: {
+            activityId: "act_26",
+            title: "Schwellen-Intervalle",
+            sport: "BIKE",
+            date: "2026-11-26",
+            durationSec: 3600,
+            distanceM: 34000,
+          },
+        })
+      );
+
+      // Coach teilt geplante Einheit inkl. Text
+      await assertSucceeds(
+        coachDb.collection("chats").doc(activeChatId).collection("messages").doc("m_pw").set({
+          senderId: activeCoachId,
+          type: "WORKOUT_SHARE",
+          status: "SENT",
+          text: "Morgen 4x4 min",
+          attachedPlannedWorkoutId: "pw_26",
+          plannedWorkoutShare: {
+            plannedWorkoutId: "pw_26",
+            title: "4x4 Schwelle",
+            sport: "BIKE",
+            date: "2026-11-28",
+            plannedDurationSec: 3600,
+          },
+        })
+      );
+
+      // REVOKED-Coach wird trotz altem Chat-Doc sofort beim Schreiben blockiert
+      await assertFails(
+        revokedDb.collection("chats").doc(revokedChatId).collection("messages").doc("m_rev").set({
+          senderId: revokedCoachId,
+          type: "TEXT",
+          status: "SENT",
+          text: "Noch da?",
+        })
+      );
+
+      // Fremder Nutzer und privilegierte Felder werden strikt blockiert
+      await assertFails(
+        strangerDb.collection("chats").doc(activeChatId).collection("messages").doc("m_str").set({
+          senderId: strangerId,
+          type: "TEXT",
+          status: "SENT",
+          text: "Spam",
+        })
+      );
+      await assertFails(
+        athDb.collection("chats").doc(activeChatId).collection("messages").doc("m_priv").set({
+          senderId: athleteId,
+          type: "TEXT",
+          status: "SENT",
+          text: "Hack",
+          isAdmin: true,
+        })
+      );
+    });
+
+    it("schützt Einheits-Kommentare an activities und plannedWorkouts strikt auf aktive Teilnehmer", async () => {
+      const athDb = testEnv.authenticatedContext(athleteId).firestore();
+      const coachDb = testEnv.authenticatedContext(activeCoachId).firestore();
+      const revokedDb = testEnv.authenticatedContext(revokedCoachId).firestore();
+      const strangerDb = testEnv.authenticatedContext(strangerId).firestore();
+
+      // Coach kommentiert Aktivität (mit sharedToChat: true) & Athlet liest/antwortet
+      await assertSucceeds(
+        coachDb.collection("activities").doc("act_26").collection("comments").doc("c1").set({
+          authorId: activeCoachId,
+          authorName: "Coach 26",
+          authorRole: "TRAINER",
+          text: "Stark gepaced!",
+          sharedToChat: true,
+          chatId: activeChatId,
+        })
+      );
+      await assertSucceeds(
+        athDb.collection("activities").doc("act_26").collection("comments").doc("c1").get()
+      );
+
+      // Athlet kommentiert geplante Einheit & Coach liest
+      await assertSucceeds(
+        athDb.collection("plannedWorkouts").doc("pw_26").collection("comments").doc("c_pw1").set({
+          authorId: athleteId,
+          authorName: "Athlet 26",
+          authorRole: "ATHLETE",
+          text: "Passt 75 g KH/h?",
+          sharedToChat: false,
+        })
+      );
+      await assertSucceeds(
+        coachDb.collection("plannedWorkouts").doc("pw_26").collection("comments").doc("c_pw1").get()
+      );
+
+      // REVOKED-Coach und Fremder dürfen weder lesen noch schreiben
+      await assertFails(
+        revokedDb.collection("activities").doc("act_26").collection("comments").doc("c1").get()
+      );
+      await assertFails(
+        revokedDb.collection("activities").doc("act_26").collection("comments").doc("c_rev").set({
+          authorId: revokedCoachId,
+          text: "Darf nicht",
+        })
+      );
+      await assertFails(
+        strangerDb.collection("plannedWorkouts").doc("pw_26").collection("comments").doc("c_pw1").get()
+      );
+
+      // Spoofing, Update & privilegierte Felder verboten
+      await assertFails(
+        athDb.collection("activities").doc("act_26").collection("comments").doc("c_spoof").set({
+          authorId: activeCoachId,
+          text: "Gefälscht",
+        })
+      );
+      await assertFails(
+        coachDb.collection("activities").doc("act_26").collection("comments").doc("c1").update({
+          text: "Geändert",
+        })
+      );
+      await assertFails(
+        athDb.collection("activities").doc("act_26").collection("comments").doc("c_priv").set({
+          authorId: athleteId,
+          text: "Test",
+          isAdmin: true,
+        })
+      );
+
+      // Autor darf eigenen Kommentar löschen
+      await assertSucceeds(
+        coachDb.collection("activities").doc("act_26").collection("comments").doc("c1").delete()
+      );
+    });
+
+    it("beschränkt In-App-Mitteilungen strikt auf den Empfänger (lesen & als gelesen markieren)", async () => {
+      const athDb = testEnv.authenticatedContext(athleteId).firestore();
+      const coachDb = testEnv.authenticatedContext(activeCoachId).firestore();
+      const strangerDb = testEnv.authenticatedContext(strangerId).firestore();
+
+      // Empfänger darf eigene V2-Mitteilung anlegen, lesen und als gelesen markieren
+      await assertSucceeds(
+        athDb.collection("users").doc(athleteId).collection("notifications").doc("n_chat").set({
+          type: "CHAT_MESSAGE",
+          title: "Neue Nachricht",
+          titleEn: "New message",
+          body: "Kurze Rückfrage",
+          bodyEn: "Quick question",
+          route: `/chat/${activeChatId}`,
+          targetId: activeChatId,
+          targetType: "CHAT",
+          read: false,
+          isRead: false,
+        })
+      );
+      await assertSucceeds(
+        athDb.collection("users").doc(athleteId).collection("notifications").doc("n_chat").get()
+      );
+      await assertSucceeds(
+        athDb.collection("users").doc(athleteId).collection("notifications").doc("n_chat").update({
+          read: true,
+          isRead: true,
+        })
+      );
+
+      // Inhaltliche Manipulation (z. B. title ändern) bleibt beim Update verboten
+      await assertFails(
+        athDb.collection("users").doc(athleteId).collection("notifications").doc("n_chat").update({
+          title: "Manipuliert",
+        })
+      );
+
+      // Coach und Fremde dürfen fremde Mitteilungen weder lesen noch schreiben noch löschen
+      await assertFails(
+        coachDb.collection("users").doc(athleteId).collection("notifications").doc("n_chat").get()
+      );
+      await assertFails(
+        coachDb.collection("users").doc(athleteId).collection("notifications").doc("n_fake").set({
+          type: "CHAT_MESSAGE",
+          title: "Spoof",
+          body: "Darf nicht",
+          read: false,
+        })
+      );
+      await assertFails(
+        strangerDb.collection("users").doc(athleteId).collection("notifications").doc("n_chat").delete()
+      );
+    });
+  });
 });
 
 

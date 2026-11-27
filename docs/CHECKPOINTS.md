@@ -2829,3 +2829,39 @@ The operation couldn’t be completed. Unable to locate a Java Runtime.
     - Lokale Firebase Emulator Suite (`auth:9099`, `firestore:8081`, `storage:9199`, `functions:5001`) aktiv und über `node scripts/seed_v2_dev_emulator.mjs` befüllt (`ADMIN_SEEDED_TEMPLATES=3`, `ADMIN_SEEDED_PLANNED_WORKOUTS=3`; unauthentifizierter Lesezugriff durch Security Rules mit `0` blockiert).
     - `ORBIT Dev` (`app.orbit.training.dev`) neu gebaut (`app-dev-debug.apk`), über `adb reverse` auf Pixel 10 Pro (`58251FDCR00EQ2`) installiert (`Performing Streamed Install -> Success`) und fehlerfrei gestartet (`ANDROID_PID=1528`, `[ORBIT Dev] Firebase Emulatoren aktiv auf 127.0.0.1`, 0 Crashes).
     - Lokaler Flutter-Web-Server (`http://localhost:8085`, `WEB_HTTP=200`) mit Coach-Auto-Login aktiv und im bestehenden Safari-Browser geöffnet.
+
+---
+
+### V2.0.0 — Phase 2.6: Chat, Kommentare inkl. Einheit im Chat & Mitteilungen (2026-11-27)
+
+- **Branch & Produktionsschutz:** Ausschließlich auf `main` gearbeitet; `release/v1.0.0` (`e30bc84`) und das Live-Firebase-Projekt `orbit-app-mvp` wurden zu keinem Zeitpunkt deployt oder verändert.
+- **Umgesetzte Module:**
+  - **Datenmodell, Backend-Trigger, Security Rules & DSGVO:**
+    - `lib/features/chat/models/chat_message.dart` & `lib/features/chat/models/training_comment.dart`: 1:1-Chat-Nachrichten unterstützen reinen Text, Medien sowie eingebettete Momentaufnahmen absolvierter Aktivitäten (`attachedActivityId` + `activityShare`) und geplanter Einheiten (`attachedPlannedWorkoutId` + `plannedWorkoutShare`, `WORKOUT_SHARE`) inkl. `dd.mm.yy` und Hauptmetrik; einheitliches `TrainingComment`-Modell für `activities/{id}/comments` und `plannedWorkouts/{id}/comments`.
+    - `lib/features/notifications/models/app_notification.dart` & `notifications_provider.dart`: Vereinheitlichtes V2-Mitteilungsmodell (`CHAT_MESSAGE`, `PR_ACHIEVED`, `WORKOUT_PLANNED`, `ACTIVITY_COMPLETED`, `ACTIVITY_COMMENT`), synchrones `read`/`isRead`, zweisprachige Felder (`titleEn`/`bodyEn`), `targetId`/`targetType`/`route`, Entfernung künstlicher Auto-Seed-Fakes im Provider.
+    - `firestore.rules` (via `firestore-rules-author`): Sofortsperre über `coachLinks/{chatId}.status == 'ACTIVE'` in `isChatActive`, erweiterte Validierung für `WORKOUT_SHARE`/eingebettete Referenzen in `isValidMessageCreate`, strenge Regeln für `activities/{id}/comments` & `plannedWorkouts/{id}/comments` (`isValidTrainingComment`) sowie besitzergebundene Mitteilungen (`isValidNotificationDoc`, Update nur auf `read`/`isRead`/`readAt`).
+    - `functions/src/notifications/index.ts`, `chat/index.ts`, `calendar/index.ts`, `metrics/activityTrigger.ts`, `coach/dashboard.ts`, `auth.ts` & `index.ts`: Serverseitiger Helfer `createInAppNotification`, neue Trigger `onActivityCommentCreated` & `onPlannedWorkoutCommentCreated`, automatische Chat-Erstellung/-Archivierung in `onCoachLinkChanged` sowie vollständige Einbindung von Chats/Nachrichten, Kommentaren und Mitteilungen in `deleteAccount` (Art. 17 DSGVO) und `exportAccount` (Art. 20 DSGVO).
+  - **UI — 1:1 Chat, Einheits-Kommentare & Mitteilungscenter (hinter `isV2Enabled`):**
+    - `chat_screen.dart`, `chat_list_screen.dart`, `chat_bubble.dart`, `chat_input_bar.dart`, `activity_share_picker_sheet.dart`: Vollständige Umstellung auf `COLOR_SYSTEM_V1.md` (Light & Dark), `dd.mm.yy • 24h`, DE/EN, Auswahl absolvierter Aktivitäten UND geplanter Einheiten zum Teilen im Chat, gemeinsame Darstellung von Einheits-Karte + Begleittext sowie direkter Sprung in `V2ActivityDetailCockpitScreen` (über `ActivityDetailLoader`) bzw. `WorkoutDetailSheet`.
+    - `v2_training_comments_section.dart`: Kompakter Kommentarbereich inkl. Checkbox **„Im Chat teilen“ / „Also share in chat“**, direkt integriert in `v2_activity_detail_cockpit_screen.dart` und `workout_detail_sheet.dart` (hinter `isV2Enabled`).
+    - `notification_bell_icon_button.dart`, `notification_center_sheet.dart` & `dashboard_screen.dart`: Farbsystemtreues Glockensymbol mit Ungelesen-Badge (Light: Logo-Navy `#001F47`, Dark: Logo-Volt `#CDFB17`) und direkter 1:1-Chat-Button in der AppBar (beide strikt hinter `isV2Enabled`), „Alle gelesen“ und direkter Deep-Link-Sprung.
+    - `scripts/seed_v2_dev_emulator.mjs` (Schritt `4c/5`): Seedet aktiven 1:1-Chat (4 Nachrichten inkl. Aktivitäts- & Workout-Karte), 2 Kommentare an einer Beispiel-Aktivität sowie In-App-Mitteilungen für Athlet & Coach.
+- **Vier verpflichtende Prüf-Perspektiven (`AGENTS.md` Abschnitt 8.3):**
+  1. **Sportwissenschaft & Daten-Integrität:** Einheits-Karten im Chat spiegeln exakt reale, ungefilterte Kennzahlen (`avgPowerW`, `avgHr`, Distanz, Dauer, geplante Belastung) wider; keine Fake-/Auto-Seed-Mitteilungen mehr im Produktiv-Provider.
+  2. **Senior Developer / Architektur:** Modulare Trennung von Modellen, Repositories, Triggern und wiederverwendbaren Widgets (`V2TrainingCommentsSection`), konsequentes `dispose()` aller `TextEditingController`/`ScrollController`, `0 Errors / 0 Warnings / 0 Infos` im Analyzer & Linter, 100 % deutsche Kommentare.
+  3. **Athlet & Coach UX:** Strikt nach `docs/design/COLOR_SYSTEM_V1.md` (Light Mode Akzent Logo-Navy `#001F47`, kein Volt auf Hell; Dark Mode Akzent Logo-Volt `#CDFB17`), vollständige DE/EN-Lokalisierung, `dd.mm.yy • 24h`, strikte V1-Kapselung (`isV2Enabled`).
+  4. **DSGVO & Recht:** Sofortsperre bei `REVOKED`-Coach für Chat und Einheits-Kommentare per Emulator-Rules-Test bewiesen; Mitteilungen strikt auf Empfänger (`uid`) beschränkt; vollständiger Art.-20-Export und rückstandslose Art.-17-Löschung von Chats, Nachrichten, Kommentaren und Mitteilungen.
+- **Verifizierte Befehle & Ergebnisse:**
+  - `bash scripts/check_phase_ready.sh`:
+    - `Flutter Analyze: 0 Errors, 0 Warnings, 0 Infos.`
+    - `TypeScript-Build & Linting in functions/: 0 Errors.`
+    - `100 % aller bestehenden und geänderten .dart- und .ts-Produktionsdateien besitzen deutsche Dokumentations-Kommentare.`
+    - `Flutter Unit- und Widget-Tests: 329 passed, 0 failed (All tests passed!).`
+  - `npx -y firebase-tools emulators:exec --only firestore,storage --project orbit-app-mvp "npm --prefix functions test"`:
+    - `Test Suites: 16 passed, 16 total | Tests: 158 passed, 158 total` (inkl. Abschnitt 18 Chat-Referenzen, `REVOKED`-Sperre, Einheits-Kommentare & Mitteilungen sowie Art.-20-Export-Sanitizer).
+  - `node -e "const keys = Object.keys(require('./functions/lib/index.js')); console.log('EXPORTS_COUNT=' + keys.length);"`:
+    - `EXPORTS_COUNT=42` (inkl. `onActivityCommentCreated`, `onPlannedWorkoutCommentCreated`).
+  - **Lokale Live-Prüfung (Pixel 10 Pro `ORBIT Dev` + Safari `localhost:8085`):**
+    - Lokale Firebase Emulator Suite (`auth:9099`, `firestore:8081`, `storage:9199`, `functions:5001`) aktiv und frisch geseedet (`SEEDED_CHAT_MESSAGES=4`, `SEEDED_ACTIVITY_COMMENTS=2`, `SEEDED_ATHLETE_NOTIFS=4`, `SEEDED_COACH_NOTIFS=6`).
+    - `ORBIT Dev` (`app.orbit.training.dev`) neu gebaut (`app-dev-debug.apk`), über `adb reverse` auf Pixel 10 Pro (`58251FDCR00EQ2`) installiert (`Success`) und fehlerfrei gestartet (`ANDROID_PID=4858`, 0 Crashes).
+    - Lokaler Flutter-Web-Server (`http://localhost:8085`, `WEB_HTTP=200`) mit Coach-Auto-Login aktiv und im bestehenden Safari-Browser geöffnet.

@@ -1,11 +1,13 @@
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
+import { createInAppNotification } from "../notifications";
 
 /**
- * Trigger beim Erstellen einer neuen Chat-Nachricht.
- * 1. Aktualisiert lastMessage und unreadCount auf dem Chat-Dokument transaktional.
- * 2. Sendet datensparsame Push-Benachrichtigung an den Empfänger (unter Beachtung von Ruhezeiten und Einstellungen).
- * 3. Bereinigt ungültige FCM-Tokens.
+ * Trigger beim Erstellen einer neuen Chat-Nachricht (`chats/{chatId}/messages/{messageId}`).
+ * 1. Aktualisiert `lastMessage` und `unreadCount` auf dem Chat-Dokument transaktional.
+ * 2. Erzeugt eine In-App-Mitteilung (`CHAT_MESSAGE`) im Mitteilungscenter des Empfängers.
+ * 3. Sendet eine datensparsame Push-Benachrichtigung an den Empfänger (unter Beachtung
+ *    von Ruhezeiten und Einstellungen) und bereinigt ungültige FCM-Tokens.
  */
 export const onMessageCreated = onDocumentCreated(
   "chats/{chatId}/messages/{messageId}",
@@ -30,8 +32,17 @@ export const onMessageCreated = onDocumentCreated(
     // Empfänger ermitteln
     const recipientId = senderId === athleteId ? coachId : athleteId;
 
+    const rawText = typeof msgData.text === "string" ? msgData.text.trim() : "";
+    const fallbackShareLabel =
+      msgData.type === "WORKOUT_SHARE"
+        ? "Geteilte geplante Einheit"
+        : msgData.type === "ACTIVITY_SHARE"
+          ? "Geteilte Trainingseinheit"
+          : "Anhang";
+    const previewText = rawText.length > 0 ? rawText : fallbackShareLabel;
+
     const lastMsgSummary = {
-      text: msgData.type === "ACTIVITY_SHARE" ? "Geteilte Trainingseinheit" : (msgData.text ?? "Anhang"),
+      text: previewText,
       senderId,
       sentAt: msgData.createdAt ?? admin.firestore.FieldValue.serverTimestamp(),
       type: msgData.type ?? "TEXT",
@@ -49,8 +60,147 @@ export const onMessageCreated = onDocumentCreated(
       { merge: true }
     );
 
-    // 3. Push-Benachrichtigung an Empfänger senden
+    // 3. In-App-Mitteilung (`CHAT_MESSAGE`) für Empfänger schreiben (Phase 2.6)
+    try {
+      const senderDoc = await db.collection("users").doc(senderId).get();
+      const senderProfile = senderDoc.data()?.profile;
+      const senderName =
+        senderProfile?.displayName ||
+        [senderProfile?.firstName, senderProfile?.lastName]
+          .filter(Boolean)
+          .join(" ")
+          .trim() ||
+        "ORBIT";
+      await createInAppNotification({
+        recipientId,
+        type: "CHAT_MESSAGE",
+        title: `Neue Nachricht von ${senderName}`,
+        titleEn: `New message from ${senderName}`,
+        body: previewText.slice(0, 160),
+        bodyEn: previewText.slice(0, 160),
+        route: `/chat/${chatId}?athleteId=${athleteId}&name=${encodeURIComponent(senderName)}`,
+        targetId: chatId,
+        targetType: "CHAT",
+      });
+    } catch (_) {
+      // In-App-Mitteilung blockiert niemals die Zustellung der Nachricht
+    }
+
+    // 4. Push-Benachrichtigung an Empfänger senden
     await sendChatPushNotification(recipientId, senderId, lastMsgSummary.text, chatId);
+  }
+);
+
+/**
+ * Firestore-Trigger bei einem neuen Kommentar direkt an einer absolvierten Aktivität
+ * (`activities/{activityId}/comments/{commentId}`).
+ * Benachrichtigt die jeweils andere Partei (Coach oder Athlet) über das In-App-Mitteilungscenter.
+ */
+export const onActivityCommentCreated = onDocumentCreated(
+  "activities/{activityId}/comments/{commentId}",
+  async (event) => {
+    const commentData = event.data?.data();
+    if (!commentData) return;
+
+    const { activityId } = event.params;
+    const authorId = commentData.authorId as string | undefined;
+    const text = typeof commentData.text === "string" ? commentData.text.trim() : "";
+    if (!authorId || !text) return;
+
+    const db = admin.firestore();
+    const actSnap = await db.collection("activities").doc(activityId).get();
+    if (!actSnap.exists) return;
+
+    const actData = actSnap.data()!;
+    const athleteId = actData.athleteId as string | undefined;
+    const coachId = actData.coachId as string | undefined;
+    const actTitle = (actData.title as string | undefined) || "Trainingseinheit";
+    if (!athleteId) return;
+
+    // Empfänger ermitteln (Athlet -> Coach, Coach -> Athlet)
+    let recipientId: string | undefined;
+    if (authorId === athleteId) {
+      recipientId = coachId;
+      if (!recipientId) {
+        const userSnap = await db.collection("users").doc(athleteId).get();
+        recipientId = userSnap.data()?.coachId as string | undefined;
+      }
+    } else {
+      recipientId = athleteId;
+    }
+
+    if (!recipientId || recipientId === authorId) return;
+
+    const authorName =
+      (commentData.authorName as string | undefined)?.trim() || "ORBIT";
+
+    await createInAppNotification({
+      recipientId,
+      type: "ACTIVITY_COMMENT",
+      title: `Kommentar zu „${actTitle}“`,
+      titleEn: `Comment on "${actTitle}"`,
+      body: `${authorName}: ${text.slice(0, 140)}`,
+      bodyEn: `${authorName}: ${text.slice(0, 140)}`,
+      route: `/activities/${activityId}`,
+      targetId: activityId,
+      targetType: "ACTIVITY",
+    });
+  }
+);
+
+/**
+ * Firestore-Trigger bei einem neuen Kommentar an einer geplanten Einheit
+ * (`plannedWorkouts/{workoutId}/comments/{commentId}`).
+ * Benachrichtigt Coach bzw. Athlet im In-App-Mitteilungscenter.
+ */
+export const onPlannedWorkoutCommentCreated = onDocumentCreated(
+  "plannedWorkouts/{workoutId}/comments/{commentId}",
+  async (event) => {
+    const commentData = event.data?.data();
+    if (!commentData) return;
+
+    const { workoutId } = event.params;
+    const authorId = commentData.authorId as string | undefined;
+    const text = typeof commentData.text === "string" ? commentData.text.trim() : "";
+    if (!authorId || !text) return;
+
+    const db = admin.firestore();
+    const workoutSnap = await db.collection("plannedWorkouts").doc(workoutId).get();
+    if (!workoutSnap.exists) return;
+
+    const wData = workoutSnap.data()!;
+    const athleteId = wData.athleteId as string | undefined;
+    const coachId = wData.coachId as string | undefined;
+    const wTitle = (wData.title as string | undefined) || "Geplante Einheit";
+    if (!athleteId) return;
+
+    let recipientId: string | undefined;
+    if (authorId === athleteId) {
+      recipientId = coachId;
+      if (!recipientId) {
+        const userSnap = await db.collection("users").doc(athleteId).get();
+        recipientId = userSnap.data()?.coachId as string | undefined;
+      }
+    } else {
+      recipientId = athleteId;
+    }
+
+    if (!recipientId || recipientId === authorId) return;
+
+    const authorName =
+      (commentData.authorName as string | undefined)?.trim() || "ORBIT";
+
+    await createInAppNotification({
+      recipientId,
+      type: "ACTIVITY_COMMENT",
+      title: `Kommentar zu „${wTitle}“`,
+      titleEn: `Comment on "${wTitle}"`,
+      body: `${authorName}: ${text.slice(0, 140)}`,
+      bodyEn: `${authorName}: ${text.slice(0, 140)}`,
+      route: "/calendar",
+      targetId: workoutId,
+      targetType: "PLANNED_WORKOUT",
+    });
   }
 );
 

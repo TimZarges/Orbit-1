@@ -23,6 +23,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
+import '../../chat/models/chat_message.dart';
+import '../../chat/widgets/v2_training_comments_section.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../domain/stream_decoder.dart';
 import '../domain/v2_activity_analytics.dart';
@@ -772,8 +774,29 @@ class _V2ActivityDetailCockpitScreenState
                           isEn: isEn,
                           subtleBg: subtleBg,
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 14),
                       ],
+
+                      // 9. Einheits-Kommentare inkl. „Im Chat teilen“ (Phase 2.6)
+                      V2TrainingCommentsSection(
+                        parentCollection: 'activities',
+                        parentId: widget.activity.id,
+                        athleteId: widget.activity.athleteId,
+                        languageCode: lang,
+                        activitySnapshot: ActivityShareSnapshot(
+                          activityId: widget.activity.id,
+                          title: widget.activity.title.isNotEmpty
+                              ? widget.activity.title
+                              : widget.activity.sport,
+                          sport: widget.activity.sport,
+                          date: widget.activity.localDate,
+                          durationSec: widget.activity.durationSec.round(),
+                          distanceM: widget.activity.distanceM,
+                          avgPowerW: widget.activity.summary?.avgPowerW,
+                          avgHr: widget.activity.summary?.avgHr,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
                     ],
                   ),
                 ),

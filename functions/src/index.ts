@@ -63,8 +63,12 @@ export {
 // 5. Calendar Planning Trigger
 export { onPlannedWorkoutWritten } from "./calendar";
 
-// 6. Chat Messaging Trigger
-export { onMessageCreated } from "./chat";
+// 6. Chat & Training-Kommentar-Trigger (Phase 2.6)
+export {
+  onMessageCreated,
+  onActivityCommentCreated,
+  onPlannedWorkoutCommentCreated,
+} from "./chat";
 
 // 7. Health & Recovery Trigger
 export { onDailyMetricsWritten } from "./health";

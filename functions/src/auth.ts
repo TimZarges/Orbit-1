@@ -355,15 +355,37 @@ export const deleteAccount = onCall(
     // Optionale Bereinigung blockiert niemals die Kontolöschung
   }
 
-  // 3. Top-Level Aktivitäten, geplante Trainings, Trainings-Vorlagen, Chats & Garmin-Mappings bereinigen
+  // 3. Top-Level Aktivitäten (inkl. Kommentar-Subcollections), geplante Trainings, Trainings-Vorlagen, Chats & Garmin-Mappings bereinigen
+  const [userActivitiesSnap, athletePlannedSnap, coachPlannedSnap] = await Promise.all([
+    db.collection("activities").where("athleteId", "==", uid).get(),
+    db.collection("plannedWorkouts").where("athleteId", "==", uid).get(),
+    db.collection("plannedWorkouts").where("coachId", "==", uid).get(),
+  ]);
+  for (const actDoc of userActivitiesSnap.docs) {
+    await db.recursiveDelete(actDoc.ref);
+  }
+  const plannedDeleteIds = new Set<string>();
+  for (const pwDoc of [...athletePlannedSnap.docs, ...coachPlannedSnap.docs]) {
+    if (!plannedDeleteIds.has(pwDoc.id)) {
+      plannedDeleteIds.add(pwDoc.id);
+      await db.recursiveDelete(pwDoc.ref);
+    }
+  }
+
   await Promise.all([
-    deleteQueryInBatches(db.collection("activities").where("athleteId", "==", uid)),
-    deleteQueryInBatches(db.collection("plannedWorkouts").where("athleteId", "==", uid)),
-    deleteQueryInBatches(db.collection("plannedWorkouts").where("coachId", "==", uid)),
     deleteQueryInBatches(db.collection("workoutTemplates").where("ownerId", "==", uid)),
     deleteQueryInBatches(db.collection("garminUsers").where("uid", "==", uid)),
     deleteQueryInBatches(db.collection("betaFeedback").where("userId", "==", uid)),
   ]);
+
+  // Eigene Kommentare an fremden Einheiten (z. B. Coach-Kommentare) DSGVO-konform entfernen (Art. 17)
+  try {
+    await deleteQueryInBatches(
+      db.collectionGroup("comments").where("authorId", "==", uid)
+    );
+  } catch (_) {
+    // Optionale CollectionGroup-Bereinigung blockiert niemals die Kontolöschung
+  }
 
   const [chatsAsAthlete, chatsAsCoach] = await Promise.all([
     db.collection("chats").where("athleteId", "==", uid).get(),
@@ -461,12 +483,15 @@ export const exportAccount = onCall(async (request) => {
     diagnosticsSnapshot,
     importJobsSnapshot,
     consentsSnapshot,
+    notificationsSnapshot,
     activitiesSnapshot,
     athleteLinksSnapshot,
     coachLinksSnapshot,
     workoutTemplatesSnapshot,
     athletePlannedSnapshot,
     coachPlannedSnapshot,
+    athleteChatsSnapshot,
+    coachChatsSnapshot,
   ] = await Promise.all([
     userRef.get(),
     userRef.collection("dailyMetrics").get(),
@@ -474,12 +499,15 @@ export const exportAccount = onCall(async (request) => {
     userRef.collection("diagnostics").get(),
     userRef.collection("importJobs").get(),
     userRef.collection("consents").get(),
+    userRef.collection("notifications").limit(500).get(),
     db.collection("activities").where("athleteId", "==", uid).limit(500).get(),
     db.collection("coachLinks").where("athleteId", "==", uid).get(),
     db.collection("coachLinks").where("coachId", "==", uid).get(),
     db.collection("workoutTemplates").where("ownerId", "==", uid).limit(500).get(),
     db.collection("plannedWorkouts").where("athleteId", "==", uid).limit(500).get(),
     db.collection("plannedWorkouts").where("coachId", "==", uid).limit(500).get(),
+    db.collection("chats").where("athleteId", "==", uid).limit(100).get(),
+    db.collection("chats").where("coachId", "==", uid).limit(100).get(),
   ]);
 
   // Health-Daten (dailyMetrics, Art. 20 DSGVO Datenübertragbarkeit)
@@ -552,12 +580,63 @@ export const exportAccount = onCall(async (request) => {
   }
   const plannedWorkouts = Array.from(plannedMap.values());
 
+  // In-App-Mitteilungen des Nutzers (Phase 2.6, Art. 20 DSGVO)
+  const notifications = notificationsSnapshot.docs.map((doc) =>
+    sanitizeExportValue({
+      id: doc.id,
+      ...doc.data(),
+    })
+  );
+
+  // 1:1-Chats inklusive Nachrichten des Nutzers (Phase 2.6, Art. 20 DSGVO)
+  const chatMap = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+  for (const chatDoc of [...athleteChatsSnapshot.docs, ...coachChatsSnapshot.docs]) {
+    chatMap.set(chatDoc.id, chatDoc);
+  }
+  const chats: unknown[] = [];
+  for (const chatDoc of chatMap.values()) {
+    const messagesSnap = await chatDoc.ref
+      .collection("messages")
+      .orderBy("createdAt", "desc")
+      .limit(200)
+      .get();
+    chats.push(
+      sanitizeExportValue({
+        id: chatDoc.id,
+        ...chatDoc.data(),
+        messages: messagesSnap.docs.map((m) => ({ id: m.id, ...m.data() })),
+      })
+    );
+  }
+
+  // Eigene Trainings-Kommentare (Phase 2.6, Art. 20 DSGVO)
+  let comments: unknown[] = [];
+  try {
+    const commentsSnap = await db
+      .collectionGroup("comments")
+      .where("authorId", "==", uid)
+      .limit(500)
+      .get();
+    comments = commentsSnap.docs.map((doc) =>
+      sanitizeExportValue({
+        id: doc.id,
+        path: doc.ref.path,
+        ...doc.data(),
+      })
+    );
+  } catch (_) {
+    // Fallback, falls CollectionGroup-Abfrage in einer Testumgebung nicht indiziert ist
+  }
+
   return {
     exportedAt: new Date().toISOString(),
     userData: sanitizeExportValue(userDoc.data() || {}),
     activities,
     plannedWorkouts,
     workoutTemplates,
+    chats,
+    comments,
+    notifications,
     coachLinks,
     consents,
     dailyMetrics,

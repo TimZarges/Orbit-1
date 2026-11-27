@@ -6,9 +6,11 @@ library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../models/activity.dart';
 import 'activity_detail_screen.dart';
+import 'v2_activity_detail_cockpit_screen.dart';
 
 /// Lädt eine Aktivität anhand ihrer ID für Deep-Links (z. B. aus Push-Benachrichtigungen `/activities/:id`).
 class ActivityDetailLoader extends StatelessWidget {
@@ -73,6 +75,9 @@ class ActivityDetailLoader extends StatelessWidget {
         }
 
         final activity = Activity.fromDocument(snapshot.data!);
+        if (ReleaseConfig.isV2Enabled) {
+          return V2ActivityDetailCockpitScreen(activity: activity);
+        }
         return ActivityDetailScreen(activity: activity);
       },
     );

@@ -237,16 +237,44 @@ export const onCoachLinkChanged = onDocumentWritten("coachLinks/{linkId}", async
   if (!athleteId || !coachId) return;
 
   if (!event.data?.after?.exists || afterData?.status === "REVOKED") {
-    // Verknüpfung beendet -> Dokument aus dem Dashboard entfernen
-    await admin
-      .firestore()
+    // Verknüpfung beendet -> Dokument aus dem Dashboard entfernen & Chat sofort archivieren
+    const db = admin.firestore();
+    await db
       .collection("coachDashboard")
       .doc(coachId)
       .collection("athletes")
       .doc(athleteId)
       .delete();
+
+    const chatRef = db.collection("chats").doc(`${athleteId}_${coachId}`);
+    const chatSnap = await chatRef.get();
+    if (chatSnap.exists) {
+      await chatRef.set(
+        {
+          status: "REVOKED",
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
   } else if (afterData?.status === "ACTIVE") {
     await syncCoachDashboardAthlete(coachId, athleteId);
+
+    // 1:1-Chat-Dokument für das aktive Coach-Athleten-Duo sicherstellen (Phase 2.6)
+    const db = admin.firestore();
+    await db
+      .collection("chats")
+      .doc(`${athleteId}_${coachId}`)
+      .set(
+        {
+          athleteId,
+          coachId,
+          participants: [athleteId, coachId],
+          status: "ACTIVE",
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
   }
 });
 

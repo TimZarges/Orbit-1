@@ -1,85 +1,124 @@
+/// Datei-Header: `lib/features/notifications/widgets/notification_center_sheet.dart`
+/// Zweck: In-App-Mitteilungscenter für ORBIT V2.0.0 Phase 2.6 (Chat-Nachrichten,
+/// erkannte PRs, geplante Trainings, absolvierte Einheiten & Kommentare) mit
+/// „Alle gelesen“-Funktion, direktem Deep-Link-Sprung, DE/EN-Lokalisierung,
+/// `dd.mm.yy • 24h` und strikter `COLOR_SYSTEM_V1.md`-Treue (Light & Dark).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/notifications/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/routing/app_router.dart';
-import '../../../core/utils/orbit_date_formatter.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
+import '../../settings/providers/settings_provider.dart';
 import '../models/app_notification.dart';
 import '../providers/notifications_provider.dart';
 
-/// Zentrales Bottom-Sheet für alle System- und Coaching-Mitteilungen.
-///
-/// Bündelt PRs, Garmin-Sync-Status, Schwellenwerterkennungen und Trainingshinweise
-/// an einem Ort, getrennt vom 1:1-Coach-Chat im unteren Tab.
+/// Zentrales Bottom-Sheet für alle In-App-Mitteilungen (Chat, PRs, Trainings, Kommentare).
 class NotificationCenterSheet extends ConsumerWidget {
-  /// Erstellt das NotificationCenterSheet.
+  /// Erstellt das [NotificationCenterSheet].
   const NotificationCenterSheet({super.key});
 
-  /// Zeigt das Bottom-Sheet im modalen Kontext an.
+  /// Zeigt das Mitteilungscenter als modales Bottom-Sheet an.
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => const NotificationCenterSheet(),
+      builder: (_) => const NotificationCenterSheet(),
     );
   }
 
+  /// Liefert das semantische Icon je Mitteilungstyp.
   IconData _getIconForType(NotificationType type) {
     switch (type) {
-      case NotificationType.thresholdFound:
-        return Icons.speed;
+      case NotificationType.chatMessage:
+        return Icons.chat_bubble_outline_rounded;
       case NotificationType.prAchieved:
-        return Icons.emoji_events;
-      case NotificationType.garminSynced:
-        return Icons.sync;
+        return Icons.emoji_events_outlined;
+      case NotificationType.workoutPlanned:
       case NotificationType.workoutAssigned:
-        return Icons.fitness_center;
+        return Icons.event_note_outlined;
+      case NotificationType.activityCompleted:
+        return Icons.check_circle_outline_rounded;
+      case NotificationType.activityComment:
       case NotificationType.coachComment:
-        return Icons.chat_bubble_outline;
+        return Icons.forum_outlined;
+      case NotificationType.thresholdFound:
+        return Icons.speed_rounded;
+      case NotificationType.garminSynced:
+        return Icons.sync_rounded;
       case NotificationType.system:
-        return Icons.notifications_none;
+        return Icons.notifications_none_rounded;
     }
   }
 
-  Color _getColorForType(NotificationType type) {
+  /// Liefert die kontraststarke, farbsystemkonforme Akzentfarbe je Typ (kein Volt auf Hell).
+  Color _getColorForType(NotificationType type, {required bool isDark}) {
     switch (type) {
-      case NotificationType.thresholdFound:
-      case NotificationType.prAchieved:
-        return AppColors.volt;
-      case NotificationType.garminSynced:
-        return const Color(0xFF38BDF8); // Sky blue
-      case NotificationType.workoutAssigned:
-        return const Color(0xFFFB923C); // Orange
+      case NotificationType.chatMessage:
+      case NotificationType.activityComment:
       case NotificationType.coachComment:
-        return AppColors.volt;
+        return AppColors.primaryAccent(isDark: isDark);
+      case NotificationType.prAchieved:
+      case NotificationType.thresholdFound:
+        return isDark ? AppColors.volt : AppColors.navy;
+      case NotificationType.workoutPlanned:
+      case NotificationType.workoutAssigned:
+        return AppColors.zoneColor(4, isDark: isDark);
+      case NotificationType.activityCompleted:
+        return AppColors.statusSuccess(isDark: isDark);
+      case NotificationType.garminSynced:
+        return AppColors.zoneColor(2, isDark: isDark);
       case NotificationType.system:
-        return Colors.white70;
+        return AppColors.secondaryText(isDark: isDark);
     }
   }
 
-  String _formatTimeAgo(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 60) {
-      return 'vor ${diff.inMinutes} Min.';
-    } else if (diff.inHours < 24) {
-      return 'vor ${diff.inHours} Std.';
-    } else {
-      return OrbitDateFormatter.formatDate(dt);
+  /// Formatiert den Zeitstempel relativ (< 24h) bzw. als `dd.mm.yy • 24h`.
+  String _formatTimestamp(DateTime dt, {required bool isEn}) {
+    final local = dt.toLocal();
+    final diff = DateTime.now().difference(local);
+    if (diff.inMinutes >= 0 && diff.inMinutes < 60) {
+      final mins = diff.inMinutes < 1 ? 1 : diff.inMinutes;
+      return isEn ? '${mins}m ago' : 'vor $mins Min.';
     }
+    if (diff.inHours >= 1 && diff.inHours < 24) {
+      return isEn ? '${diff.inHours}h ago' : 'vor ${diff.inHours} Std.';
+    }
+    final d = local.day.toString().padLeft(2, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final y = (local.year % 100).toString().padLeft(2, '0');
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$d.$m.$y • $hh:$mm';
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notificationsAsync = ref.watch(notificationsStreamProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lang = ref.watch(
+      settingsControllerProvider.select((s) => s.languageCode),
+    );
+    final isEn = lang == 'en';
+
+    final sheetBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
-      decoration: const BoxDecoration(
-        color: AppColors.navy,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      key: const Key('v2_notification_center_sheet'),
+      height: MediaQuery.sizeOf(context).height * 0.76,
+      decoration: BoxDecoration(
+        color: sheetBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
         children: [
@@ -90,7 +129,7 @@ class NotificationCenterSheet extends ConsumerWidget {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: borderColor,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -104,13 +143,17 @@ class NotificationCenterSheet extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.notifications_active_outlined,
-                        color: AppColors.volt, size: 24,),
+                    Icon(
+                      Icons.notifications_active_outlined,
+                      color: accent,
+                      size: 22,
+                    ),
                     const SizedBox(width: 10),
                     Text(
-                      'Mitteilungen',
+                      isEn ? 'Notifications' : 'Mitteilungen',
                       style: AppTypography.headline.copyWith(
-                        color: Colors.white,
+                        color: primaryText,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -128,9 +171,11 @@ class NotificationCenterSheet extends ConsumerWidget {
                             .markAllAsRead();
                       },
                       child: Text(
-                        'Alle gelesen',
-                        style:
-                            AppTypography.label.copyWith(color: AppColors.volt),
+                        isEn ? 'Mark all read' : 'Alle gelesen',
+                        style: AppTypography.label.copyWith(
+                          color: accent,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -139,153 +184,178 @@ class NotificationCenterSheet extends ConsumerWidget {
             ),
           ),
 
-          const Divider(color: Color(0xFF003875), height: 1),
+          Divider(color: borderColor, height: 1),
 
-          // Inhalt
+          // Mitteilungsliste
           Expanded(
             child: notificationsAsync.when(
-              loading: () => const Center(
-                child: CircularProgressIndicator(color: AppColors.volt),
+              loading: () => Center(
+                child: CircularProgressIndicator(color: accent),
               ),
-              error: (err, _) =>
-                  _buildList(context, ref, defaultSeedNotifications),
+              error: (err, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    isEn
+                        ? 'Could not load notifications.'
+                        : 'Mitteilungen konnten nicht geladen werden.',
+                    style: AppTypography.body.copyWith(color: secondaryText),
+                  ),
+                ),
+              ),
               data: (list) {
                 if (list.isEmpty) {
                   return Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.notifications_off_outlined,
-                            size: 48, color: Colors.white38,),
+                        Icon(
+                          Icons.notifications_off_outlined,
+                          size: 46,
+                          color: secondaryText,
+                        ),
                         const SizedBox(height: 12),
                         Text(
-                          'Keine neuen Mitteilungen',
-                          style: AppTypography.body
-                              .copyWith(color: Colors.white70),
+                          isEn
+                              ? 'No notifications yet'
+                              : 'Keine neuen Mitteilungen',
+                          style: AppTypography.body.copyWith(
+                            color: secondaryText,
+                          ),
                         ),
                       ],
                     ),
                   );
                 }
 
-                return _buildList(context, ref, list);
+                return ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: list.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final item = list[index];
+                    final iconColor = _getColorForType(
+                      item.type,
+                      isDark: isDark,
+                    );
+                    final isUnread = !item.isRead;
+
+                    return InkWell(
+                      key: Key('notification_item_${item.id}'),
+                      onTap: () {
+                        ref
+                            .read(notificationsControllerProvider)
+                            .markAsRead(item.id);
+                        final targetRoute = item.route;
+                        if (Navigator.of(context).canPop()) {
+                          Navigator.of(context).pop();
+                        }
+                        if (targetRoute != null && targetRoute.isNotEmpty) {
+                          final rootCtx = rootNavigatorKey.currentContext;
+                          if (rootCtx != null) {
+                            rootCtx.push(targetRoute);
+                          }
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isUnread ? subtleBg : sheetBg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isUnread ? accent : borderColor,
+                            width: isUnread ? 1.5 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Typ-Icon-Badge
+                            Container(
+                              padding: const EdgeInsets.all(9),
+                              decoration: BoxDecoration(
+                                color: iconColor.withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                _getIconForType(item.type),
+                                color: iconColor,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+
+                            // Texte & Zeitstempel
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          item.localizedTitle(isEn: isEn),
+                                          style: AppTypography.body.copyWith(
+                                            color: primaryText,
+                                            fontSize: 14,
+                                            fontWeight: isUnread
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _formatTimestamp(
+                                          item.createdAt,
+                                          isEn: isEn,
+                                        ),
+                                        style: AppTypography.label.copyWith(
+                                          color: secondaryText,
+                                          fontSize: 10.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    item.localizedBody(isEn: isEn),
+                                    style: AppTypography.bodySmall.copyWith(
+                                      color: secondaryText,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            // Dezenter Ungelesen-Punkt
+                            if (isUnread) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                margin: const EdgeInsets.only(top: 4),
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
               },
             ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildList(
-      BuildContext context, WidgetRef ref, List<AppNotification> list,) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: list.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final item = list[index];
-        final iconColor = _getColorForType(item.type);
-
-        return InkWell(
-          key: Key('notification_item_${item.id}'),
-          onTap: () {
-            ref.read(notificationsControllerProvider).markAsRead(item.id);
-            final targetRoute = item.route;
-            Navigator.of(context).pop();
-            if (targetRoute != null && targetRoute.isNotEmpty) {
-              final rootCtx = rootNavigatorKey.currentContext;
-              if (rootCtx != null) {
-                rootCtx.push(targetRoute);
-              }
-            }
-          },
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF002A5C),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: item.read ? Colors.white38 : AppColors.volt,
-                width: item.read ? 1.2 : 1.5,
-              ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Icon-Badge
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.15),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    _getIconForType(item.type),
-                    color: iconColor,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 14),
-
-                // Texte
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              item.title,
-                              style: AppTypography.body.copyWith(
-                                color: Colors.white,
-                                fontWeight: item.read
-                                    ? FontWeight.normal
-                                    : FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            _formatTimeAgo(item.createdAt),
-                            style: AppTypography.label.copyWith(
-                              color: Colors.white54,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.body,
-                        style: AppTypography.bodySmall.copyWith(
-                          color: Colors.white70,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Ungelesen-Indikator
-                if (!item.read) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.volt,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

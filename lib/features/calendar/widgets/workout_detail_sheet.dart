@@ -10,12 +10,15 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../activities/models/activity.dart';
 import '../../activities/providers/activities_provider.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
+import '../../chat/models/chat_message.dart';
+import '../../chat/widgets/v2_training_comments_section.dart';
 import '../../home/providers/home_dashboard_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../workout_builder/domain/workout_calculator.dart';
@@ -431,6 +434,31 @@ class WorkoutDetailSheet extends ConsumerWidget {
                   accent: accent,
                 ),
               ),
+
+              // Einheits-Kommentare inkl. „Im Chat teilen“ (Phase 2.6, strikt hinter isV2Enabled)
+              if (ref.watch(
+                    releaseConfigProvider.select((cfg) => cfg.isV2Enabled),
+                  ) &&
+                  workout.id.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                V2TrainingCommentsSection(
+                  parentCollection: 'plannedWorkouts',
+                  parentId: workout.id,
+                  athleteId: workout.athleteId,
+                  coachId: workout.coachId,
+                  languageCode: lang,
+                  plannedWorkoutSnapshot: PlannedWorkoutShareSnapshot(
+                    plannedWorkoutId: workout.id,
+                    title: workout.title,
+                    sport: workout.sport,
+                    date: workout.localDate,
+                    plannedDurationSec: workout.plannedDurationSec,
+                    plannedLoad: workout.plannedLoad,
+                    nutritionSummary:
+                        workout.nutrition?.formattedSummary(isEn: isEn),
+                  ),
+                ),
+              ],
 
               // Soll-Ist Abgleich (falls verknüpft)
               if (linkedActivity != null) ...[

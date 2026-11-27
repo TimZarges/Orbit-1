@@ -1,6 +1,6 @@
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
-import { sendWorkoutUpdatePush } from "../notifications";
+import { createInAppNotification, sendWorkoutUpdatePush } from "../notifications";
 
 /**
  * Firestore-Trigger für geplante Einheiten (`plannedWorkouts/{workoutId}`).
@@ -50,6 +50,18 @@ export const onPlannedWorkoutWritten = onDocumentWritten("plannedWorkouts/{worko
       const coachUserDoc = await db.collection("users").doc(coachId).get();
       coachName = coachUserDoc.data()?.displayName || coachUserDoc.data()?.name;
     }
+
+    await createInAppNotification({
+      recipientId: athleteId,
+      type: "WORKOUT_PLANNED",
+      title: "Neues Training eingeplant",
+      titleEn: "New workout scheduled",
+      body: `${coachName ? coachName : "Dein Coach"} hat „${data.title || "Trainingseinheit"}“ für ${data.localDate || "demnächst"} eingeplant.`,
+      bodyEn: `${coachName ? coachName : "Your coach"} scheduled "${data.title || "Workout"}" for ${data.localDate || "soon"}.`,
+      route: "/calendar",
+      targetId: event.params.workoutId,
+      targetType: "PLANNED_WORKOUT",
+    });
 
     await sendWorkoutUpdatePush({
       recipientId: athleteId,
