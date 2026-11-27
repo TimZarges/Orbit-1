@@ -35,6 +35,9 @@ service cloud.firestore {
     // Subcollection: users/{uid}/thresholdProposals/{proposalId}
     // Fields: sport, type, proposedValue, confidence, basis, status, createdAt, proposedBy, notes
     //
+    // Subcollection: users/{uid}/diagnostics/{docId}
+    // Fields: updatedByUid, updatedByRole, isManuallyAdjusted, manuallyAdjustedAt, hrAnchorSource, runPaceSource, thresholds, hrZones, runPaceZones, powerZones, threeZoneModel, updatedAt
+    //
     // Collection: workoutTemplates/{templateId}
     // Fields: ownerId, visibility, sport, title, description, structure, tags, isFavorite, createdAt, updatedAt
     //
@@ -339,6 +342,60 @@ service cloud.firestore {
       return requiredOk && titleOk && dateOk && priorityOk && sportOk && distanceOk && notesOk && timeOk && powerOk && userOk && sizeOk;
     }
 
+    /**
+     * Validiert die optionalen Zonen-Listen eines Leistungsdiagnostik-Dokuments
+     * (`hrZones`, `runPaceZones`, `powerZones`, `threeZoneModel`).
+     * Erzwingt den Listentyp und eine Obergrenze von maximal 10 Einträgen je Modell (DoS-Schutz).
+     */
+    function isValidDiagnosticsZoneLists(data) {
+      return (!('hrZones' in data) || (data.hrZones is list && data.hrZones.size() <= 10)) &&
+        (!('runPaceZones' in data) || (data.runPaceZones is list && data.runPaceZones.size() <= 10)) &&
+        (!('powerZones' in data) || (data.powerZones is list && data.powerZones.size() <= 10)) &&
+        (!('threeZoneModel' in data) || (data.threeZoneModel is list && data.threeZoneModel.size() <= 10));
+    }
+
+    /**
+     * Validiert ein Leistungsdiagnostik- & Zonendokument (`users/{userId}/diagnostics/{docId}`,
+     * z. B. `users/{userId}/diagnostics/zones`) sowohl bei `create` als auch bei `update`
+     * (Verhinderung des Update-Bypass).
+     * Stellt die Identität des Bearbeiters (`updatedByUid == request.auth.uid`), gültige Feldtypen,
+     * realistische Listen-/String-Grenzen (DoS-Schutz) sowie das Fehlen privilegierter Schlüssel sicher.
+     */
+    function isValidDiagnosticsDoc(data) {
+      return
+        // Begrenzung der Schlüsselanzahl zur Abwehr von Schema-Aufblähung und DoS-Payloads
+        data.keys().size() <= 30 &&
+        // Pflichtfeld zur revisionssicheren Zuordnung des Bearbeiters (kein Spoofing fremder UIDs)
+        'updatedByUid' in data &&
+        data.updatedByUid is string &&
+        data.updatedByUid == request.auth.uid &&
+        // Optionale Rolle des Bearbeiters (nur gültige ORBIT-Rollen erlaubt)
+        (!('updatedByRole' in data) || data.updatedByRole in ['ATHLETE', 'TRAINER']) &&
+        // Optionale Kennzeichnung manueller Zonen-/Schwellenwert-Anpassungen
+        (!('isManuallyAdjusted' in data) || data.isManuallyAdjusted is bool) &&
+        // Optionaler Zeitstempel der manuellen Anpassung (null, Timestamp oder kompakter ISO-String)
+        (!('manuallyAdjustedAt' in data) ||
+          data.manuallyAdjustedAt == null ||
+          data.manuallyAdjustedAt is timestamp ||
+          checkStringSize(data.manuallyAdjustedAt, 1, 40)) &&
+        // Optionale Quellen-Kennungen für Herzfrequenz-Anker und Lauf-Pace-Berechnung
+        (!('hrAnchorSource' in data) || checkStringSize(data.hrAnchorSource, 1, 40)) &&
+        (!('runPaceSource' in data) || checkStringSize(data.runPaceSource, 1, 40)) &&
+        // Optionale Schwellenwert-Map (z. B. FTP, LTHR, Schwellen-Pace, CSS) mit Schlüssel-Limit
+        (!('thresholds' in data) || (data.thresholds is map && data.thresholds.keys().size() <= 30)) &&
+        // Optionale Zonen-Listen mit Obergrenze <= 10 Einträgen je Modell
+        isValidDiagnosticsZoneLists(data) &&
+        // Optionaler Aktualisierungszeitstempel (Timestamp oder kompakter ISO-String)
+        (!('updatedAt' in data) ||
+          data.updatedAt is timestamp ||
+          checkStringSize(data.updatedAt, 1, 40)) &&
+        // Privilegierte Rollen- und Verknüpfungsfelder dürfen in Diagnostik-Dokumenten niemals vorkommen
+        !('role' in data) &&
+        !('isAdmin' in data) &&
+        !('coachId' in data) &&
+        !('trainerVerified' in data);
+    }
+
     // ===============================================================
     // Security Rules
     // ===============================================================
@@ -367,9 +424,21 @@ service cloud.firestore {
       allow create: if isOwner(userId) && isValidUserCreate(request.resource.data);
       allow update: if isOwner(userId) && isValidUserUpdate();
       
+      // Schwellenwert-Historie: Athlet hat Vollzugriff; aktiv verknüpfte Trainer mit
+      // Aktivitäten-Freigabe dürfen historische Schwellenwerte zur Diagnostik-Ansicht lesen.
       match /thresholdHistory/{historyId} {
-        allow read: if isOwner(userId);
+        allow read: if isOwner(userId) || (isAuthenticated() && isCoachForActivities(userId));
         allow create, update: if isOwner(userId); // Prototype for now
+        allow delete: if isOwner(userId);
+      }
+
+      // Leistungsdiagnostik & Zonenkonfiguration (z. B. users/{userId}/diagnostics/zones):
+      // Athlet und aktiv verknüpfte Trainer mit Aktivitäten-Freigabe dürfen lesen sowie
+      // validiert anlegen/aktualisieren; Löschen bleibt ausschließlich dem Athleten vorbehalten.
+      match /diagnostics/{docId} {
+        allow read: if isOwner(userId) || (isAuthenticated() && isCoachForActivities(userId));
+        allow create, update: if (isOwner(userId) || (isAuthenticated() && isCoachForActivities(userId))) &&
+          isValidDiagnosticsDoc(request.resource.data);
         allow delete: if isOwner(userId);
       }
 

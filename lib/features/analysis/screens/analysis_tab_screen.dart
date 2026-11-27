@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/metrics/term_resolver.dart';
+import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../providers/analysis_providers.dart';
 import '../widgets/analysis_timeframe_selector.dart';
@@ -46,8 +48,16 @@ class AnalysisTabScreen extends ConsumerWidget {
       });
     }
 
-    // Erfahrungsstufe reaktiv aus den App-Einstellungen beziehen
+    // Erfahrungsstufe & Sprache reaktiv aus den App-Einstellungen beziehen
     final experienceLevel = ref.watch(settingsProvider).experienceLevel;
+    final lang = ref.watch(
+      settingsControllerProvider.select((s) => s.languageCode),
+    );
+    final isEn = lang == 'en';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isV2Enabled = ref.watch(
+      releaseConfigProvider.select((cfg) => cfg.isV2Enabled),
+    );
 
     final selectedTimeframe = ref.watch(selectedAnalysisTimeframeProvider);
     final analysisAsync = ref.watch(analysisStateProvider);
@@ -92,6 +102,85 @@ class AnalysisTabScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
               ],
+
+              // V2.0.0 Schnellzugriff: Leistungsdiagnostik & Zonen (Phase 2.2)
+              if (isV2Enabled)
+                InkWell(
+                  key: const Key('analysis_open_v2_zones_card'),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => V2ZonesDiagnosticsScreen(
+                          athleteId: athleteId,
+                          athleteName: athleteName,
+                        ),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBg(isDark: isDark),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.cardBorderFor(isDark: isDark),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryAccent(isDark: isDark)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.speed_rounded,
+                            color: AppColors.primaryAccent(isDark: isDark),
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isEn
+                                    ? 'Diagnostics & Training Zones'
+                                    : 'Leistungsdiagnostik & Zonen',
+                                style: AppTypography.title.copyWith(
+                                  color: AppColors.primaryText(isDark: isDark),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isEn
+                                    ? 'HR (LTHR/%HRmax), Run VDOT, Bike FTP & LIT/MIT/HIT'
+                                    : 'Puls (LTHR/%HFmax), Lauf-VDOT, Rad-FTP & LIT/MIT/HIT',
+                                style: AppTypography.label.copyWith(
+                                  color:
+                                      AppColors.secondaryText(isDark: isDark),
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_ios,
+                          size: 14,
+                          color: AppColors.primaryAccent(isDark: isDark),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
 
               // Schnellzugriff: Health & Recovery Cockpit
               InkWell(

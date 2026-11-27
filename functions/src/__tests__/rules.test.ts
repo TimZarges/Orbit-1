@@ -1278,6 +1278,121 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       await assertFails(anonDb.collection("mail").doc(mailId).delete());
     });
   });
+
+  // ===============================================================
+  // 15. V2.0.0 Phase 2.2: Leistungsdiagnostik & Zonen (diagnostics/*)
+  // ===============================================================
+  describe("15. V2.0.0 Leistungsdiagnostik & Zonen (users/{uid}/diagnostics & thresholdHistory)", () => {
+    const athleteId = "athZones";
+    const activeCoachId = "coachZonesActive";
+    const revokedCoachId = "coachZonesRevoked";
+    const strangerId = "strangerZones";
+
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db.collection("coachLinks").doc(`${athleteId}_${activeCoachId}`).set({
+          athleteId,
+          coachId: activeCoachId,
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+        await db.collection("coachLinks").doc(`${athleteId}_${revokedCoachId}`).set({
+          athleteId,
+          coachId: revokedCoachId,
+          status: "REVOKED",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+        await db.collection("users").doc(athleteId).collection("thresholdHistory").doc("h1").set({
+          ftpW: 290,
+          lthrBpm: 172,
+        });
+        await db.collection("users").doc(athleteId).collection("diagnostics").doc("zones").set({
+          updatedByUid: athleteId,
+          updatedByRole: "ATHLETE",
+          isManuallyAdjusted: false,
+          hrAnchorSource: "MEASURED_THRESHOLD",
+          thresholds: { lthrBpm: 172, ftpWatts: 290 },
+        });
+      });
+    });
+
+    it("erlaubt dem Athleten und einem aktiv verbundenen Coach Lesen & Pflegen von diagnostics/zones", async () => {
+      const athDb = testEnv.authenticatedContext(athleteId).firestore();
+      const coachDb = testEnv.authenticatedContext(activeCoachId).firestore();
+
+      // Lesen für Athlet und aktiven Coach erlaubt (inkl. thresholdHistory)
+      await assertSucceeds(athDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").get());
+      await assertSucceeds(coachDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").get());
+      await assertSucceeds(coachDb.collection("users").doc(athleteId).collection("thresholdHistory").doc("h1").get());
+
+      // Athlet darf Zonen aktualisieren
+      await assertSucceeds(
+        athDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").set({
+          updatedByUid: athleteId,
+          updatedByRole: "ATHLETE",
+          isManuallyAdjusted: true,
+          manuallyAdjustedAt: "2026-11-27",
+          thresholds: { lthrBpm: 173, ftpWatts: 295 },
+        })
+      );
+
+      // Aktiv verbundener Coach darf Zonen ebenfalls feinjustieren (mit eigener updatedByUid)
+      await assertSucceeds(
+        coachDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").set({
+          updatedByUid: activeCoachId,
+          updatedByRole: "TRAINER",
+          isManuallyAdjusted: true,
+          manuallyAdjustedAt: "2026-11-27",
+          thresholds: { lthrBpm: 174, ftpWatts: 300 },
+        })
+      );
+
+      // Coach darf das Zonen-Dokument aber nicht löschen (nur der Athlet selbst)
+      await assertFails(coachDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").delete());
+      await assertSucceeds(athDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").delete());
+    });
+
+    it("blockiert Identitäts-Spoofing, privilegierte Felder sowie unverbundene/getrennte Nutzer", async () => {
+      const coachDb = testEnv.authenticatedContext(activeCoachId).firestore();
+      const revokedDb = testEnv.authenticatedContext(revokedCoachId).firestore();
+      const strangerDb = testEnv.authenticatedContext(strangerId).firestore();
+
+      // Spoofing: Coach gibt falsche updatedByUid an -> verweigert
+      await assertFails(
+        coachDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").set({
+          updatedByUid: athleteId,
+          updatedByRole: "ATHLETE",
+          isManuallyAdjusted: true,
+        })
+      );
+
+      // Privilege Escalation Keys -> verweigert
+      await assertFails(
+        coachDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").set({
+          updatedByUid: activeCoachId,
+          isAdmin: true,
+        })
+      );
+
+      // Getrennter Coach (REVOKED) und fremder Nutzer -> strikt gesperrt
+      await assertFails(revokedDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").get());
+      await assertFails(revokedDb.collection("users").doc(athleteId).collection("thresholdHistory").doc("h1").get());
+      await assertFails(
+        revokedDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").set({
+          updatedByUid: revokedCoachId,
+          updatedByRole: "TRAINER",
+        })
+      );
+      await assertFails(strangerDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").get());
+      await assertFails(
+        strangerDb.collection("users").doc(athleteId).collection("diagnostics").doc("zones").set({
+          updatedByUid: strangerId,
+          updatedByRole: "ATHLETE",
+        })
+      );
+    });
+  });
 });
 
 

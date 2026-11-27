@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/release_config.dart';
+import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
 import '../providers/athlete_context_provider.dart';
 
 /// Wrapper-Widget, das einem Trainer erlaubt, temporär in die Ansicht
@@ -44,6 +46,24 @@ class AthleteContextWrapper extends ConsumerWidget {
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
           ),
           centerTitle: true,
+          actions: [
+            if (ReleaseConfig.isV2Enabled)
+              IconButton(
+                key: const Key('athlete_context_open_zones_btn'),
+                tooltip: 'Leistungsdiagnostik & Zonen',
+                icon: const Icon(Icons.speed_rounded),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => V2ZonesDiagnosticsScreen(
+                        athleteId: athleteId,
+                        athleteName: athleteName,
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
         ),
         body: child,
       ),

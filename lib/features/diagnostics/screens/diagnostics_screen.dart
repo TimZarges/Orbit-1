@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import 'v2_zones_diagnostics_screen.dart';
 import '../models/threshold_proposal.dart';
 import '../models/threshold_entry.dart';
 import '../models/guided_test_info.dart';
@@ -45,6 +47,11 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen>
 
   @override
   Widget build(BuildContext context) {
+    // In ORBIT V2.0.0 (Phase 2.2) die neue modulare Zonen- & Diagnostik-Ansicht rendern
+    if (ReleaseConfig.isV2Enabled) {
+      return V2ZonesDiagnosticsScreen(athleteId: widget.athleteId);
+    }
+
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
     final isCoachView = currentUid != null && currentUid != widget.athleteId;
 

@@ -457,6 +457,7 @@ export const exportAccount = onCall(async (request) => {
     userDoc,
     dailyMetricsSnapshot,
     thresholdSnapshot,
+    diagnosticsSnapshot,
     consentsSnapshot,
     activitiesSnapshot,
     athleteLinksSnapshot,
@@ -465,6 +466,7 @@ export const exportAccount = onCall(async (request) => {
     userRef.get(),
     userRef.collection("dailyMetrics").get(),
     userRef.collection("thresholdHistory").get(),
+    userRef.collection("diagnostics").get(),
     userRef.collection("consents").get(),
     db.collection("activities").where("athleteId", "==", uid).limit(500).get(),
     db.collection("coachLinks").where("athleteId", "==", uid).get(),
@@ -481,6 +483,12 @@ export const exportAccount = onCall(async (request) => {
   const thresholdHistory: Record<string, unknown> = {};
   thresholdSnapshot.forEach((doc) => {
     thresholdHistory[doc.id] = sanitizeExportValue(doc.data());
+  });
+
+  // Leistungsdiagnostik & Zonen (Phase 2.2, Art. 20 DSGVO)
+  const diagnostics: Record<string, unknown> = {};
+  diagnosticsSnapshot.forEach((doc) => {
+    diagnostics[doc.id] = sanitizeExportValue(doc.data());
   });
 
   // Einwilligungs-Protokoll (Art. 7 / Art. 9 DSGVO)
@@ -516,6 +524,7 @@ export const exportAccount = onCall(async (request) => {
     consents,
     dailyMetrics,
     thresholdHistory,
+    diagnostics,
   };
 });
 

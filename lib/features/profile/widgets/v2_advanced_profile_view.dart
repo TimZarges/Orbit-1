@@ -20,6 +20,7 @@ import '../../../core/design/app_typography.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
+import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/advanced_profile_data.dart';
 
@@ -638,7 +639,34 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                           ),
                           const SizedBox(height: 20),
 
-                          // 4. Speichern-Button (nur im bearbeitbaren Modus)
+                          // 4. Direktzugang zu Leistungsdiagnostik & Zonen (Phase 2.2)
+                          OutlinedButton.icon(
+                            key: const Key('v2_profile_open_diagnostics_button'),
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => V2ZonesDiagnosticsScreen(
+                                    athleteId: widget.targetAthleteId,
+                                    athleteName: widget.targetAthleteName,
+                                  ),
+                                ),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            icon: const Icon(Icons.speed_rounded, size: 18),
+                            label: Text(
+                              isEn
+                                  ? 'Diagnostics & Training Zones'
+                                  : 'Leistungsdiagnostik & Trainingszonen',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+
+                          // 5. Speichern-Button (nur im bearbeitbaren Modus)
                           if (!widget.readOnly)
                             ElevatedButton(
                               key: const Key('v2_profile_save_button'),

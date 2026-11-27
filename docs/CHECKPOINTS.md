@@ -2707,3 +2707,31 @@ The operation couldn’t be completed. Unable to locate a Java Runtime.
   - `npx -y firebase-tools emulators:exec --only firestore,storage "npm --prefix functions test"` -> Exit Code `0` (`Test Suites: 13 passed, 13 total`, `Tests: 129 passed, 129 total`).
   - `node -e "console.log('EXPORTS:', Object.keys(require('./functions/lib/index.js')).length, Object.keys(require('./functions/lib/index.js')))"` -> alle **38** Cloud-Functions-Exporte verifiziert.
   - `adb -s 58251FDCR00EQ2 shell pm list packages | grep orbit` -> `package:app.orbit.training.dev` und `package:app.orbit.training` parallel installiert.
+
+---
+
+## Checkpoint ORBIT V2.0.0 — Abschluss Phase 2.2 (Leistungsdiagnostik & Zonen berechnen/einstellen + Lokale Dev-Emulator-Testumgebung)
+- **Status:** Implementiert auf `main` (V1.0.3 auf `release/v1.0.0` und Live-Projekt `orbit-app-mvp` zu 100 % unberührt, kein `firebase deploy`), gegen Qualitäts-Gate, Emulator- & Rules-Tests sowie lokale Live-Testumgebung (Pixel 10 Pro `ORBIT Dev` + Safari `localhost:8085`) verifiziert
+- **Datum:** 2026-11-27
+- **Umgesetzte Maßnahmen:**
+  1. **Lokale Emulator-Testumgebung & Reproduzierbares Dev-Seed-Skript (`scripts/seed_v2_dev_emulator.mjs`):**
+     - Lokale Firebase Emulator Suite (`auth:9099`, `firestore:8081`, `storage:9199`, `functions:5001`) mit `adb reverse` auf dem Pixel 10 Pro (`58251FDCR00EQ2`) verbunden.
+     - Zwei verifizierte, aktiv miteinander verknüpfte Dev-Testkonten im lokalen Emulator erzeugt: Athlet (`athlet.dev@orbit-test.local`) inkl. Schwellenwerten, PRs (aktuell & > 18 Monate alt), Diagnostik-Zonen und 3 realistischen Beispiel-Aktivitäten inkl. 1-Hz-Streams (`users/v2_dev_athlete_01/streams/*.json.gz`) sowie Trainer (`coach.dev@orbit-test.local`) inkl. `coachLinks` (`ACTIVE`) und `coachDashboard`-Eintrag.
+  2. **Sportwissenschaftliche Zonenberechnung (`functions/src/metrics/zones.ts`, `lib/features/diagnostics/domain/zone_calculator.dart`, `lib/features/diagnostics/models/training_zones_config.dart`):**
+     - **Herzfrequenzzonen (Z1–Z5):** Anker 1 bevorzugt aus LTHR (`<85 %`, `85–89 %`, `90–94 %`, `95–99 %`, `≥100 %`, Quelle **„Gemessen (Schwelle)“**); Anker 2 Fallback aus `% HFmax` (Profil-HFmax oder gemessenes 10s-Maximum als Untergrenze — niemals blindes `220 − Alter`), inkl. Plausibilitätsabgleich Profil-HFmax vs. 10s-Maximum (Differenz in bpm & %).
+     - **Tempozonen (Laufen — Daniels-VDOT / Schwelle):** 5 Bereiche (Locker, Marathon, Schwelle, Intervall, Wiederholung) aus aktueller Bestleistung (≤ 18 Monate) oder Schwellentempo; deutliche Warnung bei veralteter Bestleistung (> 18 Monate).
+     - **Leistungszonen (Radfahren — Coggan Z1–Z7):** Berechnung aus hinterlegter FTP (Watt) inkl. Messdatum.
+     - **3-Zonen-Modell (LIT / MIT / HIT):** Automatische Ableitung aus den jeweiligen Herzfrequenz-, Lauf- und Leistungszonen.
+  3. **Leistungsdiagnostik- & Zonen-UI + Sicherheitsregeln (`lib/features/diagnostics/screens/v2_zones_diagnostics_screen.dart`, `diagnostics_screen.dart`, `v2_advanced_profile_view.dart`, `analysis_tab_screen.dart`, `athlete_context_wrapper.dart`, `firestore.rules`, `functions/src/auth.ts`):**
+     - Clean Professional Design nach `COLOR_SYSTEM_V1.md` (Light `#001F47`, Dark `#CDFB17`, Z1–Z7 & LIT/MIT/HIT markenunabhängig), DE & EN, `dd.mm.yy`.
+     - Neuberechnung aus Schwellenwerten sowie manuelle Feinjustierung jeder einzelnen Zone durch Athlet und aktiv verbundenen Coach inkl. Hinweis **„Manuell angepasst • dd.mm.yy“** und abwärtskompatibler Persistenz (`users/{uid}/diagnostics/zones` + Synchronisierung von `users/{uid}.thresholds` beim Athleten).
+     - `firestore.rules` (über `firestore-rules-author`): `users/{uid}/diagnostics/{docId}` les- und pflegbar durch Besitzer und aktiv verbundene Coaches (`isCoachForActivities`), `thresholdHistory` lesbar für aktive Coaches; Identitäts-Spoofing (`updatedByUid != auth.uid`), privilegierte Felder und unverbundene/getrennte Nutzer strikt blockiert. `exportAccount` exportiert zusätzlich `diagnostics` (Art. 20 DSGVO).
+- **Vier verpflichtende Prüf-Perspektiven (`AGENTS.md` Abschnitt 8.3):**
+  1. **Sportwissenschaft & Daten-Integrität:** Exakte Trennung LTHR vs. %HFmax (kein `220 − Alter`), transparenter Plausibilitätsabgleich Profil-HFmax vs. 10s-Maximum (bpm & %), 18-Monate-Aktualitätsprüfung für VDOT, Coggan Z1–Z7 & Seiler LIT/MIT/HIT; Quellen-Badges klar sichtbar.
+  2. **Senior Developer / Architektur:** Parität zwischen serverseitigem TypeScript (`functions/src/metrics/zones.ts`) und Dart (`zone_calculator.dart`); modulare Widgets, konsequentes `dispose()`, granulare Riverpod-Selektoren; `0 Errors / 0 Warnings / 0 Infos`; 100 % deutsche Kommentare inkl. Formeln.
+  3. **Athlet & Coach UX:** Strikt nach `COLOR_SYSTEM_V1.md` (Light `#001F47`, Dark `#CDFB17`, Zonenfarben markenunabhängig), vollständige DE/EN-Lokalisierung & `dd.mm.yy`; 1-Klick-Zugang aus Profil, Analyse und Coach-Athletenkontext.
+  4. **DSGVO & Recht:** Alle Diagnostik-/Zonen-Felder optional; aktive Coach-Freigabe (`ACTIVE` + `permissions.activities`) per Firestore-Rules-Tests bewiesen; getrennte Coaches (`REVOKED`) und Dritte strikt blockiert; vollständiger Export (`exportAccount`) & rekursive Löschung (`deleteAccount`) sichergestellt.
+- **Verifizierte Befehlsausgaben:**
+  - `bash scripts/check_phase_ready.sh` -> Exit Code `0` (`flutter analyze`: `0 Errors, 0 Warnings, 0 Infos`, `functions` Build & ESLint: `0 Errors`, `100 %` deutsche Kommentare, `flutter test`: **`298/298` Tests bestanden**).
+  - `npx -y firebase-tools emulators:exec --only firestore,storage "npm --prefix functions test"` -> Exit Code `0` (`Test Suites: 14 passed, 14 total`, `Tests: 136 passed, 136 total`, inkl. `zonesV2.test.ts` & `rules.test.ts` Abschnitt 15).
+  - `node -e "console.log('EXPORTS:', Object.keys(require('./functions/lib/index.js')).length)"` -> **38** Exporte verifiziert.
