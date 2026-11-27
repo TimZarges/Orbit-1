@@ -1,0 +1,1366 @@
+/// Datei-Header: `lib/features/activities/screens/v2_activity_detail_cockpit_screen.dart`
+/// Zweck: ORBIT Version 2.0.0 — Phase 2.4 Trainingsdetails & 1-Hz-Analyse-Cockpit
+/// für Athleten und verbundene Trainer (`ReleaseConfig.isV2Enabled`).
+///
+/// Funktionsumfang:
+/// 1. Ehrliche Belastung (`TRIMPexp` auf 1-Hz-HF-Rohdaten, 95.-Perzentil-Anker >= 40,
+///    ungekappt > 100, `NO_HR` -> „ohne Puls“ statt `0`) & `GAP` nach Minetti 2002
+///    (bei fehlendem Höhen-Stream bewusst weggelassen).
+/// 2. „Keine Blackbox“: Jede Kern-Kennzahl klappt per Tipp direkt inline auf (kein Modal)
+///    und zeigt Formel, konkrete Eingabewerte, Quelle (`Gerät` vs. `ORBIT berechnet`)
+///    sowie eine kurze Klartext-Erklärung (DE & EN).
+/// 3. 1-Hz-Telemetrie-Charts (`RepaintBoundary`), GPX-Spur strikt in Logo-Volt (`#CDFB17`),
+///    interaktiver 2D-RPE-Quadrant (Firestore-Persistierung für Athlet, Leseansicht für Coach)
+///    und automatische Sliding-Window-PR-Erkennung (`400m` bis `Marathon`).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/activities/screens/`).
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/design/app_colors.dart';
+import '../../../core/design/app_typography.dart';
+import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
+import '../../settings/providers/settings_provider.dart';
+import '../domain/stream_decoder.dart';
+import '../domain/v2_activity_analytics.dart';
+import '../models/activity.dart';
+import '../models/activity_stream.dart';
+import '../widgets/v2_gpx_track_card.dart';
+import '../widgets/v2_one_hz_charts_widget.dart';
+import '../widgets/v2_rpe_quadrant_widget.dart';
+
+/// Vollständige V2.0.0-Detailansicht & 1-Hz-Analyse-Cockpit einer Trainingseinheit.
+///
+/// Was: Stellt alle Kennzahlen, aufklappbaren Inline-Rechenwege, GPX-Strecke,
+/// 1-Hz-Kurven, 2D-RPE-Quadrant und automatischen Bestzeit-Abgleich im verankerten
+/// Light/Dark-Farbsystem (`docs/design/COLOR_SYSTEM_V1.md`) bereit.
+/// Warum: Schafft volle wissenschaftliche Transparenz („Keine Blackbox“) ohne
+/// störende Popups und trennt sauber zwischen Geräte- und ORBIT-Werten.
+class V2ActivityDetailCockpitScreen extends ConsumerStatefulWidget {
+  /// Die darzustellende Aktivität.
+  final Activity activity;
+
+  /// Optionaler vorab geladener 1-Hz-Stream (z. B. für Tests oder direkte Übergabe).
+  final ActivityStream? initialStream;
+
+  /// Optionale Überschreibung der Ruhe-HF (bpm) für Tests.
+  final double? restingHrOverride;
+
+  /// Optionale Überschreibung der Max-HF (bpm) für Tests.
+  final double? maxHrOverride;
+
+  /// Optionale Überschreibung der LTHR (bpm) für Tests.
+  final double? lthrOverride;
+
+  /// Optionale Überschreibung des Geschlechts für TRIMPexp.
+  final TrimpGender? genderOverride;
+
+  /// Optionale Überschreibung des persönlichen 95.-Perzentil-TRIMP-Ankers.
+  final double? personalTrimpAnchorOverride;
+
+  /// Optionale hinterlegte Geräte-PRs (`key -> seconds`) zum ehrlichen Vergleich.
+  final Map<String, double>? deviceRecordsOverride;
+
+  /// Optionale Überschreibung der Rollenansicht (`true` = Coach-Leseansicht).
+  final bool? isCoachViewOverride;
+
+  /// Optionaler Speicher-Callback für den 2D-RPE-Quadranten (z. B. für Tests).
+  final Future<void> Function(ActivityRpe2d value)? onSaveRpe2dOverride;
+
+  /// Erstellt das [V2ActivityDetailCockpitScreen].
+  const V2ActivityDetailCockpitScreen({
+    super.key,
+    required this.activity,
+    this.initialStream,
+    this.restingHrOverride,
+    this.maxHrOverride,
+    this.lthrOverride,
+    this.genderOverride,
+    this.personalTrimpAnchorOverride,
+    this.deviceRecordsOverride,
+    this.isCoachViewOverride,
+    this.onSaveRpe2dOverride,
+  });
+
+  @override
+  ConsumerState<V2ActivityDetailCockpitScreen> createState() =>
+      _V2ActivityDetailCockpitScreenState();
+}
+
+/// Zustandsklasse für das Laden des 1-Hz-Streams, Inline-Aufklappzustände & 2D-RPE.
+class _V2ActivityDetailCockpitScreenState
+    extends ConsumerState<V2ActivityDetailCockpitScreen> {
+  bool _isLoading = true;
+  ActivityStream? _stream;
+  double _restingHrBpm = 50.0;
+  double _maxHrBpm = 190.0;
+  double? _lthrBpm;
+  TrimpGender _gender = TrimpGender.other;
+  double? _personalTrimpAnchor;
+  Map<String, double> _deviceRecordsSec = const {};
+  ActivityRpe2d? _rpe2d;
+  String? _expandedMetricKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _rpe2d = widget.activity.rpe2d;
+    _restingHrBpm = widget.restingHrOverride ?? 50.0;
+    _maxHrBpm = widget.maxHrOverride ?? 190.0;
+    _lthrBpm = widget.lthrOverride;
+    _gender = widget.genderOverride ?? TrimpGender.other;
+    _personalTrimpAnchor = widget.personalTrimpAnchorOverride ??
+        widget.activity.metrics?.trimpAnchor;
+    _deviceRecordsSec = widget.deviceRecordsOverride ?? const {};
+
+    if (widget.initialStream != null) {
+      _stream = widget.initialStream;
+      _isLoading = false;
+    } else {
+      _loadAnalyticsContext();
+    }
+  }
+
+  /// Lädt 1-Hz-Stream aus Cloud Storage sowie Athleten-Schwellenwerte & Geräte-PRs aus Firestore.
+  Future<void> _loadAnalyticsContext() async {
+    ActivityStream? loadedStream;
+    double restingHr = _restingHrBpm;
+    double maxHr = _maxHrBpm;
+    double? lthr = _lthrBpm;
+    TrimpGender gender = _gender;
+    final deviceRecords = <String, double>{..._deviceRecordsSec};
+
+    final athleteId = widget.activity.athleteId;
+    final activityId = widget.activity.id;
+
+    // 1. Athletenprofil (Ruhe-HF, Max-HF, LTHR, Geschlecht, Geräte-Bestzeiten) laden
+    if (athleteId.isNotEmpty) {
+      try {
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(athleteId)
+            .get();
+        final data = userDoc.data();
+        if (data != null) {
+          final thresholds = data['thresholds'] is Map
+              ? Map<String, dynamic>.from(data['thresholds'] as Map)
+              : const <String, dynamic>{};
+          final profile = data['profile'] is Map
+              ? Map<String, dynamic>.from(data['profile'] as Map)
+              : const <String, dynamic>{};
+
+          final rHr = (thresholds['restingHrBpm'] as num? ??
+                  profile['restingHrBpm'] as num?)
+              ?.toDouble();
+          final mHr =
+              (thresholds['maxHrBpm'] as num? ?? profile['maxHrBpm'] as num?)
+                  ?.toDouble();
+          final lHr = (thresholds['lthrBpm'] as num?)?.toDouble();
+
+          if (rHr != null && rHr > 25 && rHr < 110) restingHr = rHr;
+          if (mHr != null && mHr > 120 && mHr < 230) maxHr = mHr;
+          if (lHr != null && lHr > 100 && lHr < 220) lthr = lHr;
+
+          final gStr = profile['gender'] as String?;
+          if (gStr == 'male') {
+            gender = TrimpGender.male;
+          } else if (gStr == 'female') {
+            gender = TrimpGender.female;
+          }
+
+          if (data['personalBests'] is Map) {
+            final pbMap =
+                Map<String, dynamic>.from(data['personalBests'] as Map);
+            for (final entry in pbMap.entries) {
+              if (entry.value is Map) {
+                final valMap = Map<String, dynamic>.from(entry.value as Map);
+                final sec = (valMap['timeSec'] as num?)?.toDouble();
+                if (sec != null && sec > 0) {
+                  deviceRecords[entry.key] = sec;
+                }
+              }
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint(
+          '[Phase 2.4] Athleten-Profil für Analyse-Kontext nicht geladen: $e',
+        );
+      }
+    }
+
+    // 2. Echten GZIP-1-Hz-Stream aus Cloud Storage laden
+    if (athleteId.isNotEmpty && activityId.isNotEmpty) {
+      try {
+        final streamPath = 'users/$athleteId/streams/$activityId.json.gz';
+        final bytes = await FirebaseStorage.instance
+            .ref(streamPath)
+            .getData(15 * 1024 * 1024);
+        if (bytes != null && bytes.isNotEmpty) {
+          final decoded = await StreamDecoder.decodeBytes(bytes);
+          if (decoded.points.isNotEmpty) {
+            loadedStream = decoded;
+          }
+        }
+      } catch (e) {
+        debugPrint('[Phase 2.4] 1-Hz-Stream nicht aus Storage geladen: $e');
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _stream = loadedStream ?? const ActivityStream(lengthSec: 0, points: []);
+        _restingHrBpm = widget.restingHrOverride ?? restingHr;
+        _maxHrBpm = widget.maxHrOverride ?? maxHr;
+        _lthrBpm = widget.lthrOverride ?? lthr;
+        _gender = widget.genderOverride ?? gender;
+        _deviceRecordsSec = widget.deviceRecordsOverride ?? deviceRecords;
+        _isLoading = false;
+      });
+    }
+  }
+
+  /// Ermittelt, ob aktuell ein verbundener Trainer (Leseansicht) oder der Athlet selbst aktiv ist.
+  bool _isCoachReadOnly() {
+    if (widget.isCoachViewOverride != null) {
+      return widget.isCoachViewOverride!;
+    }
+    try {
+      final currentUid = FirebaseAuth.instance.currentUser?.uid;
+      if (currentUid == null || currentUid.isEmpty) return false;
+      return widget.activity.athleteId.isNotEmpty &&
+          currentUid != widget.activity.athleteId;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Speichert die 2D-RPE-Bewertung des Athleten direkt im Firestore-Dokument `activities/{id}`.
+  Future<void> _saveRpe2d(ActivityRpe2d value, {required bool isEn}) async {
+    if (widget.onSaveRpe2dOverride != null) {
+      await widget.onSaveRpe2dOverride!(value);
+      if (mounted) setState(() => _rpe2d = value);
+      return;
+    }
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('activities')
+          .doc(widget.activity.id)
+          .update({'rpe2d': value.toMap()});
+      if (mounted) {
+        setState(() => _rpe2d = value);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? '2D-RPE saved (${value.effort}/10 · ${value.feeling}/10).'
+                  : '2D-RPE gespeichert (${value.effort}/10 · ${value.feeling}/10).',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn ? 'Failed to save 2D-RPE: $e' : 'Speichern fehlgeschlagen: $e',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Formatiert Datum & Uhrzeit strikt im ORBIT-Format `dd.mm.yy • HH:mm`.
+  String _formatDateTimeDdMmYy24h(DateTime dt) {
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final y = (dt.year % 100).toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$d.$m.$y · $hh:$mm';
+  }
+
+  /// Erzeugt alle „Keine Blackbox“-Rechenwege für die Kern-Kennzahlen dieser Aktivität.
+  List<V2MetricCalculationBreakdown> _buildBreakdowns({
+    required V2TrimpExpResult trimpResult,
+    required V2GapMinettiResult? gapResult,
+    required List<V2ZoneTimeBucket> hrZones,
+    required bool isEn,
+  }) {
+    final act = widget.activity;
+    final sources = act.dataQuality?.metricSources ?? const {};
+    final avgHrOrigin = sources['avgHr'] == 'DEVICE'
+        ? MetricOrigin.device
+        : MetricOrigin.orbitCalculated;
+    final paceOrigin = sources['avgPaceSecPerKm'] == 'DEVICE'
+        ? MetricOrigin.device
+        : MetricOrigin.orbitCalculated;
+
+    // 1. Belastung (TRIMPexp) — strikt ehrlich bei NO_HR & ungedeckelt > 100
+    final isNoHr = trimpResult.hrStatus == TrimpHrStatus.noHr ||
+        act.dataQuality?.isWithoutHeartRate == true;
+
+    final trimpBreakdown = V2MetricCalculationBreakdown(
+      metricKey: 'trimp',
+      title: isEn ? 'Load (TRIMPexp)' : 'Belastung (TRIMPexp)',
+      displayValue: isNoHr
+          ? (isEn ? 'Without HR' : 'ohne Puls')
+          : '${trimpResult.normalizedLoad!.round()}',
+      subtitle: isNoHr
+          ? (isEn ? 'No load calculated' : 'Keine Belastung berechnet')
+          : '${isEn ? 'Raw' : 'Roh'} ${trimpResult.rawTrimp!.toStringAsFixed(1)} · '
+              '${isEn ? 'Anchor' : 'Anker'} ${trimpResult.personalAnchor.round()}',
+      origin: MetricOrigin.orbitCalculated,
+      formula: 'TRIMPexp = Σ (Δt/60) · HRr · 0.64 · e^(k · HRr)  |  '
+          'Score = (TRIMP / max(40, P95)) · 100',
+      inputs: {
+        isEn ? 'Valid 1-Hz HR samples' : 'Gültige 1-Hz-Puls-Samples':
+            '${trimpResult.validHrSamples} / ${trimpResult.totalSamples}',
+        isEn ? 'HR rest / HR max' : 'Ruhepuls / Max-Puls':
+            '${_restingHrBpm.round()} / ${_maxHrBpm.round()} bpm',
+        isEn ? 'Exponent k' : 'Banister-Exponent k':
+            trimpResult.exponentK.toStringAsFixed(2),
+        isEn ? 'Personal P95 anchor' : 'Persönlicher 95%-Anker':
+            '${trimpResult.personalAnchor.toStringAsFixed(1)} (min. 40)',
+        if (!isNoHr)
+          isEn ? 'Raw TRIMPexp' : 'Roh-TRIMPexp':
+              trimpResult.rawTrimp!.toStringAsFixed(2),
+      },
+      plainExplanation: isNoHr
+          ? (isEn
+              ? 'Because this session has no heart-rate stream, ORBIT intentionally does not fabricate a 0 load.'
+              : 'Da diese Einheit keine Pulsdaten enthält, berechnet ORBIT ehrlich keine Belastung statt künstlich 0 anzuzeigen.')
+          : (isEn
+              ? 'Every individual 1-Hz heart-rate second is exponentially weighted and scaled against your personal 95th-percentile anchor (values above 100 represent exceptionally hard days).'
+              : 'Jede einzelne 1-Hz-Pulssekunde wird exponentiell gewichtet und auf deinen persönlichen 95.-Perzentil-Anker skaliert — Werte über 100 zeigen ehrlich harte Belastungstage.'),
+    );
+
+    // 2. Pace & GAP (Minetti 2002)
+    final rawPaceSec = act.summary?.avgPaceSecPerKm ??
+        (act.distanceM > 0 && act.durationSec > 0
+            ? (act.durationSec / (act.distanceM / 1000.0))
+            : null);
+    final isRun = act.sport.toUpperCase() == 'RUN';
+    final gapAvailable = isRun && gapResult != null;
+    final paceBreakdown = V2MetricCalculationBreakdown(
+      metricKey: 'pace_gap',
+      title: gapAvailable
+          ? (isEn ? 'Pace / GAP (Minetti)' : 'Pace / GAP (Minetti)')
+          : (isEn ? 'Average Pace' : 'Ø Pace'),
+      displayValue: gapAvailable
+          ? V2ActivityAnalytics.formatPace(gapResult.avgGapSecPerKm)
+          : V2ActivityAnalytics.formatPace(rawPaceSec),
+      subtitle: gapAvailable
+          ? '${isEn ? 'Actual' : 'Real'}: ${V2ActivityAnalytics.formatPace(gapResult.avgRawPaceSecPerKm)} · '
+              '${gapResult.avgGradePercent >= 0 ? '+' : ''}${gapResult.avgGradePercent.toStringAsFixed(1)} %'
+          : (isRun
+              ? (isEn ? 'GAP omitted (no altitude)' : 'Ohne Höhe kein GAP')
+              : '${(act.distanceM / 1000).toStringAsFixed(2)} km'),
+      origin: gapAvailable ? MetricOrigin.orbitCalculated : paceOrigin,
+      formula: gapAvailable
+          ? 'C(i) = 155.4i⁵ − 30.4i⁴ − 43.3i³ + 46.3i² + 19.5i + 3.6  |  '
+              'v_GAP = v · C(i) / 3.6'
+          : 'Pace = Bewegungszeit / Distanz (km)',
+      inputs: {
+        isEn ? 'Distance' : 'Distanz':
+            '${(act.distanceM / 1000).toStringAsFixed(2)} km',
+        isEn ? 'Actual avg pace' : 'Reale Ø Pace':
+            V2ActivityAnalytics.formatPace(rawPaceSec),
+        if (gapAvailable) ...{
+          isEn ? 'GAP (Minetti 2002)' : 'GAP (Minetti 2002)':
+              V2ActivityAnalytics.formatPace(gapResult.avgGapSecPerKm),
+          isEn ? 'Average grade' : 'Mittlere Steigung':
+              '${gapResult.avgGradePercent.toStringAsFixed(2)} %',
+          isEn ? '1-Hz samples used' : '1-Hz-Messpunkte':
+              '${gapResult.validSamples}',
+        } else if (isRun)
+          isEn ? 'Altitude stream' : 'Höhen-Stream':
+              isEn ? 'Missing (GAP not estimated)' : 'Fehlt (GAP nicht geschätzt)',
+      },
+      plainExplanation: gapAvailable
+          ? (isEn
+              ? 'GAP converts uphill and downhill running into the equivalent flat-ground pace using the Minetti (2002) energy cost curve on 1-Hz altitude and speed data.'
+              : 'GAP rechnet Anstiege und Gefälle über die Minetti-Energieformel (2002) auf die entsprechende Flachlauf-Pace aus deinen 1-Hz-Höhen- und Geschwindigkeitsdaten um.')
+          : (isRun
+              ? (isEn
+                  ? 'Without an altitude stream, ORBIT never substitutes normal pace as GAP.'
+                  : 'Ohne echte 1-Hz-Höhendaten wird GAP bewusst weggelassen und niemals durch die normale Pace ersetzt.')
+              : (isEn
+                  ? 'Average speed converted into minutes per kilometer over the moving duration.'
+                  : 'Durchschnittliches Tempo bezogen auf Distanz und reine Bewegungszeit.')),
+    );
+
+    // 3. Herzfrequenz
+    final avgHr = act.summary?.avgHr;
+    final maxHr = act.summary?.maxHr;
+    final hrBreakdown = V2MetricCalculationBreakdown(
+      metricKey: 'heart_rate',
+      title: isEn ? 'Heart Rate' : 'Herzfrequenz',
+      displayValue: isNoHr || avgHr == null
+          ? (isEn ? 'Without HR' : 'ohne Puls')
+          : '${avgHr.round()} bpm',
+      subtitle: (!isNoHr && maxHr != null)
+          ? 'Max ${maxHr.round()} bpm · ${trimpResult.hrMissingPercent.toStringAsFixed(1)} % ${isEn ? 'gaps' : 'Lücken'}'
+          : (isEn ? 'No sensor signal' : 'Kein Pulssignal'),
+      origin: avgHrOrigin,
+      formula: 'Ø HF = (1 / N) · Σ HR_i  |  Lücken % = (N_fehlend / N_gesamt) · 100',
+      inputs: {
+        isEn ? 'Average HR' : 'Ø Herzfrequenz':
+            avgHr != null && !isNoHr ? '${avgHr.round()} bpm' : '–',
+        isEn ? 'Maximum HR' : 'Max. Herzfrequenz':
+            maxHr != null && !isNoHr ? '${maxHr.round()} bpm' : '–',
+        isEn ? 'Valid 1-Hz HR points' : 'Gültige 1-Hz-Punkte':
+            '${trimpResult.validHrSamples} / ${trimpResult.totalSamples}',
+        isEn ? 'Missing ratio' : 'Lücken-Anteil':
+            '${trimpResult.hrMissingPercent.toStringAsFixed(1)} %',
+      },
+      plainExplanation: isNoHr
+          ? (isEn
+              ? 'No heart-rate sensor samples were recorded in this file.'
+              : 'In dieser Aktivität wurden keine Herzfrequenzdaten aufgezeichnet.')
+          : (trimpResult.hasHrDropoutWarning
+              ? (isEn
+                  ? 'More than 5 % of 1-Hz heart-rate values are missing, so HR metrics and load should be read with care.'
+                  : 'Mehr als 5 % der 1-Hz-Pulswerte fehlen (z. B. Sensor-Aussetzer), daher ist die Puls-Auswertung eingeschränkt belastbar.')
+              : (isEn
+                  ? 'Heart rate was captured reliably across the session and matches the 1-Hz telemetry stream.'
+                  : 'Die Herzfrequenz wurde lückenarm im 1-Hz-Takt aufgezeichnet und bildet die Grundlage für Zonen und TRIMPexp.')),
+    );
+
+    // 4. Zonenverteilung (Z1–Z5)
+    final dominantZone = hrZones.isNotEmpty
+        ? hrZones.reduce((a, b) => a.seconds >= b.seconds ? a : b)
+        : null;
+    final zonesBreakdown = V2MetricCalculationBreakdown(
+      metricKey: 'zones',
+      title: isEn ? 'Zone Focus (1 Hz)' : 'Zonen-Schwerpunkt',
+      displayValue: dominantZone != null
+          ? 'Z${dominantZone.zone} (${dominantZone.percent.round()} %)'
+          : (isEn ? 'Without HR' : 'ohne Puls'),
+      subtitle: dominantZone != null
+          ? dominantZone.label
+          : (isEn ? 'No HR zones available' : 'Keine HF-Zonen berechenbar'),
+      origin: MetricOrigin.orbitCalculated,
+      formula: _lthrBpm != null
+          ? 'Z1 < 81 % · Z2 81–89 % · Z3 89–94 % · Z4 94–100 % · Z5 > 100 % LTHR'
+          : 'Z1 < 60 % · Z2 60–70 % · Z3 70–80 % · Z4 80–90 % · Z5 ≥ 90 % HFmax',
+      inputs: {
+        isEn ? 'Zone anchor' : 'Zonen-Anker': _lthrBpm != null
+            ? 'LTHR ${_lthrBpm!.round()} bpm'
+            : 'HFmax ${_maxHrBpm.round()} bpm',
+        for (final z in hrZones)
+          'Z${z.zone} (${z.minBpm}–${z.maxBpm} bpm)':
+              '${V2ActivityAnalytics.formatDuration(z.seconds.toDouble())} (${z.percent.toStringAsFixed(1)} %)',
+      },
+      plainExplanation: dominantZone != null
+          ? (isEn
+              ? 'Each 1-Hz heart-rate second is assigned directly to your active training zones so you see where the physiological stimulus landed.'
+              : 'Jede gültige 1-Hz-Sekunde wird direkt deinen aktiven Trainingszonen zugeordnet — so siehst du exakt, wo der Trainingsreiz lag.')
+          : (isEn
+              ? 'Without heart-rate samples, ORBIT does not invent an estimated zone breakdown.'
+              : 'Ohne Herzfrequenzdaten erfindet ORBIT keine geschätzte Zonenverteilung.'),
+    );
+
+    return [trimpBreakdown, paceBreakdown, hrBreakdown, zonesBreakdown];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lang = ref.watch(
+      settingsControllerProvider.select((s) => s.languageCode),
+    );
+    final isEn = lang == 'en';
+    final isCoachReadOnly = _isCoachReadOnly();
+
+    final scaffoldBg = AppColors.scaffoldBg(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final sportColor = AppColors.resolveSportColor(
+      widget.activity.sport,
+      isDark: isDark,
+    );
+
+    final stream = _stream ?? const ActivityStream(lengthSec: 0, points: []);
+    final hrStream = stream.points.map((p) => p.hr).toList(growable: false);
+    final speedStream =
+        stream.points.map((p) => p.speedMps).toList(growable: false);
+    final altStream =
+        stream.points.map((p) => p.altitudeM).toList(growable: false);
+
+    // 1-Hz-Berechnungen (TRIMPexp, Minetti-GAP, Zonen, Sliding-Window-PRs)
+    final trimpResult = V2ActivityAnalytics.calculateTrimpExpFrom1Hz(
+      heartRateStream: hrStream,
+      restingHrBpm: _restingHrBpm,
+      maxHrBpm: _maxHrBpm,
+      gender: _gender,
+      sampleRateSec: stream.sampleRateSec,
+      personalAnchorOverride: _personalTrimpAnchor,
+    );
+    final isRun = widget.activity.sport.toUpperCase() == 'RUN';
+    final gapResult = isRun
+        ? V2ActivityAnalytics.calculateGapMinetti2002(
+            speedStreamMps: speedStream,
+            altitudeStreamM: altStream,
+            sampleRateSec: stream.sampleRateSec,
+          )
+        : null;
+    final hrZones = V2ActivityAnalytics.calculateHrZonesFrom1Hz(
+      heartRateStream: hrStream,
+      maxHrBpm: _maxHrBpm,
+      lthrBpm: _lthrBpm,
+      isEn: isEn,
+    );
+    final slidingPrs = isRun
+        ? V2ActivityAnalytics.detectSlidingWindowPrs(
+            points: stream.points,
+            deviceRecordsSec: _deviceRecordsSec,
+          )
+        : const <V2SlidingWindowPr>[];
+
+    final breakdowns = _buildBreakdowns(
+      trimpResult: trimpResult,
+      gapResult: gapResult,
+      hrZones: hrZones,
+      isEn: isEn,
+    );
+
+    final movingSec =
+        widget.activity.movingTimeSec ?? widget.activity.durationSec;
+    final elapsedSec = widget.activity.elapsedTimeSec ?? movingSec;
+    final localDt = widget.activity.startTimeUtc.toLocal();
+
+    final hasNoHr = trimpResult.hrStatus == TrimpHrStatus.noHr ||
+        widget.activity.dataQuality?.isWithoutHeartRate == true;
+    final hasDropout = !hasNoHr &&
+        (trimpResult.hasHrDropoutWarning ||
+            widget.activity.dataQuality?.hasHrDropoutWarning == true);
+
+    return Scaffold(
+      key: const Key('v2_activity_detail_cockpit_screen'),
+      backgroundColor: scaffoldBg,
+      appBar: AppBar(
+        backgroundColor: cardBg,
+        foregroundColor: primaryText,
+        title: Text(
+          isEn ? 'Training Details' : 'Trainingsdetails',
+          style: TextStyle(color: primaryText),
+        ),
+        actions: const [
+          BetaBugReportIconButton(),
+        ],
+      ),
+      body: _isLoading
+          ? Center(child: CircularProgressIndicator(color: accent))
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 960),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // 1. Header-Karte (Sportart, Titel, dd.mm.yy · 24h, Moving vs. Elapsed)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: sportColor.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    _sportIcon(widget.activity.sport),
+                                    color: sportColor,
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        widget.activity.title.isNotEmpty
+                                            ? widget.activity.title
+                                            : widget.activity.sport,
+                                        style: AppTypography.headline.copyWith(
+                                          fontSize: 19,
+                                          color: primaryText,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${widget.activity.sport} · ${_formatDateTimeDdMmYy24h(localDt)}',
+                                        style: AppTypography.bodySmall.copyWith(
+                                          color: secondaryText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (isCoachReadOnly)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: accent.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      isEn ? 'Coach View' : 'Coach-Ansicht',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: accent,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _CompactMetaChip(
+                                  label: isEn ? 'Moving' : 'Bewegung',
+                                  value: V2ActivityAnalytics.formatDuration(
+                                    movingSec,
+                                  ),
+                                  isDark: isDark,
+                                ),
+                                _CompactMetaChip(
+                                  label: isEn ? 'Elapsed' : 'Gesamtzeit',
+                                  value: V2ActivityAnalytics.formatDuration(
+                                    elapsedSec,
+                                  ),
+                                  isDark: isDark,
+                                ),
+                                if (widget.activity.distanceM > 0)
+                                  _CompactMetaChip(
+                                    label: isEn ? 'Distance' : 'Distanz',
+                                    value:
+                                        '${(widget.activity.distanceM / 1000).toStringAsFixed(2)} km',
+                                    isDark: isDark,
+                                  ),
+                                if (widget.activity.summary?.elevationGainM !=
+                                    null)
+                                  _CompactMetaChip(
+                                    label: isEn ? 'Elevation' : 'Höhenmeter',
+                                    value:
+                                        '+${widget.activity.summary!.elevationGainM!.round()} m',
+                                    isDark: isDark,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // 2. Ehrlicher Datenqualitäts-Hinweis (`NO_HR` oder > 5 % Puls-Lücken)
+                      if (hasNoHr || hasDropout) ...[
+                        _DataQualityNoticeBanner(
+                          isNoHr: hasNoHr,
+                          missingPercent: trimpResult.hrMissingPercent > 0
+                              ? trimpResult.hrMissingPercent
+                              : (widget.activity.dataQuality
+                                      ?.hrMissingPercent ??
+                                  0.0),
+                          isDark: isDark,
+                          isEn: isEn,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // 3. „Keine Blackbox“ — Antippbare Kennzahlen mit Inline-Rechenwegen (KEIN Modal!)
+                      Text(
+                        isEn
+                            ? 'Key Metrics — Tap any card for formula & data source'
+                            : 'Kern-Kennzahlen — Tippe für Formel & Rechenweg (Keine Blackbox)',
+                        style: AppTypography.label.copyWith(
+                          color: secondaryText,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...breakdowns.map((b) {
+                        final isExpanded = _expandedMetricKey == b.metricKey;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _ExpandableMetricCard(
+                            breakdown: b,
+                            isExpanded: isExpanded,
+                            isDark: isDark,
+                            isEn: isEn,
+                            onTap: () {
+                              setState(() {
+                                _expandedMetricKey =
+                                    isExpanded ? null : b.metricKey;
+                              });
+                            },
+                          ),
+                        );
+                      }),
+
+                      // 4. Visueller Zonen-Balken (nur wenn echte 1-Hz-Pulsdaten vorliegen)
+                      if (hrZones.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        _HrZoneDistributionCard(
+                          zones: hrZones,
+                          isDark: isDark,
+                          isEn: isEn,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+
+                      // 5. GPX-Spur (strikt Logo-Volt #CDFB17 auf ruhigem Dunkel-Canvas)
+                      V2GpxTrackCard(
+                        points: stream.points,
+                        distanceM: widget.activity.distanceM,
+                        languageCode: lang,
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 6. 1-Hz-Telemetrie-Charts (Puls, Pace/GAP, Watt, Höhe, Kadenz)
+                      V2OneHzChartsWidget(
+                        stream: stream,
+                        gapResult: gapResult,
+                        sport: widget.activity.sport,
+                        languageCode: lang,
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 7. Interaktiver 2D-RPE-Quadrant (Athlet speichert, Coach liest)
+                      V2RpeQuadrantWidget(
+                        initialValue: _rpe2d,
+                        isReadOnly: isCoachReadOnly,
+                        languageCode: lang,
+                        onSave: (val) => _saveRpe2d(val, isEn: isEn),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 8. Automatische PR-Erkennung im gleitenden Distanzfenster
+                      if (isRun) ...[
+                        _SlidingWindowPrsCard(
+                          prs: slidingPrs,
+                          isDark: isDark,
+                          isEn: isEn,
+                          subtleBg: subtleBg,
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  /// Liefert das passende Sportart-Icon.
+  IconData _sportIcon(String sport) {
+    switch (sport.toUpperCase()) {
+      case 'BIKE':
+        return Icons.directions_bike_rounded;
+      case 'RUN':
+        return Icons.directions_run_rounded;
+      case 'SWIM':
+        return Icons.pool_rounded;
+      case 'TRIATHLON':
+      case 'MULTISPORT':
+        return Icons.sports_score_rounded;
+      default:
+        return Icons.fitness_center_rounded;
+    }
+  }
+}
+
+/// Kompaktes Metadaten-Badge für Bewegungszeit, Gesamtzeit, Distanz und Höhenmeter.
+class _CompactMetaChip extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isDark;
+
+  const _CompactMetaChip({
+    required this.label,
+    required this.value,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.subtleSurface(isDark: isDark),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$label: ',
+            style: TextStyle(
+              fontSize: 11,
+              color: AppColors.secondaryText(isDark: isDark),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primaryText(isDark: isDark),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Datenqualitäts-Hinweis für fehlende Herzfrequenz (`NO_HR`) oder > 5 % Puls-Lücken.
+class _DataQualityNoticeBanner extends StatelessWidget {
+  final bool isNoHr;
+  final double missingPercent;
+  final bool isDark;
+  final bool isEn;
+
+  const _DataQualityNoticeBanner({
+    required this.isNoHr,
+    required this.missingPercent,
+    required this.isDark,
+    required this.isEn,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = AppColors.statusWarning(isDark: isDark);
+    return Container(
+      key: Key(isNoHr ? 'v2_no_hr_banner' : 'v2_hr_dropout_banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: tone.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tone.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isNoHr ? Icons.heart_broken_outlined : Icons.warning_amber_rounded,
+            color: tone,
+            size: 18,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              isNoHr
+                  ? (isEn
+                      ? 'Without HR: No heart-rate data recorded — load and HR zones are intentionally not calculated.'
+                      : 'Ohne Puls: Keine Herzfrequenzdaten aufgezeichnet — Belastung (TRIMPexp) und HF-Zonen werden bewusst nicht berechnet.')
+                  : (isEn
+                      ? 'HR data quality notice: ${missingPercent.toStringAsFixed(1)} % missing 1-Hz heart-rate samples (> 5 %).'
+                      : 'Datenqualitäts-Hinweis: ${missingPercent.toStringAsFixed(1)} % Lücken im 1-Hz-Puls-Stream (> 5 %).'),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryText(isDark: isDark),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Antippbare Kennzahlen-Karte mit direkt darunter aufklappendem Inline-Rechenweg („Keine Blackbox“).
+class _ExpandableMetricCard extends StatelessWidget {
+  final V2MetricCalculationBreakdown breakdown;
+  final bool isExpanded;
+  final bool isDark;
+  final bool isEn;
+  final VoidCallback onTap;
+
+  const _ExpandableMetricCard({
+    required this.breakdown,
+    required this.isExpanded,
+    required this.isDark,
+    required this.isEn,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+
+    final originLabel = breakdown.origin == MetricOrigin.device
+        ? (isEn ? 'Device' : 'Gerät')
+        : (isEn ? 'ORBIT calculated' : 'ORBIT berechnet');
+    final originColor = breakdown.origin == MetricOrigin.device
+        ? (isDark ? AppColors.z2Dark : AppColors.z2Light)
+        : accent;
+
+    return Container(
+      key: Key('v2_metric_card_${breakdown.metricKey}'),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isExpanded ? accent : borderColor,
+          width: isExpanded ? 1.4 : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: Key('v2_metric_toggle_${breakdown.metricKey}'),
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              breakdown.title,
+                              style: AppTypography.label.copyWith(
+                                fontSize: 12,
+                                color: secondaryText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: originColor.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                originLabel,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: originColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              breakdown.displayValue,
+                              key: Key('v2_metric_value_${breakdown.metricKey}'),
+                              style: AppTypography.headline.copyWith(
+                                fontSize: 20,
+                                color: primaryText,
+                              ),
+                            ),
+                            if (breakdown.subtitle != null) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  breakdown.subtitle!,
+                                  style: AppTypography.label.copyWith(
+                                    fontSize: 11,
+                                    color: secondaryText,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    isExpanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: secondaryText,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Inline-Rechenweg direkt unterhalb der Kennzahl (KEIN Modal-Popup!)
+          if (isExpanded)
+            Container(
+              key: Key('v2_metric_breakdown_${breakdown.metricKey}'),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              decoration: BoxDecoration(
+                color: subtleBg,
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(13),
+                ),
+                border: Border(top: BorderSide(color: borderColor)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isEn ? 'Formula' : 'Formel',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Text(
+                      breakdown.formula,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        color: primaryText,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    isEn ? 'Inputs for this session' : 'Eingabewerte dieser Einheit',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  ...breakdown.inputs.entries.map(
+                    (entry) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            entry.key,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: secondaryText,
+                            ),
+                          ),
+                          Text(
+                            entry.value,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: primaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    breakdown.plainExplanation,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.35,
+                      color: primaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 1-Hz-Herzfrequenz-Zonenverteilung mit markenunabhängigen Z1–Z5-Farbtokens.
+class _HrZoneDistributionCard extends StatelessWidget {
+  final List<V2ZoneTimeBucket> zones;
+  final bool isDark;
+  final bool isEn;
+
+  const _HrZoneDistributionCard({
+    required this.zones,
+    required this.isDark,
+    required this.isEn,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+
+    return Container(
+      key: const Key('v2_hr_zones_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg(isDark: isDark),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isEn ? 'Time in HR Zones (1 Hz)' : 'Zeit in HF-Zonen (1 Hz)',
+            style: AppTypography.title.copyWith(
+              fontSize: 15,
+              color: primaryText,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...zones.map((z) {
+            final zoneColor = AppColors.zoneColor(z.zone, isDark: isDark);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 112,
+                    child: Text(
+                      z.label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: primaryText,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: (z.percent / 100.0).clamp(0.0, 1.0),
+                        minHeight: 10,
+                        backgroundColor: AppColors.subtleSurface(isDark: isDark),
+                        color: zoneColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 78,
+                    child: Text(
+                      '${V2ActivityAnalytics.formatDuration(z.seconds.toDouble())} · ${z.percent.round()}%',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: secondaryText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+/// Karte für die automatische PR-Erkennung per gleitendem Distanzfenster (Elapsed Time).
+class _SlidingWindowPrsCard extends StatelessWidget {
+  final List<V2SlidingWindowPr> prs;
+  final bool isDark;
+  final bool isEn;
+  final Color subtleBg;
+
+  const _SlidingWindowPrsCard({
+    required this.prs,
+    required this.isDark,
+    required this.isEn,
+    required this.subtleBg,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final successColor = AppColors.statusSuccess(isDark: isDark);
+
+    return Container(
+      key: const Key('v2_sliding_prs_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg(isDark: isDark),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isEn
+                ? 'Best Efforts (Sliding Distance Window · Elapsed Time)'
+                : 'Beste Abschnitte (Gleitendes Distanzfenster · Gesamtzeit)',
+            style: AppTypography.title.copyWith(
+              fontSize: 15,
+              color: primaryText,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isEn
+                ? 'ORBIT calculated vs. stored Device PRs'
+                : 'Ehrlicher Vergleich: ORBIT berechnet vs. hinterlegte Geräte-Bestzeiten',
+            style: AppTypography.label.copyWith(
+              fontSize: 11,
+              color: secondaryText,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (prs.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: subtleBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: borderColor),
+              ),
+              child: Text(
+                isEn
+                    ? 'Distance too short for standard benchmarks (starting at 400 m).'
+                    : 'Distanz zu kurz für Standard-Benchmarks (ab 400 m).',
+                style: TextStyle(fontSize: 12, color: secondaryText),
+              ),
+            )
+          else
+            ...prs.map((pr) {
+              final label = isEn ? pr.labelEn : pr.labelDe;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: pr.isFasterThanDevice ? successColor : borderColor,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 92,
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: primaryText,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${V2ActivityAnalytics.formatDuration(pr.elapsedTimeSec)} '
+                            '(${V2ActivityAnalytics.formatPace(pr.paceSecPerKm)})',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: primaryText,
+                            ),
+                          ),
+                          Text(
+                            pr.deviceRecordSec != null
+                                ? '${isEn ? 'Device PR' : 'Gerät-PR'}: '
+                                    '${V2ActivityAnalytics.formatDuration(pr.deviceRecordSec!)} '
+                                    '(${pr.deltaVsDeviceSec! <= 0 ? '' : '+'}${pr.deltaVsDeviceSec!.toStringAsFixed(1)} s)'
+                                : (isEn
+                                    ? 'ORBIT calculated (no Device PR stored)'
+                                    : 'ORBIT berechnet (kein Gerät-PR hinterlegt)'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: pr.isFasterThanDevice
+                                  ? successColor
+                                  : secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (pr.isFasterThanDevice)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: successColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          isEn ? 'New PR' : 'Neuer PR',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: successColor,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}

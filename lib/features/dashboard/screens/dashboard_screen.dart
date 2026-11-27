@@ -309,22 +309,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   selectedIconTheme: IconThemeData(
                     color: AppColors.primaryAccent(isDark: isDark),
                   ),
+                  unselectedIconTheme: IconThemeData(
+                    color: AppColors.secondaryText(isDark: isDark),
+                  ),
                   selectedLabelTextStyle: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: AppColors.primaryAccent(isDark: isDark),
                   ),
+                  unselectedLabelTextStyle: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.secondaryText(isDark: isDark),
+                  ),
                   leading: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Container(
+                      key: const Key('dashboard_rail_brand_badge'),
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: AppColors.navy,
+                        // Strikte Farbsystem-Treue: Light = Logo-Navy + Weiß, Dark = Logo-Volt + Navy
+                        color: AppColors.primaryAccent(isDark: isDark),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.bolt,
-                        color: AppColors.volt,
+                        color: isDark ? AppColors.navy : AppColors.white,
                         size: 20,
                       ),
                     ),

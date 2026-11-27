@@ -15,9 +15,16 @@ class KeyboardShortcutsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: AppColors.white,
+      backgroundColor:
+          isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       child: Container(
         padding: const EdgeInsets.all(24),
         constraints: const BoxConstraints(maxWidth: 520),
@@ -33,17 +40,22 @@ class KeyboardShortcutsDialog extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.techGrey,
+                        color: subtleBg,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.keyboard_outlined,
-                          size: 20, color: AppColors.navy,),
+                      child: Icon(
+                        Icons.keyboard_outlined,
+                        size: 20,
+                        color: accent,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Text(
                       'Tastaturkürzel (Coach)',
-                      style: AppTypography.title
-                          .copyWith(fontSize: 18, color: AppColors.navy),
+                      style: AppTypography.title.copyWith(
+                        fontSize: 18,
+                        color: primaryText,
+                      ),
                     ),
                   ],
                 ),
@@ -55,26 +67,45 @@ class KeyboardShortcutsDialog extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 20),
-            const Divider(height: 1),
+            Divider(height: 1, color: AppColors.cardBorderFor(isDark: isDark)),
             const SizedBox(height: 16),
-            _buildShortcutRow('?', 'Diese Übersicht öffnen'),
+            _buildShortcutRow('?', 'Diese Übersicht öffnen', isDark: isDark),
             _buildShortcutRow(
-                'Cmd + K  /  Strg + K', 'Athleten-Suche fokussieren',),
-            _buildShortcutRow('/', 'Schnellsuche im Raster'),
-            _buildShortcutRow('Alt + Ziehen', 'Einheit duplizieren / kopieren'),
+              'Cmd + K  /  Strg + K',
+              'Athleten-Suche fokussieren',
+              isDark: isDark,
+            ),
+            _buildShortcutRow('/', 'Schnellsuche im Raster', isDark: isDark),
             _buildShortcutRow(
-                'Pfeiltasten ↑ ↓', 'In der Athletenliste navigieren',),
-            _buildShortcutRow('Enter', 'Ausgewählten Athleten öffnen'),
-            _buildShortcutRow('Esc', 'Suche / Dialoge schließen'),
+              'Alt + Ziehen',
+              'Einheit duplizieren / kopieren',
+              isDark: isDark,
+            ),
+            _buildShortcutRow(
+              'Pfeiltasten ↑ ↓',
+              'In der Athletenliste navigieren',
+              isDark: isDark,
+            ),
+            _buildShortcutRow(
+              'Enter',
+              'Ausgewählten Athleten öffnen',
+              isDark: isDark,
+            ),
+            _buildShortcutRow(
+              'Esc',
+              'Suche / Dialoge schließen',
+              isDark: isDark,
+            ),
             const SizedBox(height: 20),
             Center(
               child: ElevatedButton(
                 onPressed: () => Navigator.of(context).pop(),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.navy,
-                  foregroundColor: AppColors.white,
+                  backgroundColor: accent,
+                  foregroundColor: onAccent,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
                 child: const Text('Verstanden'),
               ),
@@ -85,7 +116,12 @@ class KeyboardShortcutsDialog extends StatelessWidget {
     );
   }
 
-  Widget _buildShortcutRow(String keys, String description) {
+  /// Rendert eine einzelne Tastaturkürzel-Zeile mit Theme-konformen Farben.
+  Widget _buildShortcutRow(
+    String keys,
+    String description, {
+    required bool isDark,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -94,23 +130,27 @@ class KeyboardShortcutsDialog extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: AppColors.techGrey,
+              color: AppColors.subtleSurface(isDark: isDark),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade300),
+              border: Border.all(
+                color: AppColors.cardBorderFor(isDark: isDark),
+              ),
             ),
             child: Text(
               keys,
               style: AppTypography.label.copyWith(
                 fontWeight: FontWeight.bold,
-                color: AppColors.navy,
+                color: AppColors.primaryText(isDark: isDark),
                 fontFamily: 'monospace',
               ),
             ),
           ),
           Text(
             description,
-            style: AppTypography.body
-                .copyWith(fontSize: 13, color: Colors.grey.shade700),
+            style: AppTypography.body.copyWith(
+              fontSize: 13,
+              color: AppColors.secondaryText(isDark: isDark),
+            ),
           ),
         ],
       ),

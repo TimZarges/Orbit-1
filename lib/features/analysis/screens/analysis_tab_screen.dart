@@ -64,7 +64,7 @@ class AnalysisTabScreen extends ConsumerWidget {
     final analysisAsync = ref.watch(analysisStateProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
+      backgroundColor: AppColors.scaffoldBg(isDark: isDark),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(analysisStateProvider);
@@ -82,19 +82,26 @@ class AnalysisTabScreen extends ConsumerWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppColors.navy.withValues(alpha: 0.08),
+                    color: AppColors.primaryAccent(isDark: isDark)
+                        .withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                        color: AppColors.navy.withValues(alpha: 0.2),),
+                      color: AppColors.primaryAccent(isDark: isDark)
+                          .withValues(alpha: 0.28),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.person, size: 18, color: AppColors.navy),
+                      Icon(
+                        Icons.person,
+                        size: 18,
+                        color: AppColors.primaryAccent(isDark: isDark),
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Analysedaten von $athleteName',
                         style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.navy,
+                          color: AppColors.primaryText(isDark: isDark),
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -260,7 +267,7 @@ class AnalysisTabScreen extends ConsumerWidget {
                   ),
                 ),
 
-              // Schnellzugriff: Health & Recovery Cockpit
+              // Schnellzugriff: Health & Recovery Cockpit (strict COLOR_SYSTEM_V1)
               InkWell(
                 onTap: () {
                   Navigator.of(context).push(
@@ -277,21 +284,28 @@ class AnalysisTabScreen extends ConsumerWidget {
                   padding: const EdgeInsets.all(14),
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: AppColors.navy,
+                    color: AppColors.cardBg(isDark: isDark),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF1E293B)),
+                    border: Border.all(
+                      color: AppColors.cardBorderFor(isDark: isDark),
+                    ),
                   ),
                   child: Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: AppColors.volt.withValues(alpha: 0.15),
+                          color: (isDark
+                                  ? AppColors.v2RecoveryDark
+                                  : AppColors.v2RecoveryLight)
+                              .withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.favorite_rounded,
-                          color: AppColors.volt,
+                          color: isDark
+                              ? AppColors.v2RecoveryDark
+                              : AppColors.v2RecoveryLight,
                           size: 20,
                         ),
                       ),
@@ -303,7 +317,7 @@ class AnalysisTabScreen extends ConsumerWidget {
                             Text(
                               'Health & Recovery Cockpit',
                               style: AppTypography.title.copyWith(
-                                color: AppColors.white,
+                                color: AppColors.primaryText(isDark: isDark),
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -312,17 +326,17 @@ class AnalysisTabScreen extends ConsumerWidget {
                             Text(
                               '3 Ringe, HRV-Baselines, Schlafschuld & Journal',
                               style: AppTypography.label.copyWith(
-                                color: AppColors.techGrey,
+                                color: AppColors.secondaryText(isDark: isDark),
                                 fontSize: 11,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.arrow_forward_ios,
                         size: 14,
-                        color: AppColors.volt,
+                        color: AppColors.primaryAccent(isDark: isDark),
                       ),
                     ],
                   ),
@@ -348,9 +362,9 @@ class AnalysisTabScreen extends ConsumerWidget {
                   return _buildContent(
                       context, data, experienceLevel, raceGoals,);
                 },
-                loading: () => _buildLoadingSkeleton(),
+                loading: () => _buildLoadingSkeleton(isDark: isDark),
                 error: (err, stack) =>
-                    _buildErrorCard(context, ref, err.toString()),
+                    _buildErrorCard(context, ref, err.toString(), isDark: isDark),
               ),
             ],
           ),
@@ -365,31 +379,40 @@ class AnalysisTabScreen extends ConsumerWidget {
     ExperienceLevel level,
     List<RaceGoal> races,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (!data.hasData) {
-      return _buildEmptyState(context);
+      return _buildEmptyState(context, isDark: isDark);
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Demo-Banner
+        // Demo-Banner (Theme-konform ohne Volt im Light Mode)
         if (data.isDemo) ...[
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.accentVolt.withValues(alpha: 0.15),
+              color: AppColors.primaryAccent(isDark: isDark)
+                  .withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.accentVolt),
+              border: Border.all(
+                color: AppColors.primaryAccent(isDark: isDark)
+                    .withValues(alpha: 0.35),
+              ),
             ),
             child: Row(
               children: [
-                const Icon(Icons.info_outline, size: 18, color: AppColors.navy),
+                Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: AppColors.primaryAccent(isDark: isDark),
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Demomodus aktiv: Zeigt beispielhafte 12-Wochen-Trainingsdaten.',
                     style: AppTypography.label.copyWith(
-                      color: AppColors.navy,
+                      color: AppColors.primaryText(isDark: isDark),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -470,16 +493,16 @@ class AnalysisTabScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildLoadingSkeleton() {
+  Widget _buildLoadingSkeleton({required bool isDark}) {
     return Column(
       children: List.generate(3, (index) {
         return Container(
           height: 120,
           margin: const EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: AppColors.cardBg(isDark: isDark),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.cardBorder),
+            border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
           ),
           child: Center(
             child: SizedBox(
@@ -487,7 +510,7 @@ class AnalysisTabScreen extends ConsumerWidget {
               height: 24,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: AppColors.navy.withValues(alpha: 0.5),
+                color: AppColors.primaryAccent(isDark: isDark),
               ),
             ),
           ),
@@ -496,30 +519,50 @@ class AnalysisTabScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildErrorCard(BuildContext context, WidgetRef ref, String error) {
+  Widget _buildErrorCard(
+    BuildContext context,
+    WidgetRef ref,
+    String error, {
+    required bool isDark,
+  }) {
+    final accent = AppColors.primaryAccent(isDark: isDark);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.cardBg(isDark: isDark),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
       ),
       child: Column(
         children: [
-          const Icon(Icons.error_outline, size: 40, color: Colors.redAccent),
+          Icon(
+            Icons.error_outline,
+            size: 40,
+            color: AppColors.statusError(isDark: isDark),
+          ),
           const SizedBox(height: 12),
-          const Text('Fehler beim Laden der Analyse', style: AppTypography.title),
+          Text(
+            'Fehler beim Laden der Analyse',
+            style: AppTypography.title.copyWith(
+              color: AppColors.primaryText(isDark: isDark),
+            ),
+          ),
           const SizedBox(height: 8),
-          Text(error,
-              style: AppTypography.bodySmall, textAlign: TextAlign.center,),
+          Text(
+            error,
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.secondaryText(isDark: isDark),
+            ),
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: () => ref.invalidate(analysisStateProvider),
             icon: const Icon(Icons.refresh),
             label: const Text('Erneut versuchen'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.navy,
-              foregroundColor: AppColors.white,
+              backgroundColor: accent,
+              foregroundColor: isDark ? AppColors.navy : AppColors.white,
             ),
           ),
         ],
@@ -527,25 +570,35 @@ class AnalysisTabScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context) {
+  Widget _buildEmptyState(BuildContext context, {required bool isDark}) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.cardBg(isDark: isDark),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
       ),
       child: Column(
         children: [
-          Icon(Icons.query_stats,
-              size: 48, color: AppColors.navy.withValues(alpha: 0.4),),
+          Icon(
+            Icons.query_stats,
+            size: 48,
+            color: AppColors.primaryAccent(isDark: isDark)
+                .withValues(alpha: 0.45),
+          ),
           const SizedBox(height: 16),
-          const Text('Noch keine Trainingsdaten', style: AppTypography.title),
+          Text(
+            'Noch keine Trainingsdaten',
+            style: AppTypography.title.copyWith(
+              color: AppColors.primaryText(isDark: isDark),
+            ),
+          ),
           const SizedBox(height: 8),
           Text(
             'Sobald du Aktivitäten importierst oder Garmin verbindest, werden hier deine Form-Ampel, Belastung und Trends berechnet.',
-            style:
-                AppTypography.bodySmall.copyWith(color: Colors.grey.shade600),
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.secondaryText(isDark: isDark),
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 20),

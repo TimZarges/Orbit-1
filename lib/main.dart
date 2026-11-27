@@ -11,6 +11,7 @@ import 'core/design/app_theme.dart';
 import 'core/routing/app_router.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_check_service.dart';
+import 'core/config/dev_auto_login_service.dart';
 import 'core/config/release_config.dart';
 import 'core/utils/crash_reporter.dart';
 import 'l10n/app_localizations.dart';
@@ -67,6 +68,8 @@ void main() async {
           '[ORBIT Dev] Firebase Emulatoren aktiv auf $localHostString '
           '(Auth:9099, Firestore:8081, Storage:9199, Functions:5001)',
         );
+        // Streng gekapselter Dev-Auto-Login (nur Debug + Emulator + --dart-define)
+        await DevAutoLoginService.attemptColdStartAutoLogin();
       } else {
         // App Check (Play Integrity / Debug Provider) nur außerhalb lokaler Emulatoren aktivieren,
         // um reCAPTCHA-/Netzwerkfehler gegen den lokalen Auth-Emulator zu verhindern.

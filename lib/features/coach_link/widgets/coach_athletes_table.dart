@@ -1,19 +1,38 @@
+/// Datei-Header: `lib/features/coach_link/widgets/coach_athletes_table.dart`
+/// Zweck: Konfigurierbare, performante Kader-Datentabelle für Trainer im Web & Desktop
+/// mit strikter Farbsystem-Konformität gemäß `docs/design/COLOR_SYSTEM_V1.md` (Light & Dark).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/coach_link/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../models/coach_dashboard_athlete.dart';
-import '../models/coach_view_preference.dart';
 import '../models/coach_global_mode.dart';
+import '../models/coach_view_preference.dart';
 import '../providers/coach_dashboard_provider.dart';
 import '../providers/coach_global_mode_provider.dart';
 
 /// Konfigurierbare, performante Daten-Tabelle für den Trainer-Kader.
+///
+/// Was: Stellt Athleten entweder im Modus „Einfach & Download“ (inkl. `.FIT`-Download)
+/// oder im Modus „Vollanalyse“ (Form, Erholung mit Art. 9 DSGVO-Sperre, Compliance,
+/// Last, Saisonziel und Alerts) dar.
+/// Warum: Nutzt strikt die Brightness-abhängigen `AppColors`-Resolver, damit im
+/// Light Mode niemals Logo-Volt oder dunkle Slate-Kopfzeilen auftreten und im
+/// Dark Mode alle Texte und Icons klaren Kontrast besitzen.
 class CoachAthletesTable extends ConsumerWidget {
+  /// Liste der gefilterten Athleten für das Trainer-Dashboard.
   final List<CoachDashboardAthlete> athletes;
+
+  /// Callback beim Öffnen eines Athleten-Kalenders / Kontexts.
   final Function(String athleteId, String name) onAthleteOpen;
+
+  /// Callback zum Öffnen des Schwellenwert-Vorschlagsdialogs.
   final Function(CoachDashboardAthlete athlete) onCreateProposal;
 
+  /// Erstellt die [CoachAthletesTable].
   const CoachAthletesTable({
     super.key,
     required this.athletes,
@@ -23,6 +42,15 @@ class CoachAthletesTable extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+
     final selectedIds = ref.watch(coachSelectedAthleteIdsProvider);
     final activePref = ref.watch(coachActivePreferenceProvider);
 
@@ -33,12 +61,14 @@ class CoachAthletesTable extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.people_outline, size: 48, color: Colors.grey),
+              Icon(Icons.people_outline, size: 48, color: secondaryText),
               const SizedBox(height: 12),
               Text(
                 'Keine Athleten entsprechen den aktuellen Filtern.',
-                style: AppTypography.title
-                    .copyWith(fontSize: 16, color: AppColors.navy),
+                style: AppTypography.title.copyWith(
+                  fontSize: 16,
+                  color: primaryText,
+                ),
               ),
               const SizedBox(height: 8),
               TextButton(
@@ -57,364 +87,476 @@ class CoachAthletesTable extends ConsumerWidget {
 
     final globalMode = ref.watch(coachGlobalModeProvider);
     final isSimpleMode = globalMode == CoachGlobalMode.simpleDownload;
+    final headerTextStyle = TextStyle(
+      fontWeight: FontWeight.bold,
+      color: primaryText,
+      fontSize: 13,
+    );
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 920),
-        child: DataTable(
-          headingRowColor: WidgetStateProperty.all(AppColors.techGrey),
-          dataRowMinHeight: 52,
-          dataRowMaxHeight: 64,
-          horizontalMargin: 16,
-          columnSpacing: 20,
-          showCheckboxColumn: true,
-          columns: isSimpleMode
-              ? [
-                  DataColumn(
-                    label: const Text('Name',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                    onSort: (columnIndex, ascending) {
-                      ref.read(coachActivePreferenceProvider.notifier).state =
-                          activePref.copyWith(
-                        sortField: 'name',
-                        sortAscending: ascending,
-                      );
-                    },
-                  ),
-                  const DataColumn(
-                    label: Text('Sport',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  const DataColumn(
-                    label: Text('Letzte Einheit',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  const DataColumn(
-                    label: Text('Dauer & Distanz',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  const DataColumn(
-                    label: Text('Ø Puls & Watt',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  const DataColumn(
-                    label: Text('Originaldatei (.FIT / .TCX)',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  const DataColumn(
-                    label: Text('Aktion',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                ]
-              : [
-                  // Name
-                  DataColumn(
-                    label: const Text('Name',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                    onSort: (columnIndex, ascending) {
-                      ref.read(coachActivePreferenceProvider.notifier).state =
-                          activePref.copyWith(
-                        sortField: 'name',
-                        sortAscending: ascending,
-                      );
-                    },
-                  ),
-                  // Sport
-                  const DataColumn(
-                    label: Text('Sport',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  // Form
-                  const DataColumn(
-                    label: Text('Form',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  // Erholung
-                  const DataColumn(
-                    label: Text('Erholung',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  // Compliance 7d
-                  DataColumn(
-                    label: const Text('Soll/Ist (7T)',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                    onSort: (columnIndex, ascending) {
-                      ref.read(coachActivePreferenceProvider.notifier).state =
-                          activePref.copyWith(
-                        sortField: 'compliance7d',
-                        sortAscending: ascending,
-                      );
-                    },
-                  ),
-                  // Belastung 7d
-                  const DataColumn(
-                    label: Text('Last 7T',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  // Saisonziel
-                  DataColumn(
-                    label: const Text('Saisonziel',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                    onSort: (columnIndex, ascending) {
-                      ref.read(coachActivePreferenceProvider.notifier).state =
-                          activePref.copyWith(
-                        sortField: 'daysRemaining',
-                        sortAscending: ascending,
-                      );
-                    },
-                  ),
-                  // Auffälligkeiten / Alerts
-                  const DataColumn(
-                    label: Text('Status / Alerts',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                  // Aktionen
-                  const DataColumn(
-                    label: Text('Aktion',
-                        style: TextStyle(fontWeight: FontWeight.bold),),
-                  ),
-                ],
-          rows: athletes.map((athlete) {
-            final isSelected = selectedIds.contains(athlete.athleteId);
-
-            return DataRow(
-              selected: isSelected,
-              onSelectChanged: (selected) {
-                final current = Set<String>.from(selectedIds);
-                if (selected == true) {
-                  current.add(athlete.athleteId);
-                } else {
-                  current.remove(athlete.athleteId);
-                }
-                ref.read(coachSelectedAthleteIdsProvider.notifier).state =
-                    current;
-              },
-              cells: isSimpleMode
-                  ? [
-                      // 1. Name
-                      _buildNameCell(athlete),
-                      // 2. Sport
-                      DataCell(
-                        Text(athlete.sport,
-                            style: AppTypography.label.copyWith(fontSize: 12),),
+    return Container(
+      key: const Key('coach_athletes_table_surface'),
+      color: cardBg,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 920),
+          child: DataTable(
+            headingRowColor: WidgetStateProperty.all(subtleBg),
+            dataRowColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return accent.withValues(alpha: isDark ? 0.12 : 0.06);
+              }
+              return cardBg;
+            }),
+            dividerThickness: 1,
+            headingTextStyle: headerTextStyle,
+            dataTextStyle: TextStyle(color: primaryText, fontSize: 13),
+            dataRowMinHeight: 52,
+            dataRowMaxHeight: 64,
+            horizontalMargin: 16,
+            columnSpacing: 20,
+            showCheckboxColumn: true,
+            columns: isSimpleMode
+                ? [
+                    DataColumn(
+                      label: Text('Name', style: headerTextStyle),
+                      onSort: (columnIndex, ascending) {
+                        ref.read(coachActivePreferenceProvider.notifier).state =
+                            activePref.copyWith(
+                          sortField: 'name',
+                          sortAscending: ascending,
+                        );
+                      },
+                    ),
+                    DataColumn(label: Text('Sport', style: headerTextStyle)),
+                    DataColumn(
+                      label: Text('Letzte Einheit', style: headerTextStyle),
+                    ),
+                    DataColumn(
+                      label: Text('Dauer & Distanz', style: headerTextStyle),
+                    ),
+                    DataColumn(
+                      label: Text('Ø Puls & Watt', style: headerTextStyle),
+                    ),
+                    DataColumn(
+                      label: Text(
+                        'Originaldatei (.FIT / .TCX)',
+                        style: headerTextStyle,
                       ),
-                      // 3. Letzte Einheit
-                      DataCell(
-                        Text(
-                          athlete.latestActivity != null
-                              ? '${athlete.latestActivity!['title'] ?? 'Training'}'
-                              : '–',
-                          style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.bold,),
+                    ),
+                    DataColumn(label: Text('Aktion', style: headerTextStyle)),
+                  ]
+                : [
+                    DataColumn(
+                      label: Text('Name', style: headerTextStyle),
+                      onSort: (columnIndex, ascending) {
+                        ref.read(coachActivePreferenceProvider.notifier).state =
+                            activePref.copyWith(
+                          sortField: 'name',
+                          sortAscending: ascending,
+                        );
+                      },
+                    ),
+                    DataColumn(label: Text('Sport', style: headerTextStyle)),
+                    DataColumn(label: Text('Form', style: headerTextStyle)),
+                    DataColumn(label: Text('Erholung', style: headerTextStyle)),
+                    DataColumn(
+                      label: Text('Soll/Ist (7T)', style: headerTextStyle),
+                      onSort: (columnIndex, ascending) {
+                        ref.read(coachActivePreferenceProvider.notifier).state =
+                            activePref.copyWith(
+                          sortField: 'compliance7d',
+                          sortAscending: ascending,
+                        );
+                      },
+                    ),
+                    DataColumn(label: Text('Last 7T', style: headerTextStyle)),
+                    DataColumn(
+                      label: Text('Saisonziel', style: headerTextStyle),
+                      onSort: (columnIndex, ascending) {
+                        ref.read(coachActivePreferenceProvider.notifier).state =
+                            activePref.copyWith(
+                          sortField: 'daysRemaining',
+                          sortAscending: ascending,
+                        );
+                      },
+                    ),
+                    DataColumn(
+                      label: Text('Status / Alerts', style: headerTextStyle),
+                    ),
+                    DataColumn(label: Text('Aktion', style: headerTextStyle)),
+                  ],
+            rows: athletes.map((athlete) {
+              final isSelected = selectedIds.contains(athlete.athleteId);
+              final sportColor =
+                  AppColors.resolveSportColor(athlete.sport, isDark: isDark);
+
+              return DataRow(
+                selected: isSelected,
+                onSelectChanged: (selected) {
+                  final current = Set<String>.from(selectedIds);
+                  if (selected == true) {
+                    current.add(athlete.athleteId);
+                  } else {
+                    current.remove(athlete.athleteId);
+                  }
+                  ref.read(coachSelectedAthleteIdsProvider.notifier).state =
+                      current;
+                },
+                cells: isSimpleMode
+                    ? [
+                        // 1. Name
+                        _buildNameCell(
+                          athlete,
+                          isDark: isDark,
+                          accent: accent,
+                          onAccent: onAccent,
+                          primaryText: primaryText,
                         ),
-                      ),
-                      // 4. Dauer & Distanz
-                      DataCell(
-                        Builder(builder: (_) {
-                          if (athlete.latestActivity == null) {
-                            return const Text('–');
-                          }
-                          final dur =
-                              athlete.latestActivity!['durationSec'] as num? ??
-                                  3600;
-                          final dist =
-                              athlete.latestActivity!['distanceM'] as num? ?? 0;
-                          final durStr =
-                              '${(dur ~/ 3600)}h ${(dur % 3600 ~/ 60).toString().padLeft(2, '0')}m';
-                          final distStr = dist > 0
-                              ? ' · ${(dist / 1000).toStringAsFixed(1)} km'
-                              : '';
-                          return Text('$durStr$distStr',
-                              style: const TextStyle(fontSize: 12),);
-                        },),
-                      ),
-                      // 5. Ø Puls & Watt
-                      DataCell(
-                        Builder(builder: (_) {
-                          if (athlete.latestActivity == null) {
-                            return const Text('–');
-                          }
-                          final hr = athlete.latestActivity!['avgHr'] as num?;
-                          final w =
-                              athlete.latestActivity!['avgPowerW'] as num?;
-                          final hrStr = hr != null ? '${hr.round()} bpm' : '–';
-                          final wStr = w != null ? ' · ${w.round()} W' : '';
-                          return Text('$hrStr$wStr',
-                              style: const TextStyle(fontSize: 12),);
-                        },),
-                      ),
-                      // 6. Originaldatei Download (.FIT)
-                      DataCell(
-                        ElevatedButton.icon(
-                          icon: const Icon(Icons.file_download_outlined,
-                              size: 15, color: AppColors.navy,),
-                          label: const Text('.FIT Download',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.navy,),),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.volt,
+                        // 2. Sport (strikt markenunabhängig gemäß COLOR_SYSTEM_V1)
+                        DataCell(
+                          Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6,),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),),
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: sportColor.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              athlete.sport,
+                              style: AppTypography.label.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: sportColor,
+                              ),
+                            ),
                           ),
-                          onPressed: () {
-                            final rawPath = athlete
-                                    .latestActivity?['rawFilePath'] ??
-                                'users/${athlete.athleteId}/rawActivities/latest_${athlete.athleteId}.fit';
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Row(
-                                  children: [
-                                    const Icon(Icons.download_done,
-                                        color: AppColors.volt,),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                          'Download für WKO5/GoldenCheetah bereitgestellt: $rawPath',),
-                                    ),
-                                  ],
-                                ),
-                                backgroundColor: AppColors.navy,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          },
                         ),
-                      ),
-                      // 7. Aktion (Kalender)
-                      DataCell(
-                        IconButton(
-                          icon: const Icon(Icons.calendar_month,
-                              size: 18, color: AppColors.navy,),
-                          tooltip: 'Kalender öffnen',
-                          onPressed: () =>
-                              onAthleteOpen(athlete.athleteId, athlete.name),
-                        ),
-                      ),
-                    ]
-                  : [
-                      // Name
-                      _buildNameCell(athlete),
-                      // Sport
-                      DataCell(
-                        Text(athlete.sport,
-                            style: AppTypography.label.copyWith(fontSize: 12),),
-                      ),
-                      // Form
-                      DataCell(
-                        _buildFormBadge(athlete.formStatus, athlete.tsb),
-                      ),
-                      // Erholung (Art. 9 DSGVO Gate)
-                      DataCell(
-                        _buildHealthRecoveryCell(athlete),
-                      ),
-                      // Compliance
-                      DataCell(
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 50,
-                              child: LinearProgressIndicator(
-                                value: (athlete.compliance7d / 100)
-                                    .clamp(0.0, 1.0),
-                                backgroundColor: Colors.grey.shade200,
-                                color: athlete.compliance7d < 70
-                                    ? Colors.orange
-                                    : const Color(0xFF10B981),
-                                minHeight: 6,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
+                        // 3. Letzte Einheit
+                        DataCell(
+                          Text(
+                            athlete.latestActivity != null
+                                ? '${athlete.latestActivity!['title'] ?? 'Training'}'
+                                : '–',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: primaryText,
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${athlete.compliance7d}%',
+                          ),
+                        ),
+                        // 4. Dauer & Distanz
+                        DataCell(
+                          Builder(
+                            builder: (_) {
+                              if (athlete.latestActivity == null) {
+                                return Text(
+                                  '–',
+                                  style: TextStyle(color: secondaryText),
+                                );
+                              }
+                              final dur = athlete
+                                      .latestActivity!['durationSec'] as num? ??
+                                  3600;
+                              final dist = athlete.latestActivity!['distanceM']
+                                      as num? ??
+                                  0;
+                              final durStr =
+                                  '${(dur ~/ 3600)}h ${(dur % 3600 ~/ 60).toString().padLeft(2, '0')}m';
+                              final distStr = dist > 0
+                                  ? ' · ${(dist / 1000).toStringAsFixed(1)} km'
+                                  : '';
+                              return Text(
+                                '$durStr$distStr',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: primaryText,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        // 5. Ø Puls & Watt
+                        DataCell(
+                          Builder(
+                            builder: (_) {
+                              if (athlete.latestActivity == null) {
+                                return Text(
+                                  '–',
+                                  style: TextStyle(color: secondaryText),
+                                );
+                              }
+                              final hr =
+                                  athlete.latestActivity!['avgHr'] as num?;
+                              final w =
+                                  athlete.latestActivity!['avgPowerW'] as num?;
+                              final hrStr =
+                                  hr != null ? '${hr.round()} bpm' : '–';
+                              final wStr = w != null ? ' · ${w.round()} W' : '';
+                              return Text(
+                                '$hrStr$wStr',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: primaryText,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        // 6. Originaldatei Download (.FIT) — Akzent strikt nach Theme
+                        DataCell(
+                          ElevatedButton.icon(
+                            icon: Icon(
+                              Icons.file_download_outlined,
+                              size: 15,
+                              color: onAccent,
+                            ),
+                            label: Text(
+                              '.FIT Download',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: athlete.compliance7d < 70
-                                    ? Colors.orange.shade800
-                                    : AppColors.navy,
+                                color: onAccent,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      // Belastung 7d
-                      DataCell(
-                        Text(
-                          '${athlete.actualLoad7d} / ${athlete.plannedLoad7d} Load',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                      // Saisonziel
-                      DataCell(
-                        athlete.raceGoal != null
-                            ? Text(
-                                '${athlete.raceGoal!['title']} (${athlete.raceGoal!['daysRemaining']}T)',
-                                style: const TextStyle(fontSize: 12),
-                              )
-                            : const Text('–',
-                                style: TextStyle(color: Colors.grey),),
-                      ),
-                      // Alerts
-                      DataCell(
-                        athlete.alert != null
-                            ? Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 4,),
-                                decoration: BoxDecoration(
-                                  color: Colors.amber.shade100,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border:
-                                      Border.all(color: Colors.amber.shade400),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accent,
+                              foregroundColor: onAccent,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            onPressed: () {
+                              final rawPath = athlete
+                                      .latestActivity?['rawFilePath'] ??
+                                  'users/${athlete.athleteId}/rawActivities/latest_${athlete.athleteId}.fit';
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.download_done,
+                                        color: onAccent,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Download für WKO5/GoldenCheetah bereitgestellt: $rawPath',
+                                          style: TextStyle(color: onAccent),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  backgroundColor: accent,
+                                  behavior: SnackBarBehavior.floating,
                                 ),
-                                child: Text(
-                                  athlete.alertLabelDe ?? athlete.alert!,
+                              );
+                            },
+                          ),
+                        ),
+                        // 7. Aktion (Kalender)
+                        DataCell(
+                          IconButton(
+                            icon: Icon(
+                              Icons.calendar_month,
+                              size: 18,
+                              color: accent,
+                            ),
+                            tooltip: 'Kalender öffnen',
+                            onPressed: () =>
+                                onAthleteOpen(athlete.athleteId, athlete.name),
+                          ),
+                        ),
+                      ]
+                    : [
+                        // Name
+                        _buildNameCell(
+                          athlete,
+                          isDark: isDark,
+                          accent: accent,
+                          onAccent: onAccent,
+                          primaryText: primaryText,
+                        ),
+                        // Sport
+                        DataCell(
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: sportColor.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              athlete.sport,
+                              style: AppTypography.label.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: sportColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Form
+                        DataCell(
+                          _buildFormBadge(
+                            athlete.formStatus,
+                            athlete.tsb,
+                            isDark: isDark,
+                          ),
+                        ),
+                        // Erholung (Art. 9 DSGVO Gate)
+                        DataCell(
+                          _buildHealthRecoveryCell(athlete, isDark: isDark),
+                        ),
+                        // Compliance
+                        DataCell(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 50,
+                                child: LinearProgressIndicator(
+                                  value: (athlete.compliance7d / 100)
+                                      .clamp(0.0, 1.0),
+                                  backgroundColor: borderColor,
+                                  color: athlete.compliance7d < 70
+                                      ? AppColors.statusWarning(isDark: isDark)
+                                      : AppColors.statusSuccess(isDark: isDark),
+                                  minHeight: 6,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${athlete.compliance7d}%',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: athlete.compliance7d < 70
+                                      ? AppColors.statusWarning(isDark: isDark)
+                                      : primaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Belastung 7d
+                        DataCell(
+                          Text(
+                            '${athlete.actualLoad7d} / ${athlete.plannedLoad7d} Load',
+                            style: TextStyle(fontSize: 12, color: primaryText),
+                          ),
+                        ),
+                        // Saisonziel
+                        DataCell(
+                          athlete.raceGoal != null
+                              ? Text(
+                                  '${athlete.raceGoal!['title']} (${athlete.raceGoal!['daysRemaining']}T)',
                                   style: TextStyle(
+                                    fontSize: 12,
+                                    color: primaryText,
+                                  ),
+                                )
+                              : Text(
+                                  '–',
+                                  style: TextStyle(color: secondaryText),
+                                ),
+                        ),
+                        // Alerts
+                        DataCell(
+                          athlete.alert != null
+                              ? Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        AppColors.statusWarning(isDark: isDark)
+                                            .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: AppColors.statusWarning(
+                                        isDark: isDark,
+                                      ).withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    athlete.alertLabelDe ?? athlete.alert!,
+                                    style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.amber.shade900,),
+                                      color: AppColors.statusWarning(
+                                        isDark: isDark,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : Text(
+                                  'Normal',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color:
+                                        AppColors.statusSuccess(isDark: isDark),
+                                  ),
                                 ),
-                              )
-                            : const Text('Normal',
-                                style: TextStyle(
-                                    fontSize: 12, color: Colors.green,),),
-                      ),
-                      // Aktionen
-                      DataCell(
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.auto_awesome,
-                                  size: 18, color: AppColors.navy,),
-                              tooltip: 'Schwellenwert vorschlagen',
-                              onPressed: () => onCreateProposal(athlete),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.calendar_month,
-                                  size: 18, color: AppColors.navy,),
-                              tooltip: 'Kalender öffnen',
-                              onPressed: () => onAthleteOpen(
-                                  athlete.athleteId, athlete.name,),
-                            ),
-                          ],
                         ),
-                      ),
-                    ],
-            );
-          }).toList(),
+                        // Aktionen
+                        DataCell(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: Icon(
+                                  Icons.auto_awesome,
+                                  size: 18,
+                                  color: accent,
+                                ),
+                                tooltip: 'Schwellenwert vorschlagen',
+                                onPressed: () => onCreateProposal(athlete),
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  Icons.calendar_month,
+                                  size: 18,
+                                  color: accent,
+                                ),
+                                tooltip: 'Kalender öffnen',
+                                onPressed: () => onAthleteOpen(
+                                  athlete.athleteId,
+                                  athlete.name,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+              );
+            }).toList(),
+          ),
         ),
       ),
     );
   }
 
-  DataCell _buildNameCell(CoachDashboardAthlete athlete) {
+  /// Rendert die klickbare Namenszelle inkl. Avatar und Ungelesen-Zähler.
+  DataCell _buildNameCell(
+    CoachDashboardAthlete athlete, {
+    required bool isDark,
+    required Color accent,
+    required Color onAccent,
+    required Color primaryText,
+  }) {
     return DataCell(
       InkWell(
         onTap: () => onAthleteOpen(athlete.athleteId, athlete.name),
@@ -423,35 +565,39 @@ class CoachAthletesTable extends ConsumerWidget {
           children: [
             CircleAvatar(
               radius: 14,
-              backgroundColor: AppColors.navy.withValues(alpha: 0.1),
+              backgroundColor: accent.withValues(alpha: 0.14),
               child: Text(
                 athlete.name.isNotEmpty ? athlete.name[0] : 'A',
-                style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.navy,),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: accent,
+                ),
               ),
             ),
             const SizedBox(width: 8),
             Text(
               athlete.name,
-              style: const TextStyle(
-                  fontWeight: FontWeight.w600, color: AppColors.navy,),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: primaryText,
+              ),
             ),
             if (athlete.unreadMessagesCount > 0) ...[
               const SizedBox(width: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: AppColors.volt,
+                  color: accent,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '${athlete.unreadMessagesCount}',
-                  style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.navy,),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: onAccent,
+                  ),
                 ),
               ),
             ],
@@ -461,35 +607,34 @@ class CoachAthletesTable extends ConsumerWidget {
     );
   }
 
-  Widget _buildFormBadge(CoachAthleteFormStatus status, int tsb) {
-    Color bg;
-    Color fg;
-    String label;
+  /// Rendert das Form-Badge mit semantischen Status-Farben (ohne Volt im Light Mode).
+  Widget _buildFormBadge(
+    CoachAthleteFormStatus status,
+    int tsb, {
+    required bool isDark,
+  }) {
+    final Color tone;
+    final String label;
 
     switch (status) {
       case CoachAthleteFormStatus.optimal:
-        bg = AppColors.volt.withValues(alpha: 0.25);
-        fg = AppColors.navy;
+        tone = AppColors.statusSuccess(isDark: isDark);
         label = 'Optimal';
         break;
       case CoachAthleteFormStatus.wellLoaded:
-        bg = Colors.blue.shade50;
-        fg = Colors.blue.shade800;
+        tone = isDark ? AppColors.z2Dark : AppColors.z2Light;
         label = 'Belastet';
         break;
       case CoachAthleteFormStatus.caution:
-        bg = Colors.red.shade50;
-        fg = Colors.red.shade800;
+        tone = AppColors.statusError(isDark: isDark);
         label = 'Achtung';
         break;
       case CoachAthleteFormStatus.fresh:
-        bg = Colors.green.shade50;
-        fg = Colors.green.shade800;
+        tone = AppColors.statusSuccess(isDark: isDark);
         label = 'Frisch';
         break;
       case CoachAthleteFormStatus.building:
-        bg = Colors.grey.shade100;
-        fg = Colors.grey.shade800;
+        tone = AppColors.secondaryText(isDark: isDark);
         label = 'Aufbau';
         break;
     }
@@ -497,12 +642,17 @@ class CoachAthletesTable extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: bg,
+        color: tone.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: tone.withValues(alpha: 0.35)),
       ),
       child: Text(
         '$label (${tsb >= 0 ? "+$tsb" : tsb})',
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: fg),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          color: tone,
+        ),
       ),
     );
   }
@@ -511,20 +661,24 @@ class CoachAthletesTable extends ConsumerWidget {
   ///
   /// Wird nur angezeigt, wenn [athlete.hasHealthPermission] wahr ist und der Status
   /// der Verknüpfung aktiv ist. Andernfalls wird ein gesperrtes Schloss-Symbol angezeigt.
-  Widget _buildHealthRecoveryCell(CoachDashboardAthlete athlete) {
+  Widget _buildHealthRecoveryCell(
+    CoachDashboardAthlete athlete, {
+    required bool isDark,
+  }) {
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
     if (!athlete.hasHealthPermission || athlete.coachLinkStatus != 'ACTIVE') {
       return Tooltip(
         message: 'Gesundheitsdaten nicht freigegeben',
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.lock_outline, size: 14, color: Colors.grey.shade500),
+            Icon(Icons.lock_outline, size: 14, color: secondaryText),
             const SizedBox(width: 4),
             Text(
               'Gesperrt',
               style: TextStyle(
                 fontSize: 11,
-                color: Colors.grey.shade500,
+                color: secondaryText,
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -535,18 +689,15 @@ class CoachAthletesTable extends ConsumerWidget {
 
     final score = athlete.recoveryScore ?? 65;
     final trafficLight = athlete.recoveryTrafficLight ?? 'GREEN';
-    final Color badgeColor;
     final Color textColor;
     if (trafficLight == 'GREEN') {
-      badgeColor = AppColors.emerald.withValues(alpha: 0.15);
-      textColor = AppColors.emerald;
+      textColor = AppColors.statusSuccess(isDark: isDark);
     } else if (trafficLight == 'RED') {
-      badgeColor = AppColors.coral.withValues(alpha: 0.15);
-      textColor = AppColors.coral;
+      textColor = AppColors.statusError(isDark: isDark);
     } else {
-      badgeColor = AppColors.amber.withValues(alpha: 0.15);
-      textColor = AppColors.amber;
+      textColor = AppColors.statusWarning(isDark: isDark);
     }
+    final badgeColor = textColor.withValues(alpha: 0.15);
 
     final hrvTrendIcon = athlete.hrvTrend == 'DOWN'
         ? Icons.trending_down

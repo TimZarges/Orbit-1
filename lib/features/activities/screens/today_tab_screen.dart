@@ -185,7 +185,8 @@ class TodayTabScreen extends ConsumerWidget {
           vertical: AppSpacing.p24,
         ),
         children: [
-          if (uploadState.isUploading) _buildUploadProgressBanner(uploadState),
+          if (uploadState.isUploading)
+            _buildUploadProgressBanner(context, uploadState),
           Container(
             key: const Key('v1_today_empty_completed_card'),
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
@@ -240,7 +241,7 @@ class TodayTabScreen extends ConsumerWidget {
       itemCount: completedToday.length + (uploadState.isUploading ? 1 : 0),
       itemBuilder: (context, index) {
         if (uploadState.isUploading && index == 0) {
-          return _buildUploadProgressBanner(uploadState);
+          return _buildUploadProgressBanner(context, uploadState);
         }
         final actIndex = uploadState.isUploading ? index - 1 : index;
         final activity = completedToday[actIndex];
@@ -253,26 +254,32 @@ class TodayTabScreen extends ConsumerWidget {
   }
 
   /// Rendert das Fortschritts-Banner während eines laufenden Datei-Uploads.
-  Widget _buildUploadProgressBanner(ActivityUploadState uploadState) {
+  Widget _buildUploadProgressBanner(
+    BuildContext context,
+    ActivityUploadState uploadState,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.p12),
       padding: const EdgeInsets.all(AppSpacing.p12),
       decoration: BoxDecoration(
-        color: AppColors.volt.withValues(alpha: 0.15),
+        color: accent.withValues(alpha: isDark ? 0.16 : 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.volt),
+        border: Border.all(color: accent.withValues(alpha: 0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: AppColors.navy,
+                  color: accent,
                 ),
               ),
               const SizedBox(width: 12),
@@ -280,20 +287,20 @@ class TodayTabScreen extends ConsumerWidget {
                 child: Text(
                   uploadState.statusMessage ??
                       'Aktivitätsdateien werden hochgeladen und verarbeitet...',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
-                    color: AppColors.navy,
+                    color: primaryText,
                   ),
                 ),
               ),
               if (uploadState.totalFiles > 0)
                 Text(
                   '${uploadState.currentFileIndex}/${uploadState.totalFiles}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
-                    color: AppColors.navy,
+                    color: accent,
                   ),
                 ),
             ],
@@ -303,8 +310,8 @@ class TodayTabScreen extends ConsumerWidget {
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: uploadState.progress,
-              backgroundColor: AppColors.navy.withValues(alpha: 0.12),
-              color: AppColors.navy,
+              backgroundColor: accent.withValues(alpha: 0.14),
+              color: accent,
               minHeight: 6,
             ),
           ),
@@ -389,7 +396,7 @@ class TodayTabScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (uploadState.isUploading)
-                    _buildUploadProgressBanner(uploadState),
+                    _buildUploadProgressBanner(context, uploadState),
                   if (uploadState.error != null) ...[
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.p12),
@@ -588,20 +595,25 @@ class TodayTabScreen extends ConsumerWidget {
         );
 
       case HomeCardType.demoBanner:
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final accent = AppColors.primaryAccent(isDark: isDark);
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: AppColors.anthraciteCard,
+            color: accent.withValues(alpha: isDark ? 0.16 : 0.08),
             borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: accent.withValues(alpha: 0.35)),
           ),
           child: Row(
             children: [
-              const Icon(Icons.info_outline, size: 18, color: AppColors.volt),
+              Icon(Icons.info_outline, size: 18, color: accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Demo-Modus aktiv: Beispieldaten zur Veranschaulichung aller Funktionen.',
-                  style: AppTypography.label.copyWith(color: AppColors.white),
+                  style: AppTypography.label.copyWith(
+                    color: AppColors.primaryText(isDark: isDark),
+                  ),
                 ),
               ),
             ],
@@ -624,6 +636,9 @@ class TodayTabScreen extends ConsumerWidget {
     required bool isV3Enabled,
   }) {
     final isEn = lang == 'en';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
@@ -639,20 +654,13 @@ class TodayTabScreen extends ConsumerWidget {
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    color: AppColors.navy,
+                    color: accent,
                     shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.volt.withValues(alpha: 0.3),
-                        blurRadius: 20,
-                        spreadRadius: 2,
-                      ),
-                    ],
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.directions_run,
                     size: 40,
-                    color: AppColors.volt,
+                    color: onAccent,
                   ),
                 ),
               ),
@@ -743,8 +751,10 @@ class TodayTabScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: borderColor),
                 ),
-                child: const Center(
-                  child: CircularProgressIndicator(color: AppColors.volt),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primaryAccent(isDark: isDark),
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.p16),

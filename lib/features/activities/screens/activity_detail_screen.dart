@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/utils/orbit_date_formatter.dart';
 import '../../../core/design/app_typography.dart';
@@ -9,6 +10,7 @@ import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../models/activity.dart';
 import '../providers/activity_actions_provider.dart';
 import 'activity_cockpit_screen.dart';
+import 'v2_activity_detail_cockpit_screen.dart';
 
 /// Detailansicht einer absolvierten Trainingseinheit.
 ///
@@ -100,6 +102,14 @@ class ActivityDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Im V2.0.0-Modus direkt das neue Phase-2.4-Trainingsdetail- & 1-Hz-Analyse-Cockpit rendern
+    final isV2Enabled = ref.watch(
+      releaseConfigProvider.select((cfg) => cfg.isV2Enabled),
+    );
+    if (isV2Enabled) {
+      return V2ActivityDetailCockpitScreen(activity: activity);
+    }
+
     final summary = activity.summary;
     final localTime = activity.localDate.isNotEmpty
         ? DateTime.tryParse(activity.localDate) ?? DateTime.now()

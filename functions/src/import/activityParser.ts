@@ -871,13 +871,35 @@ export async function parseActivityAndSave(
   // Aktiven Coach mit Aktivitäten-Berechtigung ermitteln
   const activeCoachId = await getActiveCoachIdForActivities(uid);
 
-  // Wissenschaftliche Metriken direkt aus den 1Hz-Streams berechnen (NP, IF, TSS, VI, EF, Decoupling)
+  // Wissenschaftliche Metriken direkt aus den 1Hz-Streams berechnen (NP, IF, TSS, VI, EF, Decoupling, TRIMPexp, GAP, PRs)
   const { calculatePowerMetrics } = await import("../metrics/power");
   const { calculateAerobicDecoupling } = await import("../metrics/decoupling");
+  const {
+    calculateTrimpExpFrom1Hz,
+    calculateGapMinetti2002,
+    detectSlidingWindowPrs,
+  } = await import("../metrics/trimpGapPr");
 
   let athleteFtp = 250;
   let thresholdPaceSecPerKm = 300;
+  let restingHrBpm = 50;
+  let maxHrBpm = 190;
+  let trimpGender: "male" | "female" | "other" = "other";
   try {
+    const userSnap = await db.collection("users").doc(uid).get();
+    const uData = userSnap?.data();
+    const profileHrRest = uData?.thresholds?.restingHrBpm ?? uData?.profile?.restingHrBpm;
+    const profileHrMax = uData?.thresholds?.maxHrBpm ?? uData?.profile?.maxHrBpm;
+    if (typeof profileHrRest === "number" && profileHrRest > 25 && profileHrRest < 110) {
+      restingHrBpm = profileHrRest;
+    }
+    if (typeof profileHrMax === "number" && profileHrMax > 120 && profileHrMax < 230) {
+      maxHrBpm = profileHrMax;
+    }
+    if (uData?.profile?.gender === "male" || uData?.profile?.gender === "female") {
+      trimpGender = uData.profile.gender;
+    }
+
     const threshSnap = await db
       .collection("users")
       .doc(uid)
@@ -902,9 +924,38 @@ export async function parseActivityAndSave(
   const hasHr = hrSeries.some((v) => v > 0);
   const speedSeries = (parsed.streams?.speed || []).map((v) => (typeof v === "number" && v >= 0 ? v : 0));
 
+  // Phase 2.4: Ehrliches TRIMPexp (1-Hz), Minetti-2002-GAP (nur mit Höhen-Stream) & Sliding-Window-PRs
+  const trimpExp = calculateTrimpExpFrom1Hz({
+    heartRateStream: parsed.streams?.heartRate || [],
+    restingHrBpm,
+    maxHrBpm,
+    gender: trimpGender,
+    sampleRateSec: parsed.streams?.sampleRateSec || 1,
+  });
+  const gapResult =
+    parsed.sport === "RUN"
+      ? calculateGapMinetti2002({
+          speedStreamMps: parsed.streams?.speed || [],
+          altitudeStreamM: parsed.streams?.altitude || [],
+          sampleRateSec: parsed.streams?.sampleRateSec || 1,
+        })
+      : null;
+  const detectedPrs =
+    parsed.sport === "RUN"
+      ? detectSlidingWindowPrs({
+          speedStreamMps: parsed.streams?.speed || [],
+          sampleRateSec: parsed.streams?.sampleRateSec || 1,
+        })
+      : [];
+
   const computedMetrics: Record<string, any> = {
     quality: "COMPLETE",
     hrStatus: parsed.dataQuality.hrStatus,
+    trimpRaw: trimpExp.rawTrimp,
+    trimpNormalized: trimpExp.normalizedLoad,
+    trimpAnchor: trimpExp.personalAnchor,
+    ...(gapResult ? { gapSecPerKm: gapResult.avgGapSecPerKm } : {}),
+    ...(detectedPrs.length > 0 ? { detectedPrs } : {}),
   };
 
   if (parsed.sport === "BIKE" && hasPower) {

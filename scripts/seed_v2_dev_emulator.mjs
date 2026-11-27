@@ -115,10 +115,13 @@ async function saveDemoStream(bucket, athleteUid, activityId, durationSec, optio
     }
 
     cadence.push(options.baseCadence ?? null);
-    speed.push(options.baseSpeedMps ? Number((options.baseSpeedMps + Math.sin(i / 30) * 0.15).toFixed(2)) : null);
-    altitude.push(115 + Math.round(Math.sin(i / 200) * 18));
-    positionLat.push(50.1109 + i * 0.000012);
-    positionLng.push(8.6821 + i * 0.000015);
+    speed.push(options.baseSpeedMps ? Number((options.baseSpeedMps + Math.sin(i / 30) * 0.25).toFixed(2)) : null);
+    // Optional fehlende Höhe demonstrieren (GAP darf niemals normale Pace einsetzen!)
+    altitude.push(options.noAltitude ? null : Number((115 + Math.sin(i / 90) * 24 + i * 0.015).toFixed(1)));
+    // Realistische geschlossene GPX-Runde in Frankfurt (sichtbar als #CDFB17-Spur)
+    const angle = (i / Math.max(1, durationSec)) * Math.PI * 2;
+    positionLat.push(options.noGps ? null : Number((50.1109 + Math.sin(angle) * 0.012).toFixed(6)));
+    positionLng.push(options.noGps ? null : Number((8.6821 + Math.cos(angle) * 0.018).toFixed(6)));
     emptyNulls.push(null);
   }
 
@@ -465,6 +468,7 @@ async function main() {
       tss: 54.0,
       iff: 0.817,
       streamOpts: { baseHr: 141, baseCadence: 170, baseSpeedMps: 3.27, hrDropoutRatio: 0.1 },
+      rpe2d: { effort: 4, feeling: 8 },
       dataQuality: {
         movingTimeSec: 3000,
         elapsedTimeSec: 3120,
@@ -481,6 +485,43 @@ async function main() {
           maxHr: "CALCULATED",
           avgPaceSecPerKm: "DEVICE",
           orbitLoad: "CALCULATED",
+        },
+      },
+    },
+    {
+      id: "v2_dev_act_run_no_hr_04",
+      sport: "RUN",
+      title: "Laufband ohne Pulsgurt (NO_HR · ohne Höhe)",
+      localDate: "2026-11-20",
+      startIso: "2026-11-20T18:00:00Z",
+      movingTimeSec: 1800,
+      elapsedTimeSec: 1860,
+      distanceM: 6400,
+      avgPaceSecPerKm: 281,
+      avgCadence: 174,
+      tss: null,
+      iff: null,
+      streamOpts: {
+        noHr: true,
+        noAltitude: true,
+        noGps: true,
+        baseCadence: 174,
+        baseSpeedMps: 3.55,
+        hrDropoutRatio: 0,
+      },
+      dataQuality: {
+        movingTimeSec: 1800,
+        elapsedTimeSec: 1860,
+        pausedTimeSec: 60,
+        totalSamples: 1800,
+        validHrSamples: 0,
+        missingHrSamples: 1800,
+        hrMissingPercent: 100.0,
+        hasHeartRate: false,
+        hasHrDropoutWarning: false,
+        hrStatus: "NO_HR",
+        metricSources: {
+          avgPaceSecPerKm: "DEVICE",
         },
       },
     },
@@ -504,22 +545,23 @@ async function main() {
       elapsedTimeSec: act.elapsedTimeSec,
       distanceM: act.distanceM,
       summary: {
-        avgHr: act.avgHr,
-        maxHr: act.maxHr,
+        ...(act.avgHr ? { avgHr: act.avgHr } : {}),
+        ...(act.maxHr ? { maxHr: act.maxHr } : {}),
         ...(act.avgPowerW ? { avgPowerW: act.avgPowerW, maxPowerW: act.maxPowerW } : {}),
         ...(act.avgPaceSecPerKm ? { avgPaceSecPerKm: act.avgPaceSecPerKm } : {}),
         avgCadence: act.avgCadence,
-        elevationGainM: act.elevationGainM,
-        orbitLoad: Math.round(act.tss),
+        ...(act.elevationGainM ? { elevationGainM: act.elevationGainM } : {}),
+        ...(typeof act.tss === "number" ? { orbitLoad: Math.round(act.tss) } : {}),
       },
       dataQuality: act.dataQuality,
       metrics: {
-        quality: "COMPLETE",
-        tss: act.tss,
+        quality: act.dataQuality.hasHeartRate ? "COMPLETE" : "INSUFFICIENT",
+        tss: act.tss ?? null,
         ...(act.np ? { np: act.np } : {}),
-        intensityFactor: act.iff,
+        intensityFactor: act.iff ?? null,
         hrStatus: act.dataQuality.hrStatus,
       },
+      ...(act.rpe2d ? { rpe2d: { ...act.rpe2d, updatedAt: now } } : {}),
       metricsVersion: "1",
       streamsPath,
       processing: { state: "READY" },

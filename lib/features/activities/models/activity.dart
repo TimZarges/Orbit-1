@@ -72,6 +72,21 @@ class ActivityMetrics {
   final double? wPrimeKj;
   final String? quality;
 
+  /// Rohwert des exponentiellen Banister-TRIMP (`TRIMPexp`) auf 1-Hz-HF-Daten.
+  final double? trimpRaw;
+
+  /// Auf den persönlichen 95.-Perzentil-Anker skalierte Belastung (nicht bei 100 gedeckelt).
+  final double? trimpNormalized;
+
+  /// Verwendeter persönlicher TRIMP-Anker (mindestens 40).
+  final double? trimpAnchor;
+
+  /// Steigungskorrigierte Lauf-Pace nach Minetti 2002 (s/km); `null` ohne Höhen-Stream.
+  final double? gapSecPerKm;
+
+  /// Status der Herzfrequenzdaten (`COMPLETE`, `DROPOUT_WARNING`, `NO_HR`).
+  final String? hrStatus;
+
   ActivityMetrics({
     this.tss,
     this.np,
@@ -84,6 +99,11 @@ class ActivityMetrics {
     this.cpWatts,
     this.wPrimeKj,
     this.quality,
+    this.trimpRaw,
+    this.trimpNormalized,
+    this.trimpAnchor,
+    this.gapSecPerKm,
+    this.hrStatus,
   });
 
   factory ActivityMetrics.fromMap(Map<String, dynamic> map) {
@@ -104,7 +124,62 @@ class ActivityMetrics {
       cpWatts: (map['cpWatts'] as num?)?.toDouble(),
       wPrimeKj: (map['wPrimeKj'] as num?)?.toDouble(),
       quality: map['quality'] as String?,
+      trimpRaw: (map['trimpRaw'] as num?)?.toDouble(),
+      trimpNormalized: (map['trimpNormalized'] as num?)?.toDouble(),
+      trimpAnchor: (map['trimpAnchor'] as num?)?.toDouble(),
+      gapSecPerKm: (map['gapSecPerKm'] as num?)?.toDouble(),
+      hrStatus: map['hrStatus'] as String?,
     );
+  }
+}
+
+/// Subjektive Belastungswahrnehmung im 2D-RPE-Quadranten (V2.0.0 Phase 2.4).
+///
+/// Was: Speichert die vom Athleten erfasste Anstrengung (`effort`, 1..10) und das
+/// Körpergefühl (`feeling`, 1..10) direkt an einer absolvierten Aktivität.
+/// Warum: Ermöglicht Athlet und verbundenem Coach den Abgleich zwischen objektiver
+/// 1-Hz-Belastung (`TRIMPexp`) und subjektivem Empfinden.
+class ActivityRpe2d {
+  /// Subjektive Anstrengung auf einer Skala von 1 (sehr locker) bis 10 (maximal).
+  final int effort;
+
+  /// Subjektives Körpergefühl auf einer Skala von 1 (erschöpft) bis 10 (stark/frisch).
+  final int feeling;
+
+  /// Zeitpunkt der letzten Aktualisierung (optional).
+  final DateTime? updatedAt;
+
+  /// Erstellt eine 2D-RPE-Bewertung.
+  const ActivityRpe2d({
+    required this.effort,
+    required this.feeling,
+    this.updatedAt,
+  });
+
+  /// Parst das Firestore-Map-Feld `rpe2d`.
+  factory ActivityRpe2d.fromMap(Map<String, dynamic> map) {
+    final rawUpdated = map['updatedAt'];
+    DateTime? parsedUpdated;
+    if (rawUpdated is Timestamp) {
+      parsedUpdated = rawUpdated.toDate();
+    } else if (rawUpdated is String) {
+      parsedUpdated = DateTime.tryParse(rawUpdated);
+    }
+
+    return ActivityRpe2d(
+      effort: ((map['effort'] as num?)?.round() ?? 5).clamp(1, 10),
+      feeling: ((map['feeling'] as num?)?.round() ?? 5).clamp(1, 10),
+      updatedAt: parsedUpdated,
+    );
+  }
+
+  /// Konvertiert die 2D-RPE-Bewertung in ein Firestore-kompatibles Map-Objekt.
+  Map<String, dynamic> toMap() {
+    return {
+      'effort': effort.clamp(1, 10),
+      'feeling': feeling.clamp(1, 10),
+      'updatedAt': Timestamp.fromDate(updatedAt ?? DateTime.now()),
+    };
   }
 }
 
@@ -221,6 +296,9 @@ class Activity {
   /// Optionaler Cloud-Storage-Pfad zur unveränderten Originaldatei (z. B. .fit, .tcx).
   final String? rawFilePath;
 
+  /// Optionale 2D-RPE-Bewertung des Athleten (Anstrengung vs. Gefühl, Phase 2.4).
+  final ActivityRpe2d? rpe2d;
+
   Activity({
     required this.id,
     required this.athleteId,
@@ -242,6 +320,7 @@ class Activity {
     this.plannedWorkoutId,
     this.matchStatus,
     this.rawFilePath,
+    this.rpe2d,
   });
 
   factory Activity.fromFirestore(DocumentSnapshot doc) =>
@@ -324,6 +403,11 @@ class Activity {
       matchStatus: data['matchStatus'] as String?,
       rawFilePath: (data['rawFilePath'] as String?) ??
           (data['storagePath'] as String?),
+      rpe2d: data['rpe2d'] is Map
+          ? ActivityRpe2d.fromMap(
+              Map<String, dynamic>.from(data['rpe2d'] as Map),
+            )
+          : null,
     );
   }
 }

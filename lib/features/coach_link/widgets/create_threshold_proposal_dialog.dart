@@ -120,9 +120,16 @@ class _CreateThresholdProposalDialogState
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: AppColors.white,
+      backgroundColor:
+          isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       child: Container(
         padding: const EdgeInsets.all(24),
         constraints: const BoxConstraints(maxWidth: 480),
@@ -135,8 +142,10 @@ class _CreateThresholdProposalDialogState
               children: [
                 Text(
                   'Schwellenwert vorschlagen',
-                  style: AppTypography.title
-                      .copyWith(fontSize: 18, color: AppColors.navy),
+                  style: AppTypography.title.copyWith(
+                    fontSize: 18,
+                    color: primaryText,
+                  ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.close),
@@ -146,7 +155,7 @@ class _CreateThresholdProposalDialogState
             ),
             Text(
               'Für Athlet: ${widget.athleteName}',
-              style: AppTypography.label.copyWith(color: Colors.grey.shade600),
+              style: AppTypography.label.copyWith(color: secondaryText),
             ),
             const SizedBox(height: 20),
 
@@ -154,21 +163,29 @@ class _CreateThresholdProposalDialogState
             DropdownButtonFormField<String>(
               initialValue: _selectedSport,
               decoration: const InputDecoration(
-                  labelText: 'Sportart', border: OutlineInputBorder(),),
+                labelText: 'Sportart',
+                border: OutlineInputBorder(),
+              ),
               items: const [
                 DropdownMenuItem(value: 'BIKE', child: Text('Rad (Bike)')),
                 DropdownMenuItem(value: 'RUN', child: Text('Lauf (Run)')),
                 DropdownMenuItem(
-                    value: 'SWIM', child: Text('Schwimmen (Swim)'),),
+                  value: 'SWIM',
+                  child: Text('Schwimmen (Swim)'),
+                ),
               ],
               onChanged: _onSportChanged,
             ),
             const SizedBox(height: 14),
 
             // Schwellentyp
-            Text('Schwellenparameter: $_selectedType',
-                style:
-                    AppTypography.body.copyWith(fontWeight: FontWeight.bold),),
+            Text(
+              'Schwellenparameter: $_selectedType',
+              style: AppTypography.body.copyWith(
+                fontWeight: FontWeight.bold,
+                color: primaryText,
+              ),
+            ),
             const SizedBox(height: 14),
 
             // Neuer Wert
@@ -211,18 +228,25 @@ class _CreateThresholdProposalDialogState
                 ElevatedButton(
                   onPressed: _isSubmitting ? null : _handleSubmit,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.volt,
-                    foregroundColor: AppColors.navy,
+                    backgroundColor: accent,
+                    foregroundColor: onAccent,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   child: _isSubmitting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),)
-                      : const Text('Vorschlag senden',
-                          style: TextStyle(fontWeight: FontWeight.bold),),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: onAccent,
+                          ),
+                        )
+                      : const Text(
+                          'Vorschlag senden',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                 ),
               ],
             ),

@@ -89,11 +89,19 @@ class _BatchAssignDialogState extends ConsumerState<BatchAssignDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
     final templatesAsync = ref.watch(workoutTemplatesProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: AppColors.white,
+      backgroundColor:
+          isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       child: Container(
         padding: const EdgeInsets.all(24),
         constraints: const BoxConstraints(maxWidth: 540),
@@ -109,17 +117,22 @@ class _BatchAssignDialogState extends ConsumerState<BatchAssignDialog> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.techGrey,
+                        color: subtleBg,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.group_add_outlined,
-                          size: 20, color: AppColors.navy,),
+                      child: Icon(
+                        Icons.group_add_outlined,
+                        size: 20,
+                        color: accent,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Text(
                       'Massenzuweisung',
-                      style: AppTypography.title
-                          .copyWith(fontSize: 18, color: AppColors.navy),
+                      style: AppTypography.title.copyWith(
+                        fontSize: 18,
+                        color: primaryText,
+                      ),
                     ),
                   ],
                 ),
@@ -132,20 +145,25 @@ class _BatchAssignDialogState extends ConsumerState<BatchAssignDialog> {
             const SizedBox(height: 8),
             Text(
               'Ausgewählte Athleten: ${widget.athleteIds.length}',
-              style: AppTypography.label.copyWith(color: Colors.grey.shade600),
+              style: AppTypography.label.copyWith(color: secondaryText),
             ),
             const SizedBox(height: 20),
 
             // Vorlagen-Auswahl
-            Text('Vorlage auswählen:',
-                style:
-                    AppTypography.body.copyWith(fontWeight: FontWeight.bold),),
+            Text(
+              'Vorlage auswählen:',
+              style: AppTypography.body.copyWith(
+                fontWeight: FontWeight.bold,
+                color: primaryText,
+              ),
+            ),
             const SizedBox(height: 8),
             templatesAsync.when(
               data: (templates) {
                 if (templates.isEmpty) {
                   return const Text(
-                      'Keine Vorlagen in der Bibliothek vorhanden.',);
+                    'Keine Vorlagen in der Bibliothek vorhanden.',
+                  );
                 }
                 return DropdownButtonFormField<WorkoutTemplate>(
                   initialValue: _selectedTemplate,
@@ -186,18 +204,18 @@ class _BatchAssignDialogState extends ConsumerState<BatchAssignDialog> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
-                  color: AppColors.lightBackground,
+                  color: subtleBg,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.grey.shade300),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Datum: $_targetDate',
-                        style:
-                            AppTypography.body.copyWith(color: AppColors.navy),),
-                    const Icon(Icons.calendar_month,
-                        size: 20, color: AppColors.navy,),
+                    Text(
+                      'Datum: $_targetDate',
+                      style: AppTypography.body.copyWith(color: primaryText),
+                    ),
+                    Icon(Icons.calendar_month, size: 20, color: accent),
                   ],
                 ),
               ),
@@ -209,22 +227,22 @@ class _BatchAssignDialogState extends ConsumerState<BatchAssignDialog> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.volt.withValues(alpha: 0.15),
+                  color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.volt),
+                  border: Border.all(color: accent.withValues(alpha: 0.45)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.preview_outlined,
-                        size: 20, color: AppColors.navy,),
+                    Icon(Icons.preview_outlined, size: 20, color: accent),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Vorschau: ${widget.athleteIds.length} Athleten erhalten „${_selectedTemplate!.title}" am $_targetDate.',
                         style: AppTypography.body.copyWith(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.navy,),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: primaryText,
+                        ),
                       ),
                     ),
                   ],
@@ -247,18 +265,25 @@ class _BatchAssignDialogState extends ConsumerState<BatchAssignDialog> {
                       ? null
                       : _handleExecute,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.volt,
-                    foregroundColor: AppColors.navy,
+                    backgroundColor: accent,
+                    foregroundColor: onAccent,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   child: _isExecuting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),)
-                      : const Text('Jetzt zuweisen',
-                          style: TextStyle(fontWeight: FontWeight.bold),),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: onAccent,
+                          ),
+                        )
+                      : const Text(
+                          'Jetzt zuweisen',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                 ),
               ],
             ),
