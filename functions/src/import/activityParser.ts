@@ -4,6 +4,11 @@ import * as logger from "firebase-functions/logger";
 import * as zlib from "zlib";
 import * as crypto from "crypto";
 import { XMLParser } from "fast-xml-parser";
+import {
+  ActivityDataQuality,
+  ActivityMetricSources,
+  evaluateActivityDataQuality,
+} from "./dataQuality";
 
 export interface ActivityLap {
   index: number;
@@ -46,7 +51,12 @@ export interface ParsedActivityData {
   startTimeUtcSec: number;
   utcOffsetMinutes: number;
   localDate: string;
+  /** Bewegungszeit in Sekunden (abwärtskompatibel zu V1). */
   durationSec: number;
+  /** Reine Bewegungszeit in Sekunden (FIT: totalTimerTime). */
+  movingTimeSec: number;
+  /** Verstrichene Gesamtzeit inkl. Pausen in Sekunden (FIT: totalElapsedTime). */
+  elapsedTimeSec: number;
   distanceM: number;
   summary: {
     avgHr?: number;
@@ -58,6 +68,8 @@ export interface ParsedActivityData {
     avgPaceSecPerKm?: number;
     steps?: number;
   };
+  /** Nachvollziehbare Datenqualitäts- und Quellenbewertung (V2.0.0 Phase 2.1). */
+  dataQuality: ActivityDataQuality;
   laps: ActivityLap[];
   streams: ActivityStreams;
 }
@@ -152,10 +164,15 @@ async function parseFitFile(buffer: Buffer): Promise<ParsedActivityData> {
     sport = "STRENGTH";
   }
 
-  const durationSec = Math.ceil((session.totalTimerTime as number) || (session.totalElapsedTime as number) || 0);
+  // Klare Trennung zwischen Bewegungszeit (totalTimerTime) und verstrichener Gesamtzeit (totalElapsedTime)
+  const rawTimerTime = typeof session.totalTimerTime === "number" ? session.totalTimerTime : undefined;
+  const rawElapsedTime = typeof session.totalElapsedTime === "number" ? session.totalElapsedTime : undefined;
+  const movingTimeSec = Math.ceil(rawTimerTime ?? rawElapsedTime ?? 0);
+  const elapsedTimeSec = Math.max(movingTimeSec, Math.ceil(rawElapsedTime ?? rawTimerTime ?? 0));
+  const durationSec = movingTimeSec;
   const distanceM = Math.round((session.totalDistance as number) || 0);
 
-  const streams = initStreams(durationSec);
+  const streams = initStreams(elapsedTimeSec);
   const records = messages.recordMesgs || [];
 
   let hrSum = 0;
@@ -225,19 +242,43 @@ async function parseFitFile(buffer: Buffer): Promise<ParsedActivityData> {
 
   streams.length = streams.time.length;
 
-  const avgHr = (session.avgHeartRate as number | undefined) ?? (hrCount > 0 ? Math.round(hrSum / hrCount) : undefined);
-  const maxHr = (session.maxHeartRate as number | undefined) ?? (maxHrRec > 0 ? maxHrRec : undefined);
-  const avgPowerW = (session.avgPower as number | undefined) ?? (powerCount > 0 ? Math.round(powerSum / powerCount) : undefined);
-  const maxPowerW = (session.maxPower as number | undefined) ?? (maxPowerRec > 0 ? maxPowerRec : undefined);
+  const avgHrFromDevice = typeof session.avgHeartRate === "number" && session.avgHeartRate > 0;
+  const maxHrFromDevice = typeof session.maxHeartRate === "number" && session.maxHeartRate > 0;
+  const avgPowerFromDevice = typeof session.avgPower === "number";
+  const maxPowerFromDevice = typeof session.maxPower === "number";
+  const elevFromDevice = typeof session.totalAscent === "number";
+  const speedFromDevice =
+    typeof session.enhancedAvgSpeed === "number" || typeof session.avgSpeed === "number";
+
+  const avgHr = avgHrFromDevice ? (session.avgHeartRate as number) : (hrCount > 0 ? Math.round(hrSum / hrCount) : undefined);
+  const maxHr = maxHrFromDevice ? (session.maxHeartRate as number) : (maxHrRec > 0 ? maxHrRec : undefined);
+  const avgPowerW = avgPowerFromDevice ? (session.avgPower as number) : (powerCount > 0 ? Math.round(powerSum / powerCount) : undefined);
+  const maxPowerW = maxPowerFromDevice ? (session.maxPower as number) : (maxPowerRec > 0 ? maxPowerRec : undefined);
   const avgCadence = (session.avgCadence as number | undefined) ?? (cadCount > 0 ? Math.round(cadSum / cadCount) : undefined);
   const elevationGainM =
-    (session.totalAscent as number | undefined) ?? (elevGainRec > 0 ? Math.round(elevGainRec) : undefined);
+    elevFromDevice ? (session.totalAscent as number) : (elevGainRec > 0 ? Math.round(elevGainRec) : undefined);
   const avgSpeedMps =
     (session.enhancedAvgSpeed as number | undefined) ??
     (session.avgSpeed as number | undefined) ??
     (distanceM > 0 && durationSec > 0 ? distanceM / durationSec : undefined);
   const avgPaceSecPerKm =
     typeof avgSpeedMps === "number" && avgSpeedMps > 0 ? Math.round(1000 / avgSpeedMps) : undefined;
+
+  // Eindeutige Quellen-Kennzeichnung (Gerät vs. ORBIT berechnet) dokumentieren
+  const metricSources: ActivityMetricSources = {};
+  if (typeof avgHr === "number") metricSources.avgHr = avgHrFromDevice ? "DEVICE" : "CALCULATED";
+  if (typeof maxHr === "number") metricSources.maxHr = maxHrFromDevice ? "DEVICE" : "CALCULATED";
+  if (typeof avgPowerW === "number") metricSources.avgPowerW = avgPowerFromDevice ? "DEVICE" : "CALCULATED";
+  if (typeof maxPowerW === "number") metricSources.maxPowerW = maxPowerFromDevice ? "DEVICE" : "CALCULATED";
+  if (typeof elevationGainM === "number") metricSources.elevationGainM = elevFromDevice ? "DEVICE" : "CALCULATED";
+  if (typeof avgPaceSecPerKm === "number") metricSources.avgPaceSecPerKm = speedFromDevice ? "DEVICE" : "CALCULATED";
+
+  const dataQuality = evaluateActivityDataQuality({
+    movingTimeSec,
+    elapsedTimeSec,
+    heartRateStream: streams.heartRate,
+    metricSources,
+  });
 
   const rawFitLaps = messages.lapMesgs || [];
   const fitLaps: ActivityLap[] = rawFitLaps.map((lap: any, idx: number) => {
@@ -291,8 +332,11 @@ async function parseFitFile(buffer: Buffer): Promise<ParsedActivityData> {
     utcOffsetMinutes,
     localDate,
     durationSec,
+    movingTimeSec,
+    elapsedTimeSec,
     distanceM,
     summary,
+    dataQuality,
     laps: fitLaps,
     streams,
   };
@@ -466,6 +510,32 @@ function parseTcxFile(xmlContent: string): ParsedActivityData {
 
   streams.length = streams.time.length;
 
+  const movingTimeSec = Math.max(0, Math.ceil(totalTimeSec));
+  const elapsedTimeSec = Math.max(movingTimeSec, durationSec);
+  const tcxSummary = {
+    avgHr: hrCount > 0 ? Math.round(hrSum / hrCount) : undefined,
+    maxHr: maxHr > 0 ? maxHr : undefined,
+    avgPowerW: powerCount > 0 ? Math.round(powerSum / powerCount) : undefined,
+    maxPowerW: maxPower > 0 ? maxPower : undefined,
+    avgCadence: cadCount > 0 ? Math.round(cadSum / cadCount) : undefined,
+    elevationGainM: elevationGain > 0 ? Math.round(elevationGain) : undefined,
+    avgPaceSecPerKm: totalDistanceM > 0 && durationSec > 0 ? Math.round((durationSec / totalDistanceM) * 1000) : undefined,
+  };
+  const tcxMetricSources: ActivityMetricSources = {};
+  if (typeof tcxSummary.avgHr === "number") tcxMetricSources.avgHr = "CALCULATED";
+  if (typeof tcxSummary.maxHr === "number") tcxMetricSources.maxHr = "CALCULATED";
+  if (typeof tcxSummary.avgPowerW === "number") tcxMetricSources.avgPowerW = "CALCULATED";
+  if (typeof tcxSummary.maxPowerW === "number") tcxMetricSources.maxPowerW = "CALCULATED";
+  if (typeof tcxSummary.elevationGainM === "number") tcxMetricSources.elevationGainM = "CALCULATED";
+  if (typeof tcxSummary.avgPaceSecPerKm === "number") tcxMetricSources.avgPaceSecPerKm = "CALCULATED";
+
+  const dataQuality = evaluateActivityDataQuality({
+    movingTimeSec,
+    elapsedTimeSec,
+    heartRateStream: streams.heartRate,
+    metricSources: tcxMetricSources,
+  });
+
   return {
     sport,
     title: `Import ${sport} (TCX)`,
@@ -473,16 +543,11 @@ function parseTcxFile(xmlContent: string): ParsedActivityData {
     utcOffsetMinutes: 0,
     localDate,
     durationSec,
+    movingTimeSec,
+    elapsedTimeSec,
     distanceM: Math.round(totalDistanceM),
-    summary: {
-      avgHr: hrCount > 0 ? Math.round(hrSum / hrCount) : undefined,
-      maxHr: maxHr > 0 ? maxHr : undefined,
-      avgPowerW: powerCount > 0 ? Math.round(powerSum / powerCount) : undefined,
-      maxPowerW: maxPower > 0 ? maxPower : undefined,
-      avgCadence: cadCount > 0 ? Math.round(cadSum / cadCount) : undefined,
-      elevationGainM: elevationGain > 0 ? Math.round(elevationGain) : undefined,
-      avgPaceSecPerKm: totalDistanceM > 0 && durationSec > 0 ? Math.round((durationSec / totalDistanceM) * 1000) : undefined,
-    },
+    summary: tcxSummary,
+    dataQuality,
     laps: parsedLaps,
     streams,
   };
@@ -655,6 +720,22 @@ function parseGpxFile(xmlContent: string): ParsedActivityData {
   const avgCadence = cadCount > 0 ? Math.round(cadSum / cadCount) : undefined;
   const elevationGainM = elevationGain > 0 ? Math.round(elevationGain) : undefined;
 
+  const gpxAvgPace = totalDistanceM > 0 && durationSec > 0 ? Math.round((durationSec / totalDistanceM) * 1000) : undefined;
+  const gpxMetricSources: ActivityMetricSources = {};
+  if (typeof avgHr === "number") gpxMetricSources.avgHr = "CALCULATED";
+  if (typeof maxHrVal === "number") gpxMetricSources.maxHr = "CALCULATED";
+  if (typeof avgPowerW === "number") gpxMetricSources.avgPowerW = "CALCULATED";
+  if (typeof maxPowerW === "number") gpxMetricSources.maxPowerW = "CALCULATED";
+  if (typeof elevationGainM === "number") gpxMetricSources.elevationGainM = "CALCULATED";
+  if (typeof gpxAvgPace === "number") gpxMetricSources.avgPaceSecPerKm = "CALCULATED";
+
+  const gpxDataQuality = evaluateActivityDataQuality({
+    movingTimeSec: durationSec,
+    elapsedTimeSec: durationSec,
+    heartRateStream: streams.heartRate,
+    metricSources: gpxMetricSources,
+  });
+
   return {
     sport,
     title: trackName,
@@ -662,6 +743,8 @@ function parseGpxFile(xmlContent: string): ParsedActivityData {
     utcOffsetMinutes: 0,
     localDate,
     durationSec,
+    movingTimeSec: durationSec,
+    elapsedTimeSec: durationSec,
     distanceM: Math.round(totalDistanceM),
     summary: {
       avgHr,
@@ -670,8 +753,9 @@ function parseGpxFile(xmlContent: string): ParsedActivityData {
       maxPowerW,
       avgCadence,
       elevationGainM,
-      avgPaceSecPerKm: totalDistanceM > 0 && durationSec > 0 ? Math.round((durationSec / totalDistanceM) * 1000) : undefined,
+      avgPaceSecPerKm: gpxAvgPace,
     },
+    dataQuality: gpxDataQuality,
     laps: [
       {
         index: 1,
@@ -820,6 +904,7 @@ export async function parseActivityAndSave(
 
   const computedMetrics: Record<string, any> = {
     quality: "COMPLETE",
+    hrStatus: parsed.dataQuality.hrStatus,
   };
 
   if (parsed.sport === "BIKE" && hasPower) {
@@ -842,6 +927,9 @@ export async function parseActivityAndSave(
     (parsed.summary as Record<string, any>).normalizedPowerW = npRounded;
     (parsed.summary as Record<string, any>).orbitLoad = Math.round(tssRounded);
     (parsed.summary as Record<string, any>).intensityFactor = iffRounded;
+    parsed.dataQuality.metricSources.normalizedPowerW = "CALCULATED";
+    parsed.dataQuality.metricSources.orbitLoad = "CALCULATED";
+    parsed.dataQuality.metricSources.intensityFactor = "CALCULATED";
   } else if (parsed.sport === "RUN" && parsed.distanceM > 0 && parsed.durationSec > 0) {
     const avgSpeedMps = parsed.distanceM / parsed.durationSec;
     const vThreshMps = 1000 / thresholdPaceSecPerKm;
@@ -856,6 +944,12 @@ export async function parseActivityAndSave(
     }
     (parsed.summary as Record<string, any>).orbitLoad = Math.round(tssRounded);
     (parsed.summary as Record<string, any>).intensityFactor = iffRounded;
+    parsed.dataQuality.metricSources.orbitLoad = "CALCULATED";
+    parsed.dataQuality.metricSources.intensityFactor = "CALCULATED";
+  } else if (!parsed.dataQuality.hasHeartRate) {
+    // Regel: Fehlt die Pulsreihe komplett (ohne Leistung/Pace), wird niemals Belastung 0 geschrieben.
+    computedMetrics.quality = "INSUFFICIENT";
+    computedMetrics.loadUnavailableReason = "NO_HR";
   }
 
   const cleanSummary = Object.fromEntries(
@@ -880,8 +974,11 @@ export async function parseActivityAndSave(
     externalId: targetActivityId,
     duplicateHash,
     durationSec: parsed.durationSec,
+    movingTimeSec: parsed.movingTimeSec,
+    elapsedTimeSec: parsed.elapsedTimeSec,
     distanceM: parsed.distanceM,
     summary: cleanSummary,
+    dataQuality: parsed.dataQuality,
     metrics: computedMetrics,
     laps: cleanLaps,
     streamsPath,

@@ -11,10 +11,12 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
 import '../../onboarding/widgets/triathlon_combined_icon.dart';
+import '../../profile/widgets/v2_advanced_profile_view.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/v1_coach_athlete_link.dart';
 import '../providers/athlete_context_provider.dart';
@@ -978,29 +980,57 @@ class _ConnectedAthleteCard extends StatelessWidget {
             Divider(height: 1, color: borderColor),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  key: Key('coach_disconnect_athlete_btn_${athlete.athleteId}'),
-                  onPressed: isDisconnecting ? null : onDisconnect,
-                  style: TextButton.styleFrom(
-                    foregroundColor: errorColor,
-                    minimumSize: const Size(44, 44),
-                  ),
-                  icon: isDisconnecting
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: errorColor,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (ReleaseConfig.isV2Enabled) ...[
+                    TextButton.icon(
+                      key: Key(
+                        'coach_v2_advanced_profile_btn_${athlete.athleteId}',
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => V2AdvancedProfileView(
+                              targetAthleteId: athlete.athleteId,
+                              targetAthleteName: athlete.athleteName,
+                              readOnly: true,
+                            ),
                           ),
-                        )
-                      : const Icon(Icons.link_off_rounded, size: 18),
-                  label: Text(
-                    isEn ? 'Disconnect athlete' : 'Verbindung trennen',
+                        );
+                      },
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(44, 44),
+                      ),
+                      icon: const Icon(Icons.monitor_heart_outlined, size: 18),
+                      label: Text(
+                        isEn ? 'Advanced Profile' : 'Profil Fortgeschritten',
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  TextButton.icon(
+                    key: Key('coach_disconnect_athlete_btn_${athlete.athleteId}'),
+                    onPressed: isDisconnecting ? null : onDisconnect,
+                    style: TextButton.styleFrom(
+                      foregroundColor: errorColor,
+                      minimumSize: const Size(44, 44),
+                    ),
+                    icon: isDisconnecting
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: errorColor,
+                            ),
+                          )
+                        : const Icon(Icons.link_off_rounded, size: 18),
+                    label: Text(
+                      isEn ? 'Disconnect athlete' : 'Verbindung trennen',
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ],

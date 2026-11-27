@@ -2677,3 +2677,33 @@ The operation couldn’t be completed. Unable to locate a Java Runtime.
   - `docs/beta/screenshots/v1_coach_disconnect_dialog.png`
   - `docs/beta/screenshots/v1_0_0_final_pixel10.png`
 
+
+---
+
+## Checkpoint ORBIT V2.0.0 — Start Phase 2.1 (Dev-Setup, Profil Fortgeschritten & Datenqualitäts-Fundament)
+- **Status:** Implementiert auf `main` (V1.0.3 auf `release/v1.0.0` und Live-Projekt `orbit-app-mvp` zu 100 % unberührt), gegen Qualitäts-Gate, Emulator-Tests und Pixel 10 Pro (`ORBIT Dev`) verifiziert
+- **Datum:** 2026-11-27
+- **Umgesetzte Maßnahmen:**
+  1. **`AGENTS.md` V2.0.0-Regelwerk (Abschnitt 8):** Verbindliche Produktionssperre für `orbit-app-mvp` & `release/v1.0.0`, lokales Test-Setup (Firebase Emulatoren, `localhost` in Safari, Android Dev-Flavor `ORBIT Dev`) sowie 4 verpflichtende Prüf-Perspektiven je Phase dokumentiert.
+  2. **Parallele Android Dev-App (`ORBIT Dev`):**
+     - `android/app/build.gradle.kts` um `productFlavors` (`prod` unverändert `app.orbit.training` / `ORBIT`, `dev` mit `applicationIdSuffix = ".dev"` / `ORBIT Dev`), `android/app/src/main/AndroidManifest.xml` (`${appName}`) und `android/app/src/dev/AndroidManifest.xml` (`usesCleartextTraffic="true"` nur für Dev-Emulatoren) erweitert.
+     - `ReleaseConfig.isV2Enabled` aktiviert V2 automatisch im `dev`-Flavor (`FLUTTER_APP_FLAVOR=dev`) oder über `--dart-define=ENABLE_V2=true`; `prod` bleibt standardmäßig strikt V1 (`false`).
+     - Parallel-Installation auf Pixel 10 Pro (`58251FDCR00EQ2`) per `adb shell pm list packages` nachgewiesen: `package:app.orbit.training.dev` & `package:app.orbit.training`.
+  3. **Profil Fortgeschritten (`lib/features/profile/models/advanced_profile_data.dart`, `lib/features/profile/widgets/v2_advanced_profile_view.dart`, `profile_screen.dart`, `v1_coach_athletes_tab.dart`):**
+     - Abwärtskompatibles Datenmodell & Validierung für Ruhepuls, Maximalpuls inkl. Quelle (`PROFILE` vs. `MEASURED_10S` — kein blindes `220 - Alter`), Schwellenwerte (LTHR, Lauf-/Schwimm-Schwellentempo, FTP) jeweils mit optionalem Messdatum (`dd.mm.yy`) sowie Persönliche Bestleistungen (`400m`, `1km`, `5km`, `10km`, `10mi`, `Halbmarathon`, `Marathon`) inkl. Datum und Herkunft (`DEVICE` vs. `CALCULATED`).
+     - Clean Professional Design nach `COLOR_SYSTEM_V1.md` (Light: Logo-Navy `#001F47`, kein Volt auf Hell; Dark: Logo-Volt `#CDFB17`), DE/EN-lokalisiert, schreibgeschützte Coach-Ansicht (`readOnly: true`) integriert.
+  4. **Datenqualitäts-Schicht im Aktivitäts-Parser (`functions/src/import/dataQuality.ts`, `activityParser.ts`, `fitParser.ts`, `activityTrigger.ts`, `lib/features/activities/models/activity_data_quality.dart`, `activity.dart`):**
+     - Klare Trennung `movingTimeSec` vs. `elapsedTimeSec` (+ `pausedTimeSec`).
+     - 1-Hz-Puls-Lücken-Analyse (`hrMissingPercent`), Warnung `hasHrDropoutWarning: true` ab `> 5 %` (`DROPOUT_WARNING`).
+     - Komplett fehlende Pulsreihe eindeutig als `NO_HR` („ohne Puls“) markiert — niemals als Belastung `0` (`metrics.tss` bleibt leer / `null`, `loadUnavailableReason: 'NO_HR'`).
+     - Eindeutige Quellen-Kennzeichnung `metricSources` (`DEVICE` vs. `CALCULATED`) je Kennzahl.
+- **Vier verpflichtende Prüf-Perspektiven (`AGENTS.md` Abschnitt 8.3):**
+  1. **Sportwissenschaft & Daten-Integrität:** Kein blindes `220 - Alter`; Maximalpuls-Quelle explizit (`Profilwert` vs. `10-Sek.-Messreihe`); fehlender Puls wird als `NO_HR` markiert und niemals als Belastung `0` gewertet; Puls-Lücken `> 5 %` klar ausgewiesen; `DEVICE` vs. `CALCULATED` getrennt.
+  2. **Senior Developer / Architektur:** Modulare Trennung in Model/Validator, Widget und Backend-Helper (`dataQuality.ts`); konsequentes `dispose()` aller Controller; granulare Riverpod-Selektoren; `0 Errors / 0 Warnings / 0 Infos`; 100 % deutsche Kommentare.
+  3. **Athlet & Coach UX:** Strikt nach `COLOR_SYSTEM_V1.md` (Light `#001F47`, Dark `#CDFB17`), DE & EN sowie `dd.mm.yy` durch Widget-Tests verifiziert; eigene schreibgeschützte Coach-Ansicht.
+  4. **DSGVO & Recht:** Alle neuen Profilfelder strikt optional (Datenminimierung); bestehende Firestore-Rules (`users/{uid}`) gewähren nur dem Besitzer Schreib- und aktiven Coaches Lesezugriff; alle Felder liegen direkt unter `users/{uid}` und werden bei `exportAccount` & `deleteAccount` vollständig erfasst/gelöscht.
+- **Verifizierte Befehlsausgaben:**
+  - `bash scripts/check_phase_ready.sh` -> Exit Code `0` (`flutter analyze`: `0 Errors, 0 Warnings, 0 Infos`, `functions` Build & ESLint: `0 Errors`, `100 %` deutsche Kommentare, `flutter test`: **`291/291` Tests bestanden**).
+  - `npx -y firebase-tools emulators:exec --only firestore,storage "npm --prefix functions test"` -> Exit Code `0` (`Test Suites: 13 passed, 13 total`, `Tests: 129 passed, 129 total`).
+  - `node -e "console.log('EXPORTS:', Object.keys(require('./functions/lib/index.js')).length, Object.keys(require('./functions/lib/index.js')))"` -> alle **38** Cloud-Functions-Exporte verifiziert.
+  - `adb -s 58251FDCR00EQ2 shell pm list packages | grep orbit` -> `package:app.orbit.training.dev` und `package:app.orbit.training` parallel installiert.

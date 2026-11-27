@@ -72,7 +72,10 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
 
   const sport = (data.sport || "OTHER").toUpperCase();
   const durationSec = Math.max(1, data.durationSec || data.movingTimeSec || 0);
-  let calculatedTss = 0;
+  const explicitNoHr =
+    data.dataQuality?.hasHeartRate === false ||
+    data.dataQuality?.hrStatus === "NO_HR";
+  let calculatedTss: number | null = 0;
   let calculatedNp = 0;
   let calculatedIf = 0;
   let quality: "COMPLETE" | "ESTIMATED" | "INSUFFICIENT" = "ESTIMATED";
@@ -98,6 +101,10 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
         "1200": avgW,
       };
       await updateSportBests(uid, sport, mmp);
+    } else if (explicitNoHr) {
+      // Ohne Leistung und ohne Puls niemals Belastung 0 vortäuschen
+      calculatedTss = null;
+      quality = "INSUFFICIENT";
     } else {
       // Fallback nach RPE oder Standardwert
       calculatedTss = Math.round((durationSec / 3600) * 50);
@@ -111,6 +118,9 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
       calculatedIf = Number((avgSpeedMps / vThreshMps).toFixed(3));
       calculatedTss = Number(((durationSec * Math.pow(calculatedIf, 2)) / 36).toFixed(1));
       quality = "COMPLETE";
+    } else if (explicitNoHr) {
+      calculatedTss = null;
+      quality = "INSUFFICIENT";
     } else {
       calculatedTss = Math.round((durationSec / 3600) * 50);
       quality = "ESTIMATED";
@@ -122,23 +132,37 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
       calculatedTss = swimRes.sTSS;
       calculatedIf = swimRes.ifSwim;
       quality = "COMPLETE";
+    } else if (explicitNoHr) {
+      calculatedTss = null;
+      quality = "INSUFFICIENT";
     } else {
       calculatedTss = Math.round((durationSec / 3600) * 45);
       quality = "ESTIMATED";
     }
+  } else if (explicitNoHr) {
+    // Einheiten ohne Puls werden als „ohne Puls“ markiert, niemals als Belastung 0
+    calculatedTss = null;
+    quality = "INSUFFICIENT";
   } else {
     calculatedTss = Math.round((durationSec / 3600) * 40);
     quality = "ESTIMATED";
   }
 
   // Metriken ins Aktivitäts-Dokument schreiben
-  await after.ref.update({
+  const metricUpdates: Record<string, any> = {
     metricsVersion: "1",
     "metrics.quality": quality,
     "metrics.tss": calculatedTss,
     "metrics.np": calculatedNp > 0 ? calculatedNp : null,
     "metrics.intensityFactor": calculatedIf > 0 ? calculatedIf : null,
-  });
+  };
+  if (explicitNoHr) {
+    metricUpdates["metrics.hrStatus"] = "NO_HR";
+    if (calculatedTss === null) {
+      metricUpdates["metrics.loadUnavailableReason"] = "NO_HR";
+    }
+  }
+  await after.ref.update(metricUpdates);
 
   // Tägliche Aggregation für den Kalendertag aktualisieren
   await updateAggregates(uid, data.localDate);
@@ -150,7 +174,7 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
       recipientId: uid,
       activityId: event.params.activityId,
       sport,
-      tss: calculatedTss,
+      tss: calculatedTss ?? 0,
       bestWatt: calculatedNp > 0 ? calculatedNp : undefined,
     });
   } catch (_) {

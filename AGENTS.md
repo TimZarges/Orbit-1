@@ -106,3 +106,27 @@
 - `docs/PROGRESS.md` (Stand), `docs/phases/phase_NN.md` (aktive Phase ab 17), `docs/CHECKPOINTS.md` (Nachweise), `docs/DECISIONS.md` (ADRs), `docs/beta/BASELINE.md` (Audit).
 - **`docs/DESIGN.md`** (vor jeder UI-Arbeit) und **`docs/DATA_MODEL.md`** (vor jeder Firestore-, Rules- oder Functions-Arbeit) bleiben verbindlich, sind aber **in Überarbeitung**: Sie weichen an einigen Stellen vom Code ab (siehe `docs/beta/BASELINE.md`). Bei Widerspruch gilt: Abweichung in `docs/DECISIONS.md` festhalten und das Dokument im selben Commit korrigieren.
 - Änderungen an `AGENTS.md`, `.agents/rules/` und `.agents/skills/` nur mit Freigabe durch Tim.
+
+---
+
+## 8. Verbindliche Regeln für ORBIT Version 2.0.0 (`main`)
+
+### 8.1 Absoluter Produktionsschutz (V1.0.3 Sperre)
+- Die produktive Version **V1.0.3** läuft stabil auf dem Branch `release/v1.0.0` sowie dem Live-Firebase-Projekt **`orbit-app-mvp`** und ist bis zur ausdrücklichen V2.0.0-Release-Freigabe durch Tim **absolut tabu**.
+- **STRENG VERBOTEN:**
+  1. Kein `firebase deploy` (weder Hosting, noch Cloud Functions, noch Firestore/Storage Rules oder Indexes) auf das Live-Projekt `orbit-app-mvp` ausführen.
+  2. Den Branch `release/v1.0.0` sowie bestehende `v1.0.x`-Tags niemals verändern, rebasing-überschreiben oder neu pushen.
+  3. Alle V2.0.0-Entwicklungen erfolgen ausschließlich auf `main` bzw. Feature-Branches von `main` hinter dem Feature-Flag `ReleaseConfig.isV2Enabled`.
+
+### 8.2 Lokale Test- & Build-Umgebung (V2.0.0)
+- Während der gesamten V2.0.0-Entwicklung wird ausschließlich **lokal** getestet, sodass Tims echtes V1.0.3-Athletenkonto und Live-Daten unberührt bleiben:
+  - **Backend & Datenbank:** Lokale Firebase Emulator Suite (`firestore`, `storage`, `functions`, `auth`).
+  - **Web:** Lokaler Flutter-Web-Server (`localhost`, z. B. `--dart-define=ENABLE_V2=true --dart-define=USE_FIREBASE_EMULATOR=true`) im bereits geöffneten **Safari-Browser** (keinen neuen oder isolierten Headless-Browser öffnen).
+  - **Android:** Eigener Dev-Flavor **`ORBIT Dev`** (`--flavor dev`, Paketname `app.orbit.training.dev`, `isV2Enabled = true` standardmäßig aktiv, Emulator-Anbindung über `--dart-define=USE_FIREBASE_EMULATOR=true`) parallel zur produktiven V1.0.3-App (`app.orbit.training`) auf dem Pixel 10 Pro (`58251FDCR00EQ2`). Die `prod`-Konfiguration bleibt zu 100 % unverändert.
+
+### 8.3 Vier verpflichtende Prüf-Perspektiven je V2-Phase (Pre-Commit-Audit)
+Jede abgeschlossene V2.0.0-Phase MUSS vor dem Commit zusätzlich zu `scripts/check_phase_ready.sh` aus folgenden vier Perspektiven geprüft und in `docs/CHECKPOINTS.md` dokumentiert werden:
+1. **Sportwissenschaft & Daten-Integrität:** Keine erfundenen oder geschönten Zahlen (z. B. kein blindes `220 - Alter` als Wahrheit, keine Belastung `0` bei fehlendem Puls), klare Quellen-Kennzeichnung (**Gerät** vs. **ORBIT berechnet**), ehrliche Datenlücken-Hinweise (z. B. Puls-Lücken > 5 % in 1-Hz-Reihen).
+2. **Senior Developer / Architektur:** Saubere Modularisierung, Wartbarkeit, Effizienz (`const`, `RepaintBoundary`, granulare Riverpod-Selektoren, konsequentes `dispose()`), `0 Errors / 0 Warnings / 0 Infos` im Analyzer/Linter sowie **100 % verständliche deutsche Kommentare**.
+3. **Athlet & Coach UX:** Striktes Clean Professional Design gemäß `docs/design/COLOR_SYSTEM_V1.md` (Light Mode Akzent Logo-Navy `#001F47`, kein Volt auf Hell; Dark Mode Akzent Logo-Volt `#CDFB17`; Sportarten & Matrix ohne Markenfarbe, Ausnahme: GPX-Spur `#CDFB17`), vollständige DE/EN-Lokalisierung sowie Datums-/Zeitformat `dd.mm.yy` & `24h`.
+4. **DSGVO & Recht:** Strikte Datenminimierung (optionale Eingabefelder, kein Zwang), keine unberechtigten Zugriffe (Trainer nur bei aktiver Verknüpfung & Freigabe), vollständige und saubere Löschung bzw. Exportierbarkeit aller neuen Datenfelder.

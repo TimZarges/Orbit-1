@@ -8,6 +8,7 @@
 
 import * as admin from 'firebase-admin';
 import * as logger from 'firebase-functions/logger';
+import { ActivityMetricSources, evaluateActivityDataQuality } from './dataQuality';
 
 /**
  * Dekodiert einen binären FIT-Puffer, erzeugt die 1Hz-Telemetrie-Streams
@@ -164,7 +165,27 @@ export async function parseFitAndSave(
   
   // Save to Firestore
   const db = admin.firestore();
-  
+
+  const movingTimeSec = Math.ceil((session.totalTimerTime as number) || (session.totalElapsedTime as number) || 0);
+  const elapsedTimeSec = Math.max(
+    movingTimeSec,
+    Math.ceil((session.totalElapsedTime as number) || (session.totalTimerTime as number) || 0)
+  );
+  const metricSources: ActivityMetricSources = {};
+  if (typeof session.avgHeartRate === 'number' && session.avgHeartRate > 0) metricSources.avgHr = 'DEVICE';
+  if (typeof session.maxHeartRate === 'number' && session.maxHeartRate > 0) metricSources.maxHr = 'DEVICE';
+  if (typeof session.avgPower === 'number') metricSources.avgPowerW = 'DEVICE';
+  if (typeof session.maxPower === 'number') metricSources.maxPowerW = 'DEVICE';
+  if (typeof session.totalAscent === 'number') metricSources.elevationGainM = 'DEVICE';
+  if (typeof session.avgSpeed === 'number' && session.avgSpeed > 0) metricSources.avgPaceSecPerKm = 'DEVICE';
+
+  const dataQuality = evaluateActivityDataQuality({
+    movingTimeSec,
+    elapsedTimeSec,
+    heartRateStream: streams.heartRate,
+    metricSources,
+  });
+
   await db.collection('activities').doc(activityId).set({
     athleteId: uid,
     coachId: null, // Let coach sync function handle it later, or pull from user doc
@@ -175,7 +196,9 @@ export async function parseFitAndSave(
     title: 'Imported Activity', // Can be refined
     source,
     externalId: fileId?.serialNumber ? String(fileId.serialNumber) : activityId,
-    durationSec: (session.totalTimerTime as number) || (session.totalElapsedTime as number) || 0,
+    durationSec: movingTimeSec,
+    movingTimeSec,
+    elapsedTimeSec,
     distanceM: (session.totalDistance as number) || 0,
     summary: {
       avgHr: session.avgHeartRate,
@@ -186,6 +209,7 @@ export async function parseFitAndSave(
       elevationGainM: session.totalAscent,
       avgPaceSecPerKm: session.avgSpeed ? (1000 / (session.avgSpeed as number)) : null,
     },
+    dataQuality,
     streamsPath,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
     processing: { state: 'READY' }

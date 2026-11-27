@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'activity_data_quality.dart';
 
 class ActivitySegment {
   final String sport;
@@ -201,8 +202,14 @@ class Activity {
   final String sport;
   final String title;
   final double durationSec;
+  /// Reine Bewegungszeit in Sekunden (FIT: `totalTimerTime`).
+  final double? movingTimeSec;
+  /// Verstrichene Gesamtzeit inkl. Pausen in Sekunden (FIT: `totalElapsedTime`).
+  final double? elapsedTimeSec;
   final double distanceM;
   final ActivitySummary? summary;
+  /// Datenqualitäts- und Quellenbewertung (V2.0.0 Phase 2.1).
+  final ActivityDataQuality? dataQuality;
   final ActivityMetrics? metrics;
   final List<ActivityLapData>? laps;
   final List<ActivityLapData>? autoIntervals;
@@ -222,8 +229,11 @@ class Activity {
     required this.sport,
     required this.title,
     required this.durationSec,
+    this.movingTimeSec,
+    this.elapsedTimeSec,
     required this.distanceM,
     this.summary,
+    this.dataQuality,
     this.metrics,
     this.laps,
     this.autoIntervals,
@@ -289,9 +299,16 @@ class Activity {
       sport: data['sport'] as String? ?? 'OTHER',
       title: data['title'] as String? ?? 'Activity',
       durationSec: (data['durationSec'] as num?)?.toDouble() ?? 0,
+      movingTimeSec: (data['movingTimeSec'] as num?)?.toDouble(),
+      elapsedTimeSec: (data['elapsedTimeSec'] as num?)?.toDouble(),
       distanceM: (data['distanceM'] as num?)?.toDouble() ?? 0,
       summary: data['summary'] != null
           ? ActivitySummary.fromMap(data['summary'] as Map<String, dynamic>)
+          : null,
+      dataQuality: data['dataQuality'] is Map
+          ? ActivityDataQuality.fromMap(
+              Map<String, dynamic>.from(data['dataQuality'] as Map),
+            )
           : null,
       metrics: metrics,
       laps: laps,

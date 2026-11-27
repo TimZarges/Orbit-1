@@ -1,0 +1,1153 @@
+/// Datei-Header: `lib/features/profile/widgets/v2_advanced_profile_view.dart`
+/// Zweck: V2.0.0 „Profil Fortgeschritten“ (Phase 2.1) für Athleten (editierbar)
+/// und Coaches (schreibgeschützte bzw. pflegbare Ansicht) mit Ruhepuls, Maximalpuls
+/// (Profilwert vs. 10-Sekunden-Messreihe), Schwellenwerten inkl. Messdatum
+/// (LTHR, Lauf-/Schwimm-Schwellentempo, FTP) sowie Persönlichen Bestleistungen
+/// (400m bis Marathon inkl. Datum & Quelle Gerät vs. ORBIT berechnet).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/profile/widgets/`),
+/// strikt nach `docs/design/COLOR_SYSTEM_V1.md` (Light: Navy `#001F47`, kein Volt
+/// auf Hell; Dark: Volt `#CDFB17`), DE/EN-lokalisiert, granulare Riverpod-Selektoren.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/app_config.dart';
+import '../../../core/design/app_colors.dart';
+import '../../../core/design/app_typography.dart';
+import '../../../core/utils/country_date_time_formatter.dart';
+import '../../auth/providers/user_provider.dart';
+import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
+import '../../settings/providers/settings_provider.dart';
+import '../models/advanced_profile_data.dart';
+
+/// V2.0.0-Ansicht „Profil Fortgeschritten“ für Athleten und Coaches.
+///
+/// Was:
+/// - Zeigt und bearbeitet optionale sportwissenschaftliche Basiswerte:
+///   Ruhepuls, Maximalpuls (mit Quelle: Profilwert vs. 10-Sek.-Messreihe),
+///   Schwellenwerte (LTHR, Lauf-/Schwimm-Schwellentempo, Rad-FTP) jeweils mit
+///   Messdatum sowie Persönliche Bestleistungen (`400m` bis `Marathon`) inkl.
+///   Datum und Herkunft (`Gerät` vs. `ORBIT berechnet`).
+/// - Unterstützt sowohl den eigenen Athleten-Editiermodus (`readOnly: false`)
+///   als auch die Coach-Ansicht für verbundene Athleten (`readOnly: true`).
+/// Warum: Trennt V2.0.0-Funktionen sauber hinter `ReleaseConfig.isV2Enabled`,
+/// sodass V1.0.3 (`V1SimpleProfileView`) vollständig unberührt bleibt.
+class V2AdvancedProfileView extends ConsumerStatefulWidget {
+  /// Optionale Ziel-Athleten-ID (z. B. wenn ein Coach das Profil einsieht).
+  final String? targetAthleteId;
+
+  /// Optionaler Anzeigename des betrachteten Athleten für die AppBar im Coach-Modus.
+  final String? targetAthleteName;
+
+  /// Steuert, ob die Ansicht schreibgeschützt ist (z. B. Coach-Einsicht).
+  final bool readOnly;
+
+  /// Optionale Testdaten (für isolierte Widget-Tests ohne Firestore).
+  final Map<String, dynamic>? initialUserDocOverride;
+
+  /// Optionaler Test-Callback beim Speichern (für isolierte Widget-Tests).
+  final Future<void> Function(Map<String, dynamic> savedPayload)?
+      onSaveOverride;
+
+  /// Erstellt die [V2AdvancedProfileView].
+  const V2AdvancedProfileView({
+    super.key,
+    this.targetAthleteId,
+    this.targetAthleteName,
+    this.readOnly = false,
+    this.initialUserDocOverride,
+    this.onSaveOverride,
+  });
+
+  @override
+  ConsumerState<V2AdvancedProfileView> createState() =>
+      _V2AdvancedProfileViewState();
+}
+
+class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
+  final _formKey = GlobalKey<FormState>();
+
+  final _restingHrCtrl = TextEditingController();
+  final _maxHrCtrl = TextEditingController();
+  final _lthrCtrl = TextEditingController();
+  final _runPaceCtrl = TextEditingController();
+  final _swimPaceCtrl = TextEditingController();
+  final _ftpCtrl = TextEditingController();
+
+  MaxHrSource _maxHrSource = MaxHrSource.profile;
+  DateTime? _lthrMeasuredAt;
+  DateTime? _runThresholdMeasuredAt;
+  DateTime? _swimThresholdMeasuredAt;
+  DateTime? _ftpMeasuredAt;
+  Map<PrDistance, PersonalBestEntry> _personalBests = {};
+
+  bool _isSaving = false;
+  bool _isLoading = false;
+  bool _initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialUserDocOverride != null) {
+      _applyUserDoc(widget.initialUserDocOverride!);
+    } else {
+      _loadFromFirestore();
+    }
+  }
+
+  @override
+  void dispose() {
+    // Konsequente Speicherfreigabe aller Eingabe-Controller (AGENTS.md 8.3)
+    _restingHrCtrl.dispose();
+    _maxHrCtrl.dispose();
+    _lthrCtrl.dispose();
+    _runPaceCtrl.dispose();
+    _swimPaceCtrl.dispose();
+    _ftpCtrl.dispose();
+    super.dispose();
+  }
+
+  /// Lädt das Benutzerdokument sicher aus Firestore (`users/{uid}`).
+  Future<void> _loadFromFirestore() async {
+    String? uid = widget.targetAthleteId;
+    try {
+      if (uid == null && Firebase.apps.isNotEmpty) {
+        uid = FirebaseAuth.instance.currentUser?.uid;
+      }
+    } catch (_) {}
+    if (uid == null) return;
+
+    if (mounted) setState(() => _isLoading = true);
+    try {
+      final doc =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      if (doc.exists && mounted) {
+        _applyUserDoc(doc.data() ?? const {});
+      }
+    } catch (_) {
+      // In Offline-/Test-Umgebungen ohne Firebase-Initialisierung still abfangen
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// Übernimmt die geparsten Werte aus einem Firestore-Nutzerdokument in das Formular.
+  void _applyUserDoc(Map<String, dynamic> userDoc) {
+    if (_initialized) return;
+    _initialized = true;
+
+    final data = AdvancedProfileData.fromUserDoc(userDoc);
+    _restingHrCtrl.text = data.restingHrBpm?.toString() ?? '';
+    _maxHrCtrl.text = data.maxHrBpm?.toString() ?? '';
+    _maxHrSource = data.maxHrSource;
+    _lthrCtrl.text = data.lthrBpm?.toString() ?? '';
+    _lthrMeasuredAt = data.lthrMeasuredAt;
+    _runPaceCtrl.text =
+        AdvancedProfileValidator.formatPace(data.runThresholdPaceSecPerKm);
+    _runThresholdMeasuredAt = data.runThresholdMeasuredAt;
+    _swimPaceCtrl.text =
+        AdvancedProfileValidator.formatPace(data.swimThresholdPaceSecPer100m);
+    _swimThresholdMeasuredAt = data.swimThresholdMeasuredAt;
+    _ftpCtrl.text = data.ftpWatts?.toString() ?? '';
+    _ftpMeasuredAt = data.ftpMeasuredAt;
+    _personalBests = Map<PrDistance, PersonalBestEntry>.from(
+      data.personalBests,
+    );
+  }
+
+  /// Öffnet einen Datums-Dialog zur Auswahl eines optionalen Messdatums.
+  Future<void> _pickDate({
+    required DateTime? current,
+    required ValueChanged<DateTime?> onSelected,
+  }) async {
+    if (widget.readOnly) return;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null && mounted) {
+      setState(() => onSelected(picked));
+    }
+  }
+
+  /// Öffnet den Editor-Dialog für eine einzelne Persönliche Bestleistung (PR).
+  Future<void> _editPersonalBest(
+    PrDistance distance, {
+    required bool isEn,
+    required String countryCode,
+  }) async {
+    if (widget.readOnly) return;
+    final existing = _personalBests[distance];
+    final result = await showDialog<_PrEditResult>(
+      context: context,
+      builder: (_) => _PrEditDialog(
+        distance: distance,
+        initialEntry: existing,
+        isEn: isEn,
+        countryCode: countryCode,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result.deleted || result.entry == null) {
+        _personalBests.remove(distance);
+      } else {
+        _personalBests[distance] = result.entry!;
+      }
+    });
+  }
+
+  /// Validiert alle optionalen Eingaben und speichert das erweiterte Profil
+  /// abwärtskompatibel in Firestore (`SetOptions(merge: true)`).
+  Future<void> _saveAdvancedProfile(bool isEn) async {
+    if (widget.readOnly) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    String? uid = widget.targetAthleteId;
+    try {
+      if (uid == null && Firebase.apps.isNotEmpty) {
+        uid = FirebaseAuth.instance.currentUser?.uid;
+      }
+    } catch (_) {}
+    if (uid == null && widget.onSaveOverride == null) return;
+
+    setState(() => _isSaving = true);
+    try {
+      final model = AdvancedProfileData(
+        restingHrBpm: int.tryParse(_restingHrCtrl.text.trim()),
+        maxHrBpm: int.tryParse(_maxHrCtrl.text.trim()),
+        maxHrSource: _maxHrSource,
+        lthrBpm: int.tryParse(_lthrCtrl.text.trim()),
+        lthrMeasuredAt: _lthrMeasuredAt,
+        runThresholdPaceSecPerKm:
+            AdvancedProfileValidator.parsePaceToSeconds(_runPaceCtrl.text),
+        runThresholdMeasuredAt: _runThresholdMeasuredAt,
+        swimThresholdPaceSecPer100m:
+            AdvancedProfileValidator.parsePaceToSeconds(_swimPaceCtrl.text),
+        swimThresholdMeasuredAt: _swimThresholdMeasuredAt,
+        ftpWatts: int.tryParse(_ftpCtrl.text.trim()),
+        ftpMeasuredAt: _ftpMeasuredAt,
+        personalBests: Map<PrDistance, PersonalBestEntry>.unmodifiable(
+          _personalBests,
+        ),
+      );
+
+      final payload = model.toFirestorePayload();
+
+      if (widget.onSaveOverride != null) {
+        await widget.onSaveOverride!(payload);
+      } else {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .set(payload, SetOptions(merge: true));
+        ref.invalidate(userDocumentProvider);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? 'Advanced profile saved!'
+                  : 'Profil Fortgeschritten gespeichert!',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? 'Error saving advanced profile: $e'
+                  : 'Fehler beim Speichern: $e',
+            ),
+            backgroundColor: AppColors.coral,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Granulare Selektoren gemäß Effizienz-Gebot (AGENTS.md Regel 10)
+    final lang = ref.watch(
+      settingsControllerProvider.select((s) => s.languageCode),
+    );
+    final countryCode = ref.watch(
+      settingsControllerProvider.select((s) => s.countryCode),
+    );
+
+    final isEn = lang == 'en';
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    // Strikt nach COLOR_SYSTEM_V1.md: Light = Logo-Navy, Dark = Logo-Volt
+    final accentColor = isDark ? AppColors.volt : AppColors.navy;
+    final onAccentColor = isDark ? AppColors.navy : AppColors.white;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+
+    final appBarTitle = widget.targetAthleteName != null &&
+            widget.targetAthleteName!.trim().isNotEmpty
+        ? (isEn
+            ? '${widget.targetAthleteName} • Advanced Profile'
+            : '${widget.targetAthleteName} • Profil Fortgeschritten')
+        : (isEn ? 'Advanced Profile' : 'Profil Fortgeschritten');
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        title: Text(appBarTitle),
+        actions: const [
+          BetaBugReportIconButton(),
+        ],
+      ),
+      body: SafeArea(
+        child: _isLoading
+            ? Center(
+                child: CircularProgressIndicator(color: accentColor),
+              )
+            : SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Hinweis zur Datenminimierung & Coach-Ansicht
+                          _InfoBanner(
+                            icon: widget.readOnly
+                                ? Icons.visibility_outlined
+                                : Icons.science_outlined,
+                            text: widget.readOnly
+                                ? (isEn
+                                    ? 'Read-only coach view of athlete physiology and personal bests.'
+                                    : 'Schreibgeschützte Coach-Ansicht der physiologischen Basiswerte und Bestleistungen.')
+                                : (isEn
+                                    ? 'All values are optional. ORBIT never replaces your real max HR with a blind 220 − age formula.'
+                                    : 'Alle Angaben sind freiwillig (Datenminimierung). ORBIT ersetzt deinen Maximalpuls niemals blind durch 220 − Alter.'),
+                            accentColor: accentColor,
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            secondaryText: secondaryText,
+                          ),
+                          const SizedBox(height: 16),
+
+                          // 1. Herzfrequenz-Basiswerte (Ruhepuls & Maximalpuls inkl. Quelle)
+                          _SectionCard(
+                            key: const Key('v2_profile_hr_section'),
+                            title: isEn
+                                ? 'Heart Rate Baseline'
+                                : 'Herzfrequenz-Basis',
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            primaryText: primaryText,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: TextFormField(
+                                      key: const Key(
+                                        'v2_profile_resting_hr_field',
+                                      ),
+                                      controller: _restingHrCtrl,
+                                      readOnly: widget.readOnly,
+                                      keyboardType: TextInputType.number,
+                                      validator: (v) =>
+                                          AdvancedProfileValidator
+                                              .validateRestingHr(
+                                        v,
+                                        isEn: isEn,
+                                      ),
+                                      decoration: InputDecoration(
+                                        labelText: isEn
+                                            ? 'Resting HR (bpm)'
+                                            : 'Ruhepuls (bpm)',
+                                        hintText: '48',
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: TextFormField(
+                                      key:
+                                          const Key('v2_profile_max_hr_field'),
+                                      controller: _maxHrCtrl,
+                                      readOnly: widget.readOnly,
+                                      keyboardType: TextInputType.number,
+                                      validator: (v) =>
+                                          AdvancedProfileValidator
+                                              .validateMaxHr(
+                                        v,
+                                        restingHrRaw: _restingHrCtrl.text,
+                                        isEn: isEn,
+                                      ),
+                                      decoration: InputDecoration(
+                                        labelText: isEn
+                                            ? 'Max HR (bpm)'
+                                            : 'Maximalpuls (bpm)',
+                                        hintText: '192',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                isEn
+                                    ? 'Max HR Source'
+                                    : 'Quelle des Maximalpulses',
+                                style: AppTypography.bodySmall.copyWith(
+                                  color: secondaryText,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ChoiceChip(
+                                    key: const Key(
+                                      'v2_profile_max_hr_source_profile',
+                                    ),
+                                    label: Text(
+                                      isEn ? 'Profile value' : 'Profilwert',
+                                    ),
+                                    selected:
+                                        _maxHrSource == MaxHrSource.profile,
+                                    selectedColor: accentColor,
+                                    labelStyle: TextStyle(
+                                      color: _maxHrSource == MaxHrSource.profile
+                                          ? onAccentColor
+                                          : primaryText,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    onSelected: widget.readOnly
+                                        ? null
+                                        : (selected) {
+                                            if (selected) {
+                                              setState(
+                                                () => _maxHrSource =
+                                                    MaxHrSource.profile,
+                                              );
+                                            }
+                                          },
+                                  ),
+                                  ChoiceChip(
+                                    key: const Key(
+                                      'v2_profile_max_hr_source_10s',
+                                    ),
+                                    label: Text(
+                                      isEn
+                                          ? 'Measured (10s series)'
+                                          : 'Aus 10-Sek.-Reihe gemessen',
+                                    ),
+                                    selected:
+                                        _maxHrSource == MaxHrSource.measured10s,
+                                    selectedColor: accentColor,
+                                    labelStyle: TextStyle(
+                                      color: _maxHrSource ==
+                                              MaxHrSource.measured10s
+                                          ? onAccentColor
+                                          : primaryText,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    onSelected: widget.readOnly
+                                        ? null
+                                        : (selected) {
+                                            if (selected) {
+                                              setState(
+                                                () => _maxHrSource =
+                                                    MaxHrSource.measured10s,
+                                              );
+                                            }
+                                          },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+
+                          // 2. Schwellenwerte inkl. Messdatum
+                          _SectionCard(
+                            key: const Key('v2_profile_thresholds_section'),
+                            title: isEn
+                                ? 'Thresholds & Test Dates'
+                                : 'Schwellenwerte & Messdaten',
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            primaryText: primaryText,
+                            children: [
+                              _ThresholdRow(
+                                fieldKey: const Key('v2_profile_lthr_field'),
+                                dateButtonKey:
+                                    const Key('v2_profile_lthr_date_button'),
+                                controller: _lthrCtrl,
+                                readOnly: widget.readOnly,
+                                keyboardType: TextInputType.number,
+                                label: isEn
+                                    ? 'Threshold HR / LTHR (bpm)'
+                                    : 'Schwellenpuls / LTHR (bpm)',
+                                hint: '172',
+                                validator: (v) =>
+                                    AdvancedProfileValidator.validateLthr(
+                                  v,
+                                  maxHrRaw: _maxHrCtrl.text,
+                                  restingHrRaw: _restingHrCtrl.text,
+                                  isEn: isEn,
+                                ),
+                                measuredAt: _lthrMeasuredAt,
+                                countryCode: countryCode,
+                                isEn: isEn,
+                                secondaryText: secondaryText,
+                                onPickDate: () => _pickDate(
+                                  current: _lthrMeasuredAt,
+                                  onSelected: (d) => _lthrMeasuredAt = d,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              _ThresholdRow(
+                                fieldKey:
+                                    const Key('v2_profile_run_pace_field'),
+                                dateButtonKey: const Key(
+                                  'v2_profile_run_pace_date_button',
+                                ),
+                                controller: _runPaceCtrl,
+                                readOnly: widget.readOnly,
+                                keyboardType: TextInputType.datetime,
+                                label: isEn
+                                    ? 'Run Threshold Pace (min/km)'
+                                    : 'Schwellentempo Laufen (min/km)',
+                                hint: '4:15',
+                                validator: (v) => AdvancedProfileValidator
+                                    .validateRunThresholdPace(v, isEn: isEn),
+                                measuredAt: _runThresholdMeasuredAt,
+                                countryCode: countryCode,
+                                isEn: isEn,
+                                secondaryText: secondaryText,
+                                onPickDate: () => _pickDate(
+                                  current: _runThresholdMeasuredAt,
+                                  onSelected: (d) =>
+                                      _runThresholdMeasuredAt = d,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              _ThresholdRow(
+                                fieldKey:
+                                    const Key('v2_profile_swim_pace_field'),
+                                dateButtonKey: const Key(
+                                  'v2_profile_swim_pace_date_button',
+                                ),
+                                controller: _swimPaceCtrl,
+                                readOnly: widget.readOnly,
+                                keyboardType: TextInputType.datetime,
+                                label: isEn
+                                    ? 'Swim Threshold Pace (min/100m)'
+                                    : 'Schwellentempo Schwimmen (min/100m)',
+                                hint: '1:35',
+                                validator: (v) => AdvancedProfileValidator
+                                    .validateSwimThresholdPace(v, isEn: isEn),
+                                measuredAt: _swimThresholdMeasuredAt,
+                                countryCode: countryCode,
+                                isEn: isEn,
+                                secondaryText: secondaryText,
+                                onPickDate: () => _pickDate(
+                                  current: _swimThresholdMeasuredAt,
+                                  onSelected: (d) =>
+                                      _swimThresholdMeasuredAt = d,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              _ThresholdRow(
+                                fieldKey: const Key('v2_profile_ftp_field'),
+                                dateButtonKey:
+                                    const Key('v2_profile_ftp_date_button'),
+                                controller: _ftpCtrl,
+                                readOnly: widget.readOnly,
+                                keyboardType: TextInputType.number,
+                                label: isEn
+                                    ? 'Cycling FTP (Watts)'
+                                    : 'FTP Radfahren (Watt)',
+                                hint: '285',
+                                validator: (v) =>
+                                    AdvancedProfileValidator.validateFtpWatts(
+                                  v,
+                                  isEn: isEn,
+                                ),
+                                measuredAt: _ftpMeasuredAt,
+                                countryCode: countryCode,
+                                isEn: isEn,
+                                secondaryText: secondaryText,
+                                onPickDate: () => _pickDate(
+                                  current: _ftpMeasuredAt,
+                                  onSelected: (d) => _ftpMeasuredAt = d,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+
+                          // 3. Persönliche Bestleistungen (PRs)
+                          _SectionCard(
+                            key: const Key('v2_profile_prs_section'),
+                            title: isEn
+                                ? 'Personal Bests (PRs)'
+                                : 'Persönliche Bestleistungen (PRs)',
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            primaryText: primaryText,
+                            children: [
+                              for (final distance in PrDistance.values)
+                                _PersonalBestRow(
+                                  distance: distance,
+                                  entry: _personalBests[distance],
+                                  readOnly: widget.readOnly,
+                                  isEn: isEn,
+                                  countryCode: countryCode,
+                                  accentColor: accentColor,
+                                  borderColor: borderColor,
+                                  primaryText: primaryText,
+                                  secondaryText: secondaryText,
+                                  onTap: () => _editPersonalBest(
+                                    distance,
+                                    isEn: isEn,
+                                    countryCode: countryCode,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+
+                          // 4. Speichern-Button (nur im bearbeitbaren Modus)
+                          if (!widget.readOnly)
+                            ElevatedButton(
+                              key: const Key('v2_profile_save_button'),
+                              onPressed: _isSaving
+                                  ? null
+                                  : () => _saveAdvancedProfile(isEn),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: accentColor,
+                                foregroundColor: onAccentColor,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 16),
+                              ),
+                              child: _isSaving
+                                  ? SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: onAccentColor,
+                                      ),
+                                    )
+                                  : Text(
+                                      isEn
+                                          ? 'Save Advanced Profile'
+                                          : 'Profil Fortgeschritten speichern',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                            ),
+                          const SizedBox(height: 24),
+
+                          // 5. Versions- & Serverstandort-Footer
+                          Center(
+                            child: Column(
+                              children: [
+                                Text(
+                                  'ORBIT ${AppInfo.fullVersionString}',
+                                  style: AppTypography.bodySmall.copyWith(
+                                    color: secondaryText,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Server-Region: ${AppInfo.region}',
+                                  style: AppTypography.bodySmall.copyWith(
+                                    color: secondaryText,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// Kompakter Hinweis-Container für Datenminimierung und Coach-Kontext.
+class _InfoBanner extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color accentColor;
+  final Color cardBg;
+  final Color borderColor;
+  final Color secondaryText;
+
+  const _InfoBanner({
+    required this.icon,
+    required this.text,
+    required this.accentColor,
+    required this.cardBg,
+    required this.borderColor,
+    required this.secondaryText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: accentColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: AppTypography.bodySmall.copyWith(
+                color: secondaryText,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Einheitliche Sektions-Karte im Clean Professional Design (`COLOR_SYSTEM_V1`).
+class _SectionCard extends StatelessWidget {
+  final String title;
+  final Color cardBg;
+  final Color borderColor;
+  final Color primaryText;
+  final List<Widget> children;
+
+  const _SectionCard({
+    super.key,
+    required this.title,
+    required this.cardBg,
+    required this.borderColor,
+    required this.primaryText,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: AppTypography.title.copyWith(
+              color: primaryText,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+/// Eingabezeile für einen Schwellenwert kombiniert mit optionalem Messdatum.
+class _ThresholdRow extends StatelessWidget {
+  final Key fieldKey;
+  final Key dateButtonKey;
+  final TextEditingController controller;
+  final bool readOnly;
+  final TextInputType keyboardType;
+  final String label;
+  final String hint;
+  final String? Function(String?) validator;
+  final DateTime? measuredAt;
+  final String countryCode;
+  final bool isEn;
+  final Color secondaryText;
+  final VoidCallback onPickDate;
+
+  const _ThresholdRow({
+    required this.fieldKey,
+    required this.dateButtonKey,
+    required this.controller,
+    required this.readOnly,
+    required this.keyboardType,
+    required this.label,
+    required this.hint,
+    required this.validator,
+    required this.measuredAt,
+    required this.countryCode,
+    required this.isEn,
+    required this.secondaryText,
+    required this.onPickDate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final formattedDate = measuredAt != null
+        ? CountryDateTimeFormatter.formatDate(
+            measuredAt!,
+            countryCode: countryCode,
+          )
+        : (isEn ? 'Test date' : 'Messdatum');
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 3,
+          child: TextFormField(
+            key: fieldKey,
+            controller: controller,
+            readOnly: readOnly,
+            keyboardType: keyboardType,
+            validator: validator,
+            decoration: InputDecoration(
+              labelText: label,
+              hintText: hint,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: OutlinedButton.icon(
+            key: dateButtonKey,
+            onPressed: readOnly ? null : onPickDate,
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
+            ),
+            icon: const Icon(Icons.event_outlined, size: 16),
+            label: Text(
+              formattedDate,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: measuredAt != null ? null : secondaryText,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Einzelne Zeile einer Persönlichen Bestleistung (PR) inkl. Herkunfts-Badge.
+class _PersonalBestRow extends StatelessWidget {
+  final PrDistance distance;
+  final PersonalBestEntry? entry;
+  final bool readOnly;
+  final bool isEn;
+  final String countryCode;
+  final Color accentColor;
+  final Color borderColor;
+  final Color primaryText;
+  final Color secondaryText;
+  final VoidCallback onTap;
+
+  const _PersonalBestRow({
+    required this.distance,
+    required this.entry,
+    required this.readOnly,
+    required this.isEn,
+    required this.countryCode,
+    required this.accentColor,
+    required this.borderColor,
+    required this.primaryText,
+    required this.secondaryText,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final timeLabel = entry != null
+        ? AdvancedProfileValidator.formatDuration(entry!.timeSec)
+        : '—';
+    final dateLabel = entry?.achievedAt != null
+        ? CountryDateTimeFormatter.formatDate(
+            entry!.achievedAt!,
+            countryCode: countryCode,
+          )
+        : null;
+    final sourceLabel = entry == null
+        ? null
+        : (entry!.source == MetricDataSource.device
+            ? (isEn ? 'Device' : 'Gerät')
+            : (isEn ? 'ORBIT calculated' : 'ORBIT berechnet'));
+
+    return InkWell(
+      key: Key('v2_profile_pr_row_${distance.key}'),
+      onTap: readOnly ? null : onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        margin: const EdgeInsets.only(bottom: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 104,
+              child: Text(
+                distance.label(isEn: isEn),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: primaryText,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    timeLabel,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: entry != null ? primaryText : secondaryText,
+                    ),
+                  ),
+                  if (dateLabel != null || sourceLabel != null)
+                    Text(
+                      [
+                        if (dateLabel != null) dateLabel,
+                        if (sourceLabel != null) sourceLabel,
+                      ].join(' • '),
+                      style: TextStyle(fontSize: 11, color: secondaryText),
+                    ),
+                ],
+              ),
+            ),
+            if (!readOnly)
+              Icon(
+                entry != null ? Icons.edit_outlined : Icons.add_circle_outline,
+                size: 18,
+                color: accentColor,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ergebnis-Objekt des PR-Bearbeitungsdialogs.
+class _PrEditResult {
+  final PersonalBestEntry? entry;
+  final bool deleted;
+
+  const _PrEditResult({this.entry, this.deleted = false});
+}
+
+/// Dialog zum Erfassen oder Bearbeiten einer Persönlichen Bestleistung (PR).
+///
+/// Warum eigenes `StatefulWidget`: Kapselt den [TextEditingController], sodass
+/// `dispose()` sauber erst nach Schließen des Dialogs ausgeführt wird.
+class _PrEditDialog extends StatefulWidget {
+  final PrDistance distance;
+  final PersonalBestEntry? initialEntry;
+  final bool isEn;
+  final String countryCode;
+
+  const _PrEditDialog({
+    required this.distance,
+    required this.initialEntry,
+    required this.isEn,
+    required this.countryCode,
+  });
+
+  @override
+  State<_PrEditDialog> createState() => _PrEditDialogState();
+}
+
+class _PrEditDialogState extends State<_PrEditDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _timeCtrl;
+  DateTime? _achievedAt;
+  MetricDataSource _source = MetricDataSource.device;
+
+  @override
+  void initState() {
+    super.initState();
+    _timeCtrl = TextEditingController(
+      text: AdvancedProfileValidator.formatDuration(
+        widget.initialEntry?.timeSec,
+      ),
+    );
+    _achievedAt = widget.initialEntry?.achievedAt;
+    _source = widget.initialEntry?.source ?? MetricDataSource.device;
+  }
+
+  @override
+  void dispose() {
+    _timeCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEn = widget.isEn;
+    return AlertDialog(
+      title: Text(
+        '${widget.distance.label(isEn: isEn)} • ${isEn ? 'Personal Best' : 'Bestleistung'}',
+      ),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              key: const Key('v2_pr_dialog_time_field'),
+              controller: _timeCtrl,
+              keyboardType: TextInputType.datetime,
+              validator: (v) {
+                if ((v ?? '').trim().isEmpty) {
+                  return isEn
+                      ? 'Please enter a time.'
+                      : 'Bitte eine Zeit eingeben.';
+                }
+                return AdvancedProfileValidator.validatePrDuration(
+                  v,
+                  isEn: isEn,
+                );
+              },
+              decoration: InputDecoration(
+                labelText: isEn
+                    ? 'Time (mm:ss or h:mm:ss)'
+                    : 'Zeit (mm:ss oder h:mm:ss)',
+                hintText: '19:45',
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _achievedAt ?? DateTime.now(),
+                  firstDate: DateTime(1990),
+                  lastDate: DateTime.now(),
+                );
+                if (picked != null && mounted) {
+                  setState(() => _achievedAt = picked);
+                }
+              },
+              icon: const Icon(Icons.event_outlined, size: 16),
+              label: Text(
+                _achievedAt != null
+                    ? CountryDateTimeFormatter.formatDate(
+                        _achievedAt!,
+                        countryCode: widget.countryCode,
+                      )
+                    : (isEn ? 'Select date (optional)' : 'Datum wählen (optional)'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<MetricDataSource>(
+              initialValue: _source,
+              decoration: InputDecoration(
+                labelText: isEn ? 'Source' : 'Herkunft',
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: MetricDataSource.device,
+                  child: Text(isEn ? 'Device' : 'Gerät'),
+                ),
+                DropdownMenuItem(
+                  value: MetricDataSource.calculated,
+                  child: Text(isEn ? 'ORBIT calculated' : 'ORBIT berechnet'),
+                ),
+              ],
+              onChanged: (val) {
+                if (val != null) setState(() => _source = val);
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (widget.initialEntry != null)
+          TextButton(
+            onPressed: () =>
+                Navigator.of(context).pop(const _PrEditResult(deleted: true)),
+            child: Text(isEn ? 'Remove' : 'Entfernen'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(isEn ? 'Cancel' : 'Abbrechen'),
+        ),
+        FilledButton(
+          key: const Key('v2_pr_dialog_save_button'),
+          onPressed: () {
+            if (!(_formKey.currentState?.validate() ?? false)) return;
+            final sec =
+                AdvancedProfileValidator.parseDurationToSeconds(_timeCtrl.text);
+            if (sec == null) return;
+            Navigator.of(context).pop(
+              _PrEditResult(
+                entry: PersonalBestEntry(
+                  distance: widget.distance,
+                  timeSec: sec,
+                  achievedAt: _achievedAt,
+                  source: _source,
+                ),
+              ),
+            );
+          },
+          child: Text(isEn ? 'Apply' : 'Übernehmen'),
+        ),
+      ],
+    );
+  }
+}

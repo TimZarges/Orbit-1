@@ -35,7 +35,11 @@ void main() async {
       const useEmulators =
           bool.fromEnvironment('USE_FIREBASE_EMULATOR', defaultValue: false);
       if (useEmulators) {
-        const localHostString = 'localhost';
+        // Konfigurierbarer Emulator-Host (Standard: localhost, kompatibel mit adb reverse)
+        const localHostString = String.fromEnvironment(
+          'FIREBASE_EMULATOR_HOST',
+          defaultValue: 'localhost',
+        );
         FirebaseFirestore.instance.useFirestoreEmulator(localHostString, 8081);
         await FirebaseAuth.instance.useAuthEmulator(localHostString, 9099);
         await FirebaseStorage.instance
@@ -85,7 +89,7 @@ class OrbitApp extends ConsumerWidget {
       child: RepaintBoundary(
         key: orbitRepaintBoundaryKey,
         child: MaterialApp.router(
-          title: 'ORBIT',
+          title: ReleaseConfig.isDevFlavor ? 'ORBIT Dev' : 'ORBIT',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: themeMode,

@@ -81,17 +81,40 @@ class ReleaseConfig {
   /// Internes Überschreibungs-Flag für V3.0.0 in Testumgebungen.
   static bool? _testOverrideV3;
 
-  /// Aktueller Status für V2.0.0-Funktionen (Standard im App-Betrieb: `false`).
+  /// Aktiver Flutter-Flavor (`dev`, `prod` oder leer bei Standard-Builds/Tests).
+  static const String _appFlavor = String.fromEnvironment(
+    'FLUTTER_APP_FLAVOR',
+    defaultValue: '',
+  );
+
+  /// Explizites Compile-Time-Flag für V2.0.0 (`--dart-define=ENABLE_V2=true`).
+  static const bool _envV2Enabled = bool.fromEnvironment(
+    'ENABLE_V2',
+    defaultValue: false,
+  );
+
+  /// Explizites Compile-Time-Flag für V3.0.0 (`--dart-define=ENABLE_V3=true`).
+  static const bool _envV3Enabled = bool.fromEnvironment(
+    'ENABLE_V3',
+    defaultValue: false,
+  );
+
+  /// Gibt `true` zurück, wenn die App als paralleler `dev`-Flavor (`ORBIT Dev`) läuft.
+  static bool get isDevFlavor => _appFlavor == 'dev';
+
+  /// Aktueller Status für V2.0.0-Funktionen.
   ///
-  /// Blendet im V1.0.0-Betrieb Trainings-Detail-Weiterleitung, Zonen-Rechner,
-  /// Leistungsdiagnostik, Workout-Builder und Chat aus.
-  static bool get isV2Enabled => _testOverrideV2 ?? false;
+  /// Im `prod`-Betrieb standardmäßig `false` (V1.0.3-Scope).
+  /// Im `dev`-Flavor (`ORBIT Dev`) sowie bei `--dart-define=ENABLE_V2=true`
+  /// standardmäßig aktiviert (`true`).
+  static bool get isV2Enabled =>
+      _testOverrideV2 ?? (_envV2Enabled || isDevFlavor);
 
   /// Aktueller Status für V3.0.0-Funktionen (Standard im App-Betrieb: `false`).
   ///
-  /// Blendet im V1.0.0-Betrieb die 3 Daily Health Ringe, Readiness-Score,
+  /// Blendet im V1.0.0/V2.0.0-Betrieb die 3 Daily Health Ringe, Readiness-Score,
   /// Morgen-Check-in und ML-/Telemetrie-Analysen aus.
-  static bool get isV3Enabled => _testOverrideV3 ?? false;
+  static bool get isV3Enabled => _testOverrideV3 ?? _envV3Enabled;
 
   /// Liefert den aktuellen Gesamtzustand als [ReleaseScopeState].
   static ReleaseScopeState get currentState => ReleaseScopeState(
