@@ -22,6 +22,8 @@ export function getOAuthClient(consumerKey: string, consumerSecret: string) {
 }
 
 export const MAX_BACKFILL_CHUNK_DAYS = 30;
+/** Maximal zulässiger Zeitraum für den historischen V2-Garmin-Backfill (12 Monate = 365 Tage). */
+export const MAX_HISTORY_SYNC_DAYS = 365;
 
 export interface BackfillChunk {
   startSec: number;
@@ -40,12 +42,31 @@ export function buildBackfillChunks(
   maxChunkDays = MAX_BACKFILL_CHUNK_DAYS
 ): BackfillChunk[] {
   const clampedDays = Math.min(Math.max(totalDays, 1), 90);
+  return buildHistoricalBackfillWindows(nowSec, clampedDays, maxChunkDays);
+}
+
+/**
+ * Teilt einen historischen Garmin-Sync-Zeitraum von bis zu 365 Tagen (12 Monate)
+ * in Garmin-API-konforme Zeitfenster von maximal 30 Tagen auf.
+ *
+ * @param nowSec - Referenzzeitpunkt in Unix-Sekunden.
+ * @param totalDays - Gewünschter historischer Zeitraum in Tagen (1 bis 365).
+ * @param maxChunkDays - Maximale Fensterbreite in Tagen (Standard: 30).
+ * @returns Geordnete Liste der Zeitfenster von neu nach alt.
+ */
+export function buildHistoricalBackfillWindows(
+  nowSec: number,
+  totalDays = 180,
+  maxChunkDays = MAX_BACKFILL_CHUNK_DAYS
+): BackfillChunk[] {
+  const clampedDays = Math.min(Math.max(Math.round(totalDays), 1), MAX_HISTORY_SYNC_DAYS);
+  const safeMaxChunk = Math.max(1, Math.min(maxChunkDays, MAX_BACKFILL_CHUNK_DAYS));
   const chunks: BackfillChunk[] = [];
   let remainingDays = clampedDays;
   let currentEndSec = nowSec;
 
   while (remainingDays > 0) {
-    const chunkDays = Math.min(remainingDays, maxChunkDays);
+    const chunkDays = Math.min(remainingDays, safeMaxChunk);
     const currentStartSec = currentEndSec - chunkDays * 24 * 60 * 60;
     chunks.push({
       startSec: currentStartSec,
@@ -227,6 +248,273 @@ export const requestGarminBackfill = onCall(
  * Abwärtskompatibler Alias für garminBackfill
  */
 export const garminBackfill = requestGarminBackfill;
+
+/** Ergebnis eines historischen Garmin-Backfill-Laufs (bis zu 365 Tage in 30-Tage-Fenstern). */
+export interface GarminHistorySyncResult {
+  success: boolean;
+  state: "IN_PROGRESS" | "COMPLETED" | "RATE_LIMITED" | "SIMULATED_COMPLETED";
+  simulated: boolean;
+  fromSec: number;
+  toSec: number;
+  targetDays: number;
+  totalWindows: number;
+  completedWindows: number;
+  endpointsRequested: number;
+  receivedActivities: number;
+  receivedHealthDays: number;
+  rateLimited: boolean;
+  notes?: string | null;
+}
+
+/**
+ * Führt einen zeitraumgesteuerten historischen Garmin-Backfill für bis zu 365 Tage
+ * (12 Monate) in Garmin-API-konformen ≤ 30-Tage-Fenstern mit Rate-Limit-Schutz und
+ * laufendem Firestore-Status-Tracking (`users/{uid}/integrationStatus/garmin.backfill`) aus.
+ *
+ * Lokaler Emulator-Support: Läuft die Function im lokalen Emulator (`FUNCTIONS_EMULATOR === "true"`
+ * oder `options.simulateInEmulator === true`), wird der fensterbasierte Backfill realistisch
+ * und idempotent im lokalen Firestore simuliert, ohne Live-Garmin-Endpunkte oder V1.0.3 zu berühren.
+ */
+export async function executeGarminHistorySync(
+  uid: string,
+  days = 180,
+  secrets?: { key: string; secret: string },
+  options?: { delayMs?: number; nowSec?: number; simulateInEmulator?: boolean }
+): Promise<GarminHistorySyncResult> {
+  const clampedDays = Math.min(Math.max(Math.round(days), 1), MAX_HISTORY_SYNC_DAYS);
+  const nowSec = options?.nowSec ?? Math.floor(Date.now() / 1000);
+  const windows = buildHistoricalBackfillWindows(nowSec, clampedDays, MAX_BACKFILL_CHUNK_DAYS);
+  const fromSec = windows.length > 0 ? windows[windows.length - 1].startSec : nowSec;
+  const db = admin.firestore();
+  const statusRef = db.collection("users").doc(uid).collection("integrationStatus").doc("garmin");
+
+  const isLocalEmulator =
+    process.env.FUNCTIONS_EMULATOR === "true" || options?.simulateInEmulator === true;
+
+  // 1. Lokaler Emulator-Modus: sicherer, deterministischer History-Sync ohne Live-Garmin-Aufruf
+  if (isLocalEmulator) {
+    const receivedActivities = windows.length * 2;
+    const receivedHealthDays = Math.min(clampedDays, windows.length * 28);
+
+    await statusRef.set(
+      {
+        state: "CONNECTED",
+        garminUserId: "emulator_garmin_dev",
+        lastSyncAt: FieldValue.serverTimestamp(),
+        lastSyncCount: receivedActivities,
+        lastSyncMessage: `Emulator History-Sync (${clampedDays} Tage in ${windows.length} Fenstern) abgeschlossen.`,
+        backfill: {
+          state: "SIMULATED_COMPLETED",
+          simulated: true,
+          from: new Date(fromSec * 1000).toISOString(),
+          to: new Date(nowSec * 1000).toISOString(),
+          targetDays: clampedDays,
+          totalWindows: windows.length,
+          completedWindows: windows.length,
+          chunksRequested: windows.length,
+          endpointsRequested: windows.length * 4,
+          receivedActivities,
+          receivedHealthDays,
+          requestedAt: FieldValue.serverTimestamp(),
+          notes: "Lokale Emulator-Simulation (keine Live-Garmin-API berührt).",
+        },
+      },
+      { merge: true }
+    );
+
+    return {
+      success: true,
+      state: "SIMULATED_COMPLETED",
+      simulated: true,
+      fromSec,
+      toSec: nowSec,
+      targetDays: clampedDays,
+      totalWindows: windows.length,
+      completedWindows: windows.length,
+      endpointsRequested: windows.length * 4,
+      receivedActivities,
+      receivedHealthDays,
+      rateLimited: false,
+      notes: "Lokale Emulator-Simulation (keine Live-Garmin-API berührt).",
+    };
+  }
+
+  // 2. Offizielle Garmin Backfill API (≤ 30-Tage-Fenster mit Rate-Limit-Schutz & Status-Tracking)
+  const tokenDoc = await db.collection("users").doc(uid).collection("private").doc("integrations").get();
+  const garminData = tokenDoc.data()?.garmin;
+  if (!garminData || !garminData.oauthToken || !garminData.oauthTokenSecret) {
+    throw new HttpsError("failed-precondition", "Garmin is not connected.");
+  }
+
+  const key = secrets?.key || garminConsumerKey.value();
+  const secret = secrets?.secret || garminConsumerSecret.value();
+  if (!key || !secret) {
+    throw new HttpsError("failed-precondition", "Garmin secrets are not configured in Secret Manager.");
+  }
+
+  const oauth = getOAuthClient(key, secret);
+  const delayMs = options?.delayMs ?? 75;
+  const endpointTypes = ["activities", "activityDetails", "dailies", "sleeps", "hrv"];
+
+  // Startstatus sofort für Live-UI-Tracking in Firestore schreiben
+  await statusRef.set(
+    {
+      backfill: {
+        state: "IN_PROGRESS",
+        simulated: false,
+        from: new Date(fromSec * 1000).toISOString(),
+        to: new Date(nowSec * 1000).toISOString(),
+        targetDays: clampedDays,
+        totalWindows: windows.length,
+        completedWindows: 0,
+        chunksRequested: windows.length,
+        endpointsRequested: 0,
+        receivedActivities: 0,
+        receivedHealthDays: 0,
+        requestedAt: FieldValue.serverTimestamp(),
+        notes: null,
+      },
+    },
+    { merge: true }
+  );
+
+  let completedWindows = 0;
+  let endpointsRequested = 0;
+  let rateLimited = false;
+  const errors: string[] = [];
+
+  for (let wIdx = 0; wIdx < windows.length; wIdx++) {
+    const win = windows[wIdx];
+    for (const type of endpointTypes) {
+      const url =
+        `https://apis.garmin.com/wellness-api/rest/backfill/${type}` +
+        `?summaryStartTimeInSeconds=${win.startSec}&summaryEndTimeInSeconds=${win.endSec}`;
+
+      try {
+        const authHeader = oauth.toHeader(
+          oauth.authorize({ url, method: "GET" }, {
+            key: garminData.oauthToken,
+            secret: garminData.oauthTokenSecret,
+          })
+        );
+        await axios.get(url, {
+          headers: authHeader,
+          timeout: 5000,
+          validateStatus: (status) => status === 200 || status === 202,
+        });
+        endpointsRequested++;
+      } catch (err: any) {
+        if (err.response?.status === 202) {
+          endpointsRequested++;
+          continue;
+        }
+        const status = err.response?.status;
+        const msg =
+          typeof err.response?.data === "object"
+            ? JSON.stringify(err.response.data)
+            : err.response?.data || err.message;
+        if (status === 429 || String(msg).includes("Rate limit")) {
+          rateLimited = true;
+          errors.push("Garmin API-Ratenlimit erreicht – Backfill pausiert zum Schutz des Kontingents.");
+          break;
+        }
+        errors.push(`${type}: ${String(msg).substring(0, 120)}`);
+      }
+
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+
+    if (rateLimited) {
+      break;
+    }
+    completedWindows++;
+
+    // Zwischenstand pro abgeschlossenem 30-Tage-Fenster fortschreiben
+    await statusRef.set(
+      {
+        backfill: {
+          state: "IN_PROGRESS",
+          completedWindows,
+          totalWindows: windows.length,
+          endpointsRequested,
+        },
+      },
+      { merge: true }
+    );
+  }
+
+  const finalState: GarminHistorySyncResult["state"] = rateLimited ? "RATE_LIMITED" : "IN_PROGRESS";
+  const notesText = errors.length > 0 ? errors.join("; ") : null;
+
+  await statusRef.set(
+    {
+      backfill: {
+        state: finalState,
+        simulated: false,
+        from: new Date(fromSec * 1000).toISOString(),
+        to: new Date(nowSec * 1000).toISOString(),
+        targetDays: clampedDays,
+        totalWindows: windows.length,
+        completedWindows,
+        chunksRequested: windows.length,
+        endpointsRequested,
+        notes: notesText,
+      },
+    },
+    { merge: true }
+  );
+
+  return {
+    success: !rateLimited || completedWindows > 0,
+    state: finalState,
+    simulated: false,
+    fromSec,
+    toSec: nowSec,
+    targetDays: clampedDays,
+    totalWindows: windows.length,
+    completedWindows,
+    endpointsRequested,
+    receivedActivities: 0,
+    receivedHealthDays: 0,
+    rateLimited,
+    notes: notesText,
+  };
+}
+
+/**
+ * Callable Function (europe-west3): Startet den historischen Garmin-Backfill (bis 365 Tage)
+ * in API-konformen 30-Tage-Fenstern (mit sauberer lokaler Emulator-Simulation).
+ */
+export const requestGarminHistorySync = onCall(
+  { secrets: [garminConsumerKey, garminConsumerSecret], enforceAppCheck: false, timeoutSeconds: 120 },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "User must be authenticated.");
+    }
+
+    const { days = 180 } = request.data || {};
+    const isLocalEmulator = process.env.FUNCTIONS_EMULATOR === "true";
+
+    try {
+      return await executeGarminHistorySync(
+        uid,
+        Number(days) || 180,
+        isLocalEmulator
+          ? undefined
+          : {
+              key: garminConsumerKey.value(),
+              secret: garminConsumerSecret.value(),
+            }
+      );
+    } catch (error: any) {
+      if (error instanceof HttpsError) throw error;
+      throw new HttpsError("internal", `History sync failed: ${error.message}`);
+    }
+  }
+);
 
 const GARMIN_WEBHOOK_URL = "https://europe-west3-orbit-app-mvp.cloudfunctions.net/garminWebhook";
 

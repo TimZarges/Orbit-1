@@ -1393,6 +1393,93 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       );
     });
   });
+
+  // ===============================================================
+  // 16. V2.0.0 Phase 2.3: Bulk-Upload Import-Jobs (users/{uid}/importJobs)
+  // ===============================================================
+  describe("16. V2.0.0 Bulk-Upload Import-Jobs (users/{uid}/importJobs/{jobId})", () => {
+    const athleteId = "athBulk";
+    const coachId = "coachBulk";
+    const strangerId = "strangerBulk";
+
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db.collection("coachLinks").doc(`${athleteId}_${coachId}`).set({
+          athleteId,
+          coachId,
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+      });
+    });
+
+    it("erlaubt ausschließlich dem Besitzer Erstellen, Lesen, Aktualisieren und Löschen eigener Import-Jobs", async () => {
+      const athDb = testEnv.authenticatedContext(athleteId).firestore();
+      const coachDb = testEnv.authenticatedContext(coachId).firestore();
+      const strangerDb = testEnv.authenticatedContext(strangerId).firestore();
+
+      const validJob = {
+        state: "RUNNING",
+        totalFiles: 310,
+        processedFiles: 120,
+        importedCount: 110,
+        duplicateCount: 8,
+        failedCount: 2,
+        hrDropoutWarningCount: 4,
+        noHrCount: 1,
+      };
+
+      // Besitzer darf anlegen, lesen, aktualisieren und löschen
+      await assertSucceeds(
+        athDb.collection("users").doc(athleteId).collection("importJobs").doc("job1").set(validJob)
+      );
+      await assertSucceeds(
+        athDb.collection("users").doc(athleteId).collection("importJobs").doc("job1").get()
+      );
+      await assertSucceeds(
+        athDb.collection("users").doc(athleteId).collection("importJobs").doc("job1").update({
+          state: "COMPLETED",
+          processedFiles: 310,
+        })
+      );
+
+      // Coach und Fremde dürfen fremde Bulk-Import-Jobs weder lesen noch schreiben
+      await assertFails(
+        coachDb.collection("users").doc(athleteId).collection("importJobs").doc("job1").get()
+      );
+      await assertFails(
+        coachDb.collection("users").doc(athleteId).collection("importJobs").doc("job2").set(validJob)
+      );
+      await assertFails(
+        strangerDb.collection("users").doc(athleteId).collection("importJobs").doc("job1").get()
+      );
+
+      // Ungültige Zustände, Überschreitung (>2000) oder privilegierte Felder werden blockiert
+      await assertFails(
+        athDb.collection("users").doc(athleteId).collection("importJobs").doc("jobBad").set({
+          ...validJob,
+          state: "HACKED",
+        })
+      );
+      await assertFails(
+        athDb.collection("users").doc(athleteId).collection("importJobs").doc("jobBad2").set({
+          ...validJob,
+          totalFiles: 5000,
+        })
+      );
+      await assertFails(
+        athDb.collection("users").doc(athleteId).collection("importJobs").doc("jobBad3").set({
+          ...validJob,
+          isAdmin: true,
+        })
+      );
+
+      await assertSucceeds(
+        athDb.collection("users").doc(athleteId).collection("importJobs").doc("job1").delete()
+      );
+    });
+  });
 });
 
 

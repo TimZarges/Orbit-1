@@ -74,8 +74,9 @@ class _GlobalFloatingBugBeetleState extends State<GlobalFloatingBugBeetle> {
           onPanEnd: (_) {
             setState(() => _isDragging = false);
           },
-          child: Tooltip(
-            message: 'Beta-Feedback & Bug melden',
+          child: Semantics(
+            label: 'Beta-Feedback & Bug melden',
+            button: true,
             child: InkWell(
               key: const Key('global_floating_bug_beetle'),
               onTap: () {

@@ -149,6 +149,14 @@ class GarminService {
     await callable.call({'days': days});
   }
 
+  /// Startet den V2.0.0 History-Garmin-Sync für bis zu 365 Tage in API-konformen
+  /// 30-Tage-Fenstern (mit Rate-Limit-Schutz und lokaler Emulator-Unterstützung).
+  Future<Map<String, dynamic>> triggerHistorySync({int days = 180}) async {
+    final callable = _functions.httpsCallable('requestGarminHistorySync');
+    final result = await callable.call({'days': days});
+    return Map<String, dynamic>.from(result.data as Map);
+  }
+
   /// Führt eine sofortige aktive REST-Pull-Synchronisation aller historischen Aktivitäten
   /// und Gesundheitsdaten durch und speichert sie direkt in Firestore & Storage.
   Future<Map<String, dynamic>> syncActivitiesNow({int days = 90}) async {

@@ -41,7 +41,11 @@ export { seedCoachAthletes } from "./seeds/seed_coach_athletes";
 export { onActivityWritten, recomputeMetrics } from "./metrics/index";
 
 // 4. Activity Import & Storage Triggers
-export { processFitUpload, processActivityUpload } from "./import/index";
+export {
+  processFitUpload,
+  processActivityUpload,
+  importBulkActivityFile,
+} from "./import/index";
 export { deleteActivity } from "./import/deleteActivity";
 export {
   garminAuthStart,
@@ -52,6 +56,7 @@ export {
   processGarminWebhook,
   garminBackfill,
   requestGarminBackfill,
+  requestGarminHistorySync,
   syncGarminActivitiesNow,
 } from "./import/garmin";
 

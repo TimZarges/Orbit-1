@@ -35,22 +35,46 @@ void main() async {
       const useEmulators =
           bool.fromEnvironment('USE_FIREBASE_EMULATOR', defaultValue: false);
       if (useEmulators) {
-        // Konfigurierbarer Emulator-Host (Standard: localhost, kompatibel mit adb reverse)
+        // Physisches Android-Gerät mit `adb reverse` nutzt explizit IPv4 `127.0.0.1`
+        // mit `automaticHostMapping: false`, da FlutterFire sonst `127.0.0.1`/`localhost`
+        // automatisch auf `10.0.2.2` (nur Android-AVD) umschreibt und auf dem Pixel 10 Pro fehlschlägt.
         const localHostString = String.fromEnvironment(
           'FIREBASE_EMULATOR_HOST',
-          defaultValue: 'localhost',
+          defaultValue: '127.0.0.1',
         );
-        FirebaseFirestore.instance.useFirestoreEmulator(localHostString, 8081);
-        await FirebaseAuth.instance.useAuthEmulator(localHostString, 9099);
-        await FirebaseStorage.instance
-            .useStorageEmulator(localHostString, 9199);
+        FirebaseFirestore.instance.useFirestoreEmulator(
+          localHostString,
+          8081,
+          automaticHostMapping: false,
+        );
+        await FirebaseAuth.instance.useAuthEmulator(
+          localHostString,
+          9099,
+          automaticHostMapping: false,
+        );
+        await FirebaseStorage.instance.useStorageEmulator(
+          localHostString,
+          9199,
+          automaticHostMapping: false,
+        );
         FirebaseFunctions.instanceFor(region: 'europe-west3')
-            .useFunctionsEmulator(localHostString, 5001);
+            .useFunctionsEmulator(
+          localHostString,
+          5001,
+          automaticHostMapping: false,
+        );
+        debugPrint(
+          '[ORBIT Dev] Firebase Emulatoren aktiv auf $localHostString '
+          '(Auth:9099, Firestore:8081, Storage:9199, Functions:5001)',
+        );
+      } else {
+        // App Check (Play Integrity / Debug Provider) nur außerhalb lokaler Emulatoren aktivieren,
+        // um reCAPTCHA-/Netzwerkfehler gegen den lokalen Auth-Emulator zu verhindern.
+        await AppCheckService.initialize();
       }
     }
 
-    // App Check (Play Integrity / Debug Provider) & Crashlytics Opt-in Guard
-    await AppCheckService.initialize();
+    // Crashlytics Opt-in Guard (standardmäßig deaktiviert ohne DSGVO-Einwilligung)
     await CrashReporter.initialize(hasConsent: false);
   } catch (e) {
     debugPrint('Initialization error: $e');

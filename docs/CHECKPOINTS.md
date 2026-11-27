@@ -2735,3 +2735,31 @@ The operation couldn’t be completed. Unable to locate a Java Runtime.
   - `bash scripts/check_phase_ready.sh` -> Exit Code `0` (`flutter analyze`: `0 Errors, 0 Warnings, 0 Infos`, `functions` Build & ESLint: `0 Errors`, `100 %` deutsche Kommentare, `flutter test`: **`298/298` Tests bestanden**).
   - `npx -y firebase-tools emulators:exec --only firestore,storage "npm --prefix functions test"` -> Exit Code `0` (`Test Suites: 14 passed, 14 total`, `Tests: 136 passed, 136 total`, inkl. `zonesV2.test.ts` & `rules.test.ts` Abschnitt 15).
   - `node -e "console.log('EXPORTS:', Object.keys(require('./functions/lib/index.js')).length)"` -> **38** Exporte verifiziert.
+
+---
+
+## Checkpoint ORBIT V2.0.0 — Fix `ORBIT Dev` (Pixel 10 Pro) & Abschluss Phase 2.3 (History Garmin Sync & Bulk-Upload 300+ Dateien)
+- **Status:** Implementiert auf `main` (V1.0.3 auf `release/v1.0.0`, Live-App `app.orbit.training` und Live-Projekt `orbit-app-mvp` zu 100 % unberührt, kein `firebase deploy`), gegen Qualitäts-Gate, Emulator- & Rules-Tests sowie lokale Live-Testumgebung (Pixel 10 Pro `ORBIT Dev` + Safari `localhost:8085`) verifiziert
+- **Datum:** 2026-11-27
+- **Behobene Ursachen für das `ORBIT Dev` Start-/Login-Problem auf Pixel 10 Pro (`58251FDCR00EQ2`):**
+  1. **FlutterFire Auto-Host-Mapping (`127.0.0.1`/`localhost` → `10.0.2.2`):** Auf Android überschreibt FlutterFire standardmäßig `localhost` und `127.0.0.1` auf die AVD-Emulator-IP `10.0.2.2` (`Mapping ... Emulator host "127.0.0.1" to "10.0.2.2"`), die auf einem physischen Pixel 10 Pro nicht existiert → Folge: `RecaptchaCallWrapper: unreachable host` & `Firestore: Could not reach Cloud Firestore backend`. Behoben in `lib/main.dart` durch `FIREBASE_EMULATOR_HOST=127.0.0.1` + `automaticHostMapping: false` auf allen 4 Emulator-Clients (Auth, Firestore, Storage, Functions), Deaktivierung von `AppCheckService` im Emulator-Modus sowie `android/app/src/dev/res/xml/network_security_config.xml` (nur Dev-Flavor).
+  2. **First-Frame UI-Exception in `GlobalFloatingBugBeetle` (V2-Modus):** `Tooltip` in `MaterialApp.builder` hatte keinen `Overlay`-Ancestor (`No Overlay widget found`). Behoben in `lib/features/beta_feedback/widgets/global_floating_bug_beetle.dart` durch Ersatz mit `Semantics`.
+- **Umgesetzte Maßnahmen Phase 2.3:**
+  1. **Bulk-Upload für 300+ `.fit`/`.fit.gz`/`.tcx`/`.gpx`-Dateien (`lib/features/activities/models/bulk_import_models.dart`, `lib/features/activities/services/bulk_fit_upload_engine.dart`, `functions/src/import/bulkImport.ts`):**
+     - Kontrollierte Stapelverarbeitung in parallelen Chunks (`chunkSize = 6`), Lazy-Byte-Reader (schont RAM bei 300+ Dateien), Retry-Logik mit Backoff, kooperatives Abbruch-Token (`BulkUploadCancelToken`).
+     - Zweistufiger Duplikat-Schutz (Client-Inhalts-Fingerprint + serverseitiger SHA-256 `fileHash` & `duplicateHash` in `importBulkActivityFile` / `parseActivityAndSave`), inkl. Phase-2.1-Datenqualitäts-Rückgabe (`hasHrDropoutWarning`, `NO_HR`).
+  2. **History Garmin Sync (`functions/src/import/garmin/backfill.ts`, `lib/features/integrations/models/garmin_status.dart`, `lib/features/integrations/providers/garmin_provider.dart`):**
+     - Neue Callable Function `requestGarminHistorySync` (`buildHistoricalBackfillWindows` bis 365 Tage in API-konformen ≤ 30-Tage-Fenstern) mit Rate-Limit-Schutz (`HTTP 429` → `RATE_LIMITED`), laufendem Firestore-Status-Tracking (`completedWindows / totalWindows`) sowie sauberer lokaler Emulator-Simulation (`SIMULATED_COMPLETED`), ohne V1.0.3 oder Live-Garmin-Konten zu berühren.
+  3. **Fortschritts- & Ergebnis-UI, Security Rules & DSGVO (`v2_bulk_import_and_garmin_history_screen.dart`, `v2_advanced_profile_view.dart`, `analysis_tab_screen.dart`, `firestore.rules`, `functions/src/auth.ts`):**
+     - Clean Professional Design nach `COLOR_SYSTEM_V1.md` (DE & EN, Light `#001F47` / Dark `#CDFB17`), Fortschrittszeile (*„X / Y verarbeitet · N Duplikate übersprungen · M fehlerhaft“*), Abbruch-Button, Datenqualitäts-Zusammenfassung und History-Sync-Tab.
+     - `firestore.rules` (über `firestore-rules-author`): `users/{uid}/importJobs/{jobId}` strikt besitzerexklusiv mit Typ-/Größenvalidierung (`isValidImportJobDoc`, 0 `let`-Variablen); `exportAccount` exportiert `importJobs` (Art. 20 DSGVO), `deleteAccount` löscht sie rekursiv mit.
+- **Vier verpflichtende Prüf-Perspektiven (`AGENTS.md` Abschnitt 8.3):**
+  1. **Sportwissenschaft & Daten-Integrität:** Alle Bulk-Dateien durchlaufen die reale serverseitige `@garmin/fitsdk`- & Phase-2.1-Datenqualitäts-Pipeline (`dataQuality`, Puls-Lücken > 5 %, `NO_HR` niemals Belastung `0`); keine Mock-Werte.
+  2. **Senior Developer / Architektur:** Modulare Trennung in Models, `BulkFitUploadEngine`, Backend-Callables (`importBulkActivityFile`, `requestGarminHistorySync`) und UI; konsequentes `dispose()` inkl. Abbruch laufender Batches; `0 Errors / 0 Warnings / 0 Infos`; 100 % deutsche Kommentare.
+  3. **Athlet & Coach UX:** Strikt nach `COLOR_SYSTEM_V1.md`, DE & EN, `dd.mm.yy`, transparente Fortschritts- & Fehlerlisten; verbundene Coaches sehen importierte Aktivitäten nahtlos.
+  4. **DSGVO & Recht:** Bulk-Import-Jobs (`importJobs`) ausschließlich für den Besitzer zugänglich (per Rules-Test bewiesen); Export (`exportAccount`) & vollständige Löschung (`deleteAccount`) sichergestellt; lokale Emulator-Simulation isoliert von Live-Garmin-Tokens.
+- **Verifizierte Befehlsausgaben:**
+  - `bash scripts/check_phase_ready.sh` -> Exit Code `0` (`flutter analyze`: `0 Errors, 0 Warnings, 0 Infos`, `functions` Build & ESLint: `0 Errors`, `100 %` deutsche Kommentare, `flutter test`: **`302/302` Tests bestanden**).
+  - `npx -y firebase-tools emulators:exec --only firestore,storage "npm --prefix functions test"` -> Exit Code `0` (`Test Suites: 15 passed, 15 total`, `Tests: 141 passed, 141 total`, inkl. `bulkImportAndHistorySync.test.ts` & `rules.test.ts` Abschnitt 16).
+  - `node -e "console.log('EXPORTS:', Object.keys(require('./functions/lib/index.js')).length)"` -> **40** Exporte verifiziert.
+  - Pixel 10 Pro Logcat (`app.orbit.training.dev`): `[ORBIT Dev] Firebase Emulatoren aktiv auf 127.0.0.1 (Auth:9099, Firestore:8081, Storage:9199, Functions:5001)` ohne `10.0.2.2`-Mapping und ohne `Overlay`-Crash.

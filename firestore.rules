@@ -38,6 +38,9 @@ service cloud.firestore {
     // Subcollection: users/{uid}/diagnostics/{docId}
     // Fields: updatedByUid, updatedByRole, isManuallyAdjusted, manuallyAdjustedAt, hrAnchorSource, runPaceSource, thresholds, hrZones, runPaceZones, powerZones, threeZoneModel, updatedAt
     //
+    // Subcollection: users/{uid}/importJobs/{jobId}
+    // Fields: state, totalFiles, processedFiles, importedCount, duplicateCount, failedCount, hrDropoutWarningCount, noHrCount, startedAt, updatedAt, finishedAt
+    //
     // Collection: workoutTemplates/{templateId}
     // Fields: ownerId, visibility, sport, title, description, structure, tags, isFavorite, createdAt, updatedAt
     //
@@ -396,6 +399,52 @@ service cloud.firestore {
         !('trainerVerified' in data);
     }
 
+    /**
+     * Validiert ein Bulk-Import-Job-Dokument (`users/{userId}/importJobs/{jobId}`) sowohl bei
+     * `create` als auch bei `update` (Verhinderung des Update-Bypass).
+     * Prüft zulässigen Job-Status, ganzzahlige Zähler-Grenzen (DoS-/Overflow-Schutz),
+     * maximale Schlüsselanzahl sowie die Abwesenheit privilegierter Rollen-/Verknüpfungsfelder.
+     */
+    function isValidImportJobDoc(data) {
+      return
+        // Begrenzung der Schlüsselanzahl zur Abwehr von Schema-Aufblähung und DoS-Payloads
+        data.keys().size() <= 20 &&
+        // Pflichtstatus des Bulk-Import-Jobs (nur definierte Zustände zulässig)
+        'state' in data &&
+        data.state in ['RUNNING', 'COMPLETED', 'CANCELLED', 'FAILED'] &&
+        // Pflichtzähler als nicht-negative Ganzzahlen innerhalb plausibler Batch-Obergrenze
+        'totalFiles' in data &&
+        data.totalFiles is int &&
+        data.totalFiles >= 0 &&
+        data.totalFiles <= 2000 &&
+        'processedFiles' in data &&
+        data.processedFiles is int &&
+        data.processedFiles >= 0 &&
+        data.processedFiles <= 2000 &&
+        'importedCount' in data &&
+        data.importedCount is int &&
+        data.importedCount >= 0 &&
+        data.importedCount <= 2000 &&
+        'duplicateCount' in data &&
+        data.duplicateCount is int &&
+        data.duplicateCount >= 0 &&
+        data.duplicateCount <= 2000 &&
+        'failedCount' in data &&
+        data.failedCount is int &&
+        data.failedCount >= 0 &&
+        data.failedCount <= 2000 &&
+        // Optionale Datenqualitäts-Zähler (Puls-Lücken-Warnungen & Einheiten ohne Herzfrequenz)
+        (!('hrDropoutWarningCount' in data) ||
+          (data.hrDropoutWarningCount is int && data.hrDropoutWarningCount >= 0 && data.hrDropoutWarningCount <= 2000)) &&
+        (!('noHrCount' in data) ||
+          (data.noHrCount is int && data.noHrCount >= 0 && data.noHrCount <= 2000)) &&
+        // Privilegierte Rollen- und Verknüpfungsfelder dürfen in Import-Jobs niemals vorkommen
+        !('role' in data) &&
+        !('isAdmin' in data) &&
+        !('coachId' in data) &&
+        !('trainerVerified' in data);
+    }
+
     // ===============================================================
     // Security Rules
     // ===============================================================
@@ -439,6 +488,15 @@ service cloud.firestore {
         allow read: if isOwner(userId) || (isAuthenticated() && isCoachForActivities(userId));
         allow create, update: if (isOwner(userId) || (isAuthenticated() && isCoachForActivities(userId))) &&
           isValidDiagnosticsDoc(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      // Bulk-Upload-Import-Jobs (`users/{userId}/importJobs/{jobId}`):
+      // Ausschließlich der betroffene Athlet darf eigene Import-Jobs starten, lesen,
+      // validiert aktualisieren oder löschen; Trainer und Fremdnutzer sind strikt gesperrt.
+      match /importJobs/{jobId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidImportJobDoc(request.resource.data);
         allow delete: if isOwner(userId);
       }
 

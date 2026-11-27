@@ -18,6 +18,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
+import '../../activities/screens/v2_bulk_import_and_garmin_history_screen.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
@@ -664,6 +665,39 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                   const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
+                          if (!widget.readOnly) ...[
+                            const SizedBox(height: 10),
+                            // 4b. Direktzugang zu Bulk-Upload (300+) & History Garmin Sync (Phase 2.3)
+                            OutlinedButton.icon(
+                              key: const Key(
+                                'v2_profile_open_bulk_import_button',
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const V2BulkImportAndGarminHistoryScreen(),
+                                  ),
+                                );
+                              },
+                              style: OutlinedButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                              ),
+                              icon: const Icon(
+                                Icons.upload_file_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                isEn
+                                    ? 'Bulk Upload (300+) & History Garmin Sync'
+                                    : 'Bulk-Upload (300+) & History Garmin Sync',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 12),
 
                           // 5. Speichern-Button (nur im bearbeitbaren Modus)

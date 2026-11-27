@@ -4,6 +4,7 @@ import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/metrics/term_resolver.dart';
+import '../../activities/screens/v2_bulk_import_and_garmin_history_screen.dart';
 import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../providers/analysis_providers.dart';
@@ -163,6 +164,83 @@ class AnalysisTabScreen extends ConsumerWidget {
                                 isEn
                                     ? 'HR (LTHR/%HRmax), Run VDOT, Bike FTP & LIT/MIT/HIT'
                                     : 'Puls (LTHR/%HFmax), Lauf-VDOT, Rad-FTP & LIT/MIT/HIT',
+                                style: AppTypography.label.copyWith(
+                                  color:
+                                      AppColors.secondaryText(isDark: isDark),
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_ios,
+                          size: 14,
+                          color: AppColors.primaryAccent(isDark: isDark),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+              // V2.0.0 Schnellzugriff: Bulk-Upload (300+) & History Garmin Sync (Phase 2.3)
+              if (isV2Enabled && athleteId == null)
+                InkWell(
+                  key: const Key('analysis_open_v2_bulk_import_card'),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            const V2BulkImportAndGarminHistoryScreen(),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBg(isDark: isDark),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.cardBorderFor(isDark: isDark),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryAccent(isDark: isDark)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.upload_file_rounded,
+                            color: AppColors.primaryAccent(isDark: isDark),
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isEn
+                                    ? 'Bulk Upload (300+) & History Sync'
+                                    : 'Bulk-Upload (300+) & History Sync',
+                                style: AppTypography.title.copyWith(
+                                  color: AppColors.primaryText(isDark: isDark),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isEn
+                                    ? 'Import 300+ .fit/.fit.gz files & historical Garmin backfill'
+                                    : '300+ .fit/.fit.gz-Dateien importieren & Garmin-Historie abrufen',
                                 style: AppTypography.label.copyWith(
                                   color:
                                       AppColors.secondaryText(isDark: isDark),

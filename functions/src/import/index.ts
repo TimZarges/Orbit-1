@@ -4,6 +4,7 @@ import * as logger from "firebase-functions/logger";
 import { parseActivityAndSave } from "./activityParser";
 
 export * from "./activityParser";
+export * from "./bulkImport";
 export * from "./deleteActivity";
 export * from "./garmin";
 

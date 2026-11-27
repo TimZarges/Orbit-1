@@ -458,6 +458,7 @@ export const exportAccount = onCall(async (request) => {
     dailyMetricsSnapshot,
     thresholdSnapshot,
     diagnosticsSnapshot,
+    importJobsSnapshot,
     consentsSnapshot,
     activitiesSnapshot,
     athleteLinksSnapshot,
@@ -467,6 +468,7 @@ export const exportAccount = onCall(async (request) => {
     userRef.collection("dailyMetrics").get(),
     userRef.collection("thresholdHistory").get(),
     userRef.collection("diagnostics").get(),
+    userRef.collection("importJobs").get(),
     userRef.collection("consents").get(),
     db.collection("activities").where("athleteId", "==", uid).limit(500).get(),
     db.collection("coachLinks").where("athleteId", "==", uid).get(),
@@ -489,6 +491,12 @@ export const exportAccount = onCall(async (request) => {
   const diagnostics: Record<string, unknown> = {};
   diagnosticsSnapshot.forEach((doc) => {
     diagnostics[doc.id] = sanitizeExportValue(doc.data());
+  });
+
+  // Bulk-Import-Statusprotokolle (Phase 2.3, Art. 20 DSGVO)
+  const importJobs: Record<string, unknown> = {};
+  importJobsSnapshot.forEach((doc) => {
+    importJobs[doc.id] = sanitizeExportValue(doc.data());
   });
 
   // Einwilligungs-Protokoll (Art. 7 / Art. 9 DSGVO)
@@ -525,6 +533,7 @@ export const exportAccount = onCall(async (request) => {
     dailyMetrics,
     thresholdHistory,
     diagnostics,
+    importJobs,
   };
 });
 

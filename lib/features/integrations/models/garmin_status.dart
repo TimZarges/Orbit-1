@@ -52,6 +52,27 @@ class GarminStatus {
   /// Ziel-Zeitraum des angeforderten Backfills in Tagen.
   final int targetDays;
 
+  /// Aktueller Status-Code des historischen Backfills (`IDLE`, `IN_PROGRESS`, `COMPLETED`, `RATE_LIMITED`, `SIMULATED_COMPLETED`).
+  final String backfillState;
+
+  /// Anzahl bereits abgeschlossener 30-Tage-Fenster im historischen Sync.
+  final int backfillCompletedWindows;
+
+  /// Gesamtanzahl der 30-Tage-Fenster im historischen Sync.
+  final int backfillTotalWindows;
+
+  /// Startzeitpunkt des historischen Backfill-Zeitraums.
+  final DateTime? backfillFrom;
+
+  /// Endzeitpunkt des historischen Backfill-Zeitraums.
+  final DateTime? backfillTo;
+
+  /// Optionale Hinweise zum Backfill (z. B. Rate-Limit-Hinweis oder Emulator-Simulation).
+  final String? backfillNotes;
+
+  /// `true`, wenn der Backfill lokal im Emulator simuliert wurde.
+  final bool isBackfillSimulated;
+
   /// Verständliche Fehlermeldung bei Verbindungs- oder Sync-Problemen.
   final String? errorMessage;
 
@@ -68,6 +89,13 @@ class GarminStatus {
     this.receivedActivities = 0,
     this.receivedHealthDays = 0,
     this.targetDays = 90,
+    this.backfillState = 'IDLE',
+    this.backfillCompletedWindows = 0,
+    this.backfillTotalWindows = 0,
+    this.backfillFrom,
+    this.backfillTo,
+    this.backfillNotes,
+    this.isBackfillSimulated = false,
     this.errorMessage,
   });
 
@@ -107,12 +135,19 @@ class GarminStatus {
     }
 
     final backfillData = data['backfill'] as Map<String, dynamic>?;
-    final isBackfill = backfillData?['state'] == 'IN_PROGRESS';
+    final backfillState = (backfillData?['state'] as String?) ?? 'IDLE';
+    final isBackfill = backfillState == 'IN_PROGRESS';
     final receivedActivities =
         (backfillData?['receivedActivities'] as num?)?.toInt() ?? 0;
     final receivedHealthDays =
         (backfillData?['receivedHealthDays'] as num?)?.toInt() ?? 0;
     final targetDays = (backfillData?['targetDays'] as num?)?.toInt() ?? 90;
+    final completedWindows =
+        (backfillData?['completedWindows'] as num?)?.toInt() ?? 0;
+    final totalWindows =
+        (backfillData?['totalWindows'] as num?)?.toInt() ??
+            (backfillData?['chunksRequested'] as num?)?.toInt() ??
+            0;
 
     return GarminStatus(
       state: state,
@@ -126,6 +161,13 @@ class GarminStatus {
       receivedActivities: receivedActivities,
       receivedHealthDays: receivedHealthDays,
       targetDays: targetDays,
+      backfillState: backfillState,
+      backfillCompletedWindows: completedWindows,
+      backfillTotalWindows: totalWindows,
+      backfillFrom: _parseTimestamp(backfillData?['from']),
+      backfillTo: _parseTimestamp(backfillData?['to']),
+      backfillNotes: backfillData?['notes'] as String?,
+      isBackfillSimulated: backfillData?['simulated'] == true,
       errorMessage: data['errorMessage'] as String?,
     );
   }
