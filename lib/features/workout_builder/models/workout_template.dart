@@ -1,4 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'workout_block.dart';
+import 'workout_nutrition.dart';
 import 'workout_structure.dart';
 
 /// Repräsentiert eine Vorlage für eine strukturierte Trainingseinheit (`workoutTemplates/{templateId}`).
@@ -12,7 +14,7 @@ class WorkoutTemplate {
   /// Sichtbarkeit: PRIVATE, SHARED_WITH_MY_ATHLETES, PUBLIC.
   final String visibility;
 
-  /// Sportart: SWIM, BIKE, RUN, STRENGTH.
+  /// Sportart: TRIATHLON, SWIM, BIKE, RUN, STRENGTH.
   final String sport;
 
   /// Titel der Vorlage (z. B. "4x4 Schwellenintervalle").
@@ -23,6 +25,12 @@ class WorkoutTemplate {
 
   /// Strukturierte Intervalle (Schema v1).
   final WorkoutStructure structure;
+
+  /// Optionale Ernährungs- und Verpflegungshinweise zur Einheit (Phase 2.5).
+  final WorkoutNutrition? nutrition;
+
+  /// Optional gespeicherte geschätzte Gesamtdauer in Sekunden (Phase 2.5).
+  final int? estimatedDurationSec;
 
   /// Tags für Filterung und Kategorisierung (z. B. ['Sweet Spot', 'FTP', 'Schwellenbereich']).
   final List<String> tags;
@@ -44,6 +52,8 @@ class WorkoutTemplate {
     required this.title,
     this.description,
     required this.structure,
+    this.nutrition,
+    this.estimatedDurationSec,
     this.tags = const [],
     this.isFavorite = false,
     this.createdAt,
@@ -53,6 +63,34 @@ class WorkoutTemplate {
   /// Prüft, ob die Vorlage vom Trainer mit seinen Athleten geteilt ist.
   bool get isSharedWithAthletes => visibility == 'SHARED_WITH_MY_ATHLETES';
 
+  /// Liefert die geschätzte Gesamtdauer in Sekunden (aus Feld oder aus den Blöcken summiert).
+  int get effectiveDurationSec {
+    if (estimatedDurationSec != null && estimatedDurationSec! > 0) {
+      return estimatedDurationSec!;
+    }
+    return estimateBlocksDurationSec(structure.blocks);
+  }
+
+  /// Summiert rekursiv die geschätzte Dauer aller Blöcke einer Vorlage in Sekunden.
+  static int estimateBlocksDurationSec(List<WorkoutBlock> blocks) {
+    var total = 0;
+    for (final block in blocks) {
+      if (block is StepBlock) {
+        if (block.target.durationSec != null && block.target.durationSec! > 0) {
+          total += block.target.durationSec!;
+        } else if (block.target.distanceM != null &&
+            block.target.distanceM! > 0) {
+          // Realistische Schätzung (~5:00 min/km bzw. ~1:40 min/100m als Vorschau)
+          total += ((block.target.distanceM! / 1000.0) * 300).round();
+        }
+      } else if (block is RepeatBlock) {
+        total += block.count * estimateBlocksDurationSec(block.blocks);
+      }
+    }
+    return total;
+  }
+
+  /// Erstellt eine Kopie der Vorlage mit gezielt aktualisierten Feldern.
   WorkoutTemplate copyWith({
     String? id,
     String? ownerId,
@@ -61,6 +99,9 @@ class WorkoutTemplate {
     String? title,
     String? description,
     WorkoutStructure? structure,
+    WorkoutNutrition? nutrition,
+    bool clearNutrition = false,
+    int? estimatedDurationSec,
     List<String>? tags,
     bool? isFavorite,
     DateTime? createdAt,
@@ -74,6 +115,8 @@ class WorkoutTemplate {
       title: title ?? this.title,
       description: description ?? this.description,
       structure: structure ?? this.structure,
+      nutrition: clearNutrition ? null : (nutrition ?? this.nutrition),
+      estimatedDurationSec: estimatedDurationSec ?? this.estimatedDurationSec,
       tags: tags ?? this.tags,
       isFavorite: isFavorite ?? this.isFavorite,
       createdAt: createdAt ?? this.createdAt,
@@ -83,6 +126,7 @@ class WorkoutTemplate {
 
   /// Konvertiert in eine Map für Firestore.
   Map<String, dynamic> toFirestore() {
+    final duration = effectiveDurationSec;
     return {
       'ownerId': ownerId,
       'visibility': visibility,
@@ -91,6 +135,9 @@ class WorkoutTemplate {
       if (description != null && description!.isNotEmpty)
         'description': description,
       'structure': structure.toJson(),
+      if (nutrition != null && nutrition!.hasContent)
+        'nutrition': nutrition!.toMap(),
+      if (duration > 0) 'estimatedDurationSec': duration,
       'tags': tags,
       'isFavorite': isFavorite,
       'createdAt': createdAt != null
@@ -122,6 +169,8 @@ class WorkoutTemplate {
       title: data['title'] as String? ?? 'Unbenannte Vorlage',
       description: data['description'] as String?,
       structure: struct,
+      nutrition: WorkoutNutrition.fromDynamic(data['nutrition']),
+      estimatedDurationSec: (data['estimatedDurationSec'] as num?)?.round(),
       tags: tagsList,
       isFavorite: data['isFavorite'] as bool? ?? false,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),

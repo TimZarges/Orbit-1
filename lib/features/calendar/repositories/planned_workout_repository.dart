@@ -31,6 +31,21 @@ class PlannedWorkoutRepository {
     await _collection.doc(workoutId).delete();
   }
 
+  /// Markiert eine Einheit als erledigt (COMPLETED, optional ohne verknüpfte Aktivität).
+  Future<void> markCompleted(
+    String workoutId, {
+    String? completedActivityId,
+  }) async {
+    await _collection.doc(workoutId).update({
+      'status': 'COMPLETED',
+      if (completedActivityId != null && completedActivityId.isNotEmpty) ...{
+        'activityId': completedActivityId,
+        'completedActivityId': completedActivityId,
+      },
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   /// Markiert eine Einheit als übersprungen (SKIPPED).
   Future<void> markSkipped(String workoutId) async {
     await _collection.doc(workoutId).update({
@@ -44,6 +59,7 @@ class PlannedWorkoutRepository {
     await _collection.doc(workoutId).update({
       'status': 'PLANNED',
       'activityId': FieldValue.delete(),
+      'completedActivityId': FieldValue.delete(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -61,6 +77,7 @@ class PlannedWorkoutRepository {
     batch.update(workoutRef, {
       'status': 'COMPLETED',
       'activityId': activityId,
+      'completedActivityId': activityId,
       'updatedAt': FieldValue.serverTimestamp(),
     });
 
@@ -86,6 +103,7 @@ class PlannedWorkoutRepository {
     batch.update(workoutRef, {
       'status': 'PLANNED',
       'activityId': FieldValue.delete(),
+      'completedActivityId': FieldValue.delete(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
 

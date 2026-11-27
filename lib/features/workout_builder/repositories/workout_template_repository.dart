@@ -108,6 +108,23 @@ class WorkoutTemplateRepository {
     return toSave;
   }
 
+  /// Dupliziert eine bestehende Vorlage als eigenständige Kopie in Firestore.
+  Future<WorkoutTemplate> duplicateTemplate(
+    WorkoutTemplate source, {
+    required String ownerId,
+    String suffix = ' (Kopie)',
+  }) async {
+    final copy = source.copyWith(
+      id: '',
+      ownerId: ownerId,
+      title: '${source.title}$suffix',
+      isFavorite: false,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+    return createTemplate(copy);
+  }
+
   /// Aktualisiert eine bestehende Vorlage.
   Future<void> updateTemplate(WorkoutTemplate template) async {
     await _collection.doc(template.id).update(template.toFirestore());

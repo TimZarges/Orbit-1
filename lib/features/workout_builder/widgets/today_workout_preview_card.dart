@@ -1,3 +1,10 @@
+/// Datei-Header: `lib/features/workout_builder/widgets/today_workout_preview_card.dart`
+/// Zweck: Visuelle Block-Vorschau-Karte für geplante Trainings auf dem V2-„Heute“-Tab
+/// mit proportionalen Z1–Z7-Zonenbalken, Schwellen-Zielbereich, Verpflegungshinweis
+/// und Soll-/Ist-Ampel — strikt gemäß `docs/design/COLOR_SYSTEM_V1.md` (Light & Dark).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/workout_builder/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../calendar/domain/workout_block_extractor.dart';
@@ -5,21 +12,37 @@ import '../../calendar/domain/workout_compliance_evaluator.dart';
 import '../../calendar/models/planned_workout.dart';
 import '../domain/workout_calculator.dart';
 
-/// Visuelle Block-Vorschau-Karte für das heutige Training auf dem „Heute“-Tab.
+/// Visuelle Block-Vorschau-Karte für das heutige geplante Training auf dem V2-„Heute“-Tab.
 ///
-/// Zeigt:
-/// - Titel, Sportart, geplante Dauer und Belastung (TSS)
-/// - Konkrete Schwellenwerte (z. B. 95–100 % FTP = 320–337 W bei FTP 337 W)
-/// - Visuelles Stufen-Balkendiagramm der Workout-Blöcke
-/// - Soll-/Ist-Erfüllungs-Ampel bei absolvierten Einheiten (Grün <= 15 %, Gelb 15–35 %, Rot > 35 %)
+/// Was: Zeigt Titel, Sportart, geplante Dauer, Belastung, optionale Zielwerte,
+/// Ernährungs-/Verpflegungshinweise und das proportionale Z1–Z7-Balkenprofil
+/// (klar unterscheidbar von absolvierten Trainingseinheiten).
+/// Warum: Nutzt durchgängig die Brightness-abhängigen Tokens aus [AppColors], sodass
+/// im Light Mode Logo-Navy (`#001F47`) und im Dark Mode Logo-Volt (`#CDFB17`) als
+/// Akzent wirken, während Sportarten & Z1–Z7 markenunabhängig bleiben.
 class TodayWorkoutPreviewCard extends StatelessWidget {
+  /// Die darzustellende geplante Trainingseinheit.
   final PlannedWorkout workout;
+
+  /// Optionale FTP in Watt für Rad-Zielwerte.
   final num? ftpWatts;
+
+  /// Optionale LTHR/FTHR in bpm für Lauf-Zielwerte.
   final num? fthrBpm;
+
+  /// Optionale tatsächliche Dauer in Sekunden für den Soll-/Ist-Abgleich.
   final int? actualDurationSec;
+
+  /// Optionale tatsächliche Belastung für den Soll-/Ist-Abgleich.
   final double? actualLoad;
+
+  /// Sprachcode (`de` oder `en`).
+  final String languageCode;
+
+  /// Optionaler Tipp-Handler zum Öffnen der Detailansicht.
   final VoidCallback? onTap;
 
+  /// Erstellt eine [TodayWorkoutPreviewCard].
   const TodayWorkoutPreviewCard({
     super.key,
     required this.workout,
@@ -27,13 +50,24 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
     this.fthrBpm,
     this.actualDurationSec,
     this.actualLoad,
+    this.languageCode = 'de',
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final sportColor = _getSportColor(workout.sport);
-    final blocks = _extractBlocks();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isEn = languageCode == 'en';
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final sportColor =
+        AppColors.resolveSportColor(workout.sport, isDark: isDark);
+
+    final blocks = _extractBlocks(isDark: isDark);
     final targetLabel = _formatTargetIntensity(workout, ftpWatts, fthrBpm);
 
     // Soll-/Ist-Ampel evaluieren falls abgeschlossen oder Ist-Werte vorhanden
@@ -50,13 +84,14 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
     }
 
     return Container(
+      key: Key('today_planned_workout_card_${workout.id}'),
       decoration: BoxDecoration(
-        color: const Color(0xFF002A5C), // Navy Card
+        color: cardBg,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: compliance != null
-              ? compliance.statusColor.withValues(alpha: 0.6)
-              : const Color(0xFF003D82),
+              ? compliance.statusColor.withValues(alpha: 0.55)
+              : borderColor,
           width: compliance != null ? 1.5 : 1.0,
         ),
       ),
@@ -70,17 +105,20 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Kopfzeile: Sportart-Icon, Titel & Status/Ampel-Badge
+                // Kopfzeile: Sportart-Icon, Titel & Geplant/Ampel-Badge
                 Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: sportColor.withValues(alpha: 0.2),
+                        color: sportColor.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(_getSportIcon(workout.sport),
-                          color: sportColor, size: 20,),
+                      child: Icon(
+                        _getSportIcon(workout.sport),
+                        color: sportColor,
+                        size: 20,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -89,8 +127,8 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                         children: [
                           Text(
                             workout.title,
-                            style: const TextStyle(
-                              color: AppColors.white,
+                            style: TextStyle(
+                              color: primaryText,
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
                             ),
@@ -101,8 +139,8 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                           Text(
                             '${workout.formattedDuration}'
                             '${workout.plannedLoad != null ? " · ${workout.plannedLoad!.round()} Load" : ""}',
-                            style: const TextStyle(
-                              color: Colors.white70,
+                            style: TextStyle(
+                              color: secondaryText,
                               fontSize: 12,
                             ),
                           ),
@@ -114,19 +152,22 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                     else
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4,),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
-                          color: AppColors.volt.withValues(alpha: 0.15),
+                          color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                              color: AppColors.volt.withValues(alpha: 0.5),),
+                            color: accent.withValues(alpha: 0.45),
+                          ),
                         ),
-                        child: const Text(
-                          'GEPLANT',
+                        child: Text(
+                          isEn ? 'PLANNED' : 'GEPLANT',
                           style: TextStyle(
-                            color: AppColors.volt,
+                            color: accent,
                             fontSize: 10,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w800,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -136,25 +177,25 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
-                // Konkrete Zielwert-Berechnung (z. B. 95-100% FTP = 320-337 W)
+                // Konkrete Zielwert-Berechnung (z. B. 95-105% FTP)
                 if (targetLabel.isNotEmpty) ...[
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: AppColors.navy,
+                      color: subtleBg,
                       borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: borderColor),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.speed,
-                            size: 14, color: AppColors.volt,),
+                        Icon(Icons.speed, size: 14, color: accent),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             targetLabel,
-                            style: const TextStyle(
-                              color: AppColors.volt,
+                            style: TextStyle(
+                              color: primaryText,
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
@@ -163,11 +204,44 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                 ],
 
-                // Visuelles Stufen-Balkendiagramm der Trainingsblöcke
-                _buildBlockProfileBar(blocks),
+                // Visuelles Stufen-Balkendiagramm der Trainingsblöcke (Z1–Z7)
+                _buildBlockProfileBar(
+                  blocks,
+                  isDark: isDark,
+                  subtleBg: subtleBg,
+                  borderColor: borderColor,
+                ),
+
+                // Optionaler kompakter Verpflegungshinweis
+                if (workout.nutrition != null &&
+                    workout.nutrition!.hasContent) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.local_drink_outlined,
+                        size: 14,
+                        color: secondaryText,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          workout.nutrition!.formattedSummary(isEn: isEn),
+                          style: TextStyle(
+                            color: secondaryText,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
 
                 // Detaillierter Erfüllungs-Hinweis bei Abschluss
                 if (compliance != null) ...[
@@ -190,7 +264,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                           style: TextStyle(
                             color: compliance.statusColor,
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -205,11 +279,12 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
     );
   }
 
+  /// Rendert das Soll-/Ist-Ampel-Badge bei abgeschlossener Einheit.
   Widget _buildComplianceBadge(WorkoutComplianceResult compliance) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: compliance.statusColor.withValues(alpha: 0.2),
+        color: compliance.statusColor.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: compliance.statusColor),
       ),
@@ -239,69 +314,81 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
     );
   }
 
-  Widget _buildBlockProfileBar(List<_PreviewBlock> blocks) {
+  /// Rendert die proportionale Z1–Z7 Block-Vorschau ohne Markenfarben.
+  Widget _buildBlockProfileBar(
+    List<_PreviewBlock> blocks, {
+    required bool isDark,
+    required Color subtleBg,
+    required Color borderColor,
+  }) {
     if (blocks.isEmpty) {
       return Container(
         height: 28,
         decoration: BoxDecoration(
-          color: AppColors.navy,
+          color: subtleBg,
           borderRadius: BorderRadius.circular(6),
         ),
         alignment: Alignment.center,
-        child: const Text(
+        child: Text(
           'Grundlageneinheit (GA1)',
-          style: TextStyle(color: Colors.white60, fontSize: 11),
+          style: TextStyle(
+            color: AppColors.secondaryText(isDark: isDark),
+            fontSize: 11,
+          ),
         ),
       );
     }
 
     final totalDuration = blocks.fold<int>(0, (sum, b) => sum + b.durationSec);
 
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFF001F47), // Deep Navy
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF003D82)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: blocks.map((b) {
-          final flex = totalDuration > 0
-              ? ((b.durationSec / totalDuration) * 100).round().clamp(1, 100)
-              : 1;
-          final heightFraction = (b.zone / 7.0).clamp(0.28, 1.0);
+    return RepaintBoundary(
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        decoration: BoxDecoration(
+          color: subtleBg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: blocks.map((b) {
+            final flex = totalDuration > 0
+                ? ((b.durationSec / totalDuration) * 100).round().clamp(1, 100)
+                : 1;
+            final heightFraction = (b.zone / 7.0).clamp(0.28, 1.0);
 
-          return Expanded(
-            flex: flex,
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 1),
-              height: 38 * heightFraction,
-              decoration: BoxDecoration(
-                color: b.color,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(3)),
+            return Expanded(
+              flex: flex,
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 1),
+                height: 38 * heightFraction,
+                decoration: BoxDecoration(
+                  color: b.color,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(3)),
+                ),
+                alignment: Alignment.center,
+                child: flex > 10
+                    ? Text(
+                        'Z${b.zone}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    : null,
               ),
-              alignment: Alignment.center,
-              child: flex > 10
-                  ? Text(
-                      'Z${b.zone}',
-                      style: TextStyle(
-                        color: b.zone >= 4 ? Colors.black : Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    )
-                  : null,
-            ),
-          );
-        }).toList(),
+            );
+          }).toList(),
+        ),
       ),
     );
   }
 
-  List<_PreviewBlock> _extractBlocks() {
+  /// Extrahiert alle Workout-Blöcke mit exakten Light-/Dark-Zonenfarben.
+  List<_PreviewBlock> _extractBlocks({required bool isDark}) {
     final extracted = WorkoutBlockExtractor.extractSteps(
       workout,
       thresholds: AthleteThresholds(
@@ -318,21 +405,36 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
       final main = duration - warmup - cooldown;
 
       return [
-        _PreviewBlock(durationSec: warmup, zone: 1, color: AppColors.zone1),
-        _PreviewBlock(durationSec: main, zone: 2, color: AppColors.zone2),
-        _PreviewBlock(durationSec: cooldown, zone: 1, color: AppColors.zone1),
+        _PreviewBlock(
+          durationSec: warmup,
+          zone: 1,
+          color: AppColors.zoneColor(1, isDark: isDark),
+        ),
+        _PreviewBlock(
+          durationSec: main,
+          zone: 2,
+          color: AppColors.zoneColor(2, isDark: isDark),
+        ),
+        _PreviewBlock(
+          durationSec: cooldown,
+          zone: 1,
+          color: AppColors.zoneColor(1, isDark: isDark),
+        ),
       ];
     }
 
     return extracted
-        .map((s) => _PreviewBlock(
-              durationSec: s.durationSec,
-              zone: s.zone,
-              color: s.color,
-            ),)
+        .map(
+          (s) => _PreviewBlock(
+            durationSec: s.durationSec,
+            zone: s.zone,
+            color: AppColors.zoneColor(s.zone, isDark: isDark),
+          ),
+        )
         .toList();
   }
 
+  /// Formatiert den Ziel-Intensitätsbereich anhand der hinterlegten FTP/LTHR.
   String _formatTargetIntensity(PlannedWorkout workout, num? ftp, num? fthr) {
     if (workout.sport == 'BIKE' && ftp != null && ftp > 0) {
       if (workout.title.toLowerCase().contains('intervall') ||
@@ -354,21 +456,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
     return '';
   }
 
-  Color _getSportColor(String sport) {
-    switch (sport.toUpperCase()) {
-      case 'BIKE':
-        return AppColors.sportBike;
-      case 'RUN':
-        return AppColors.sportRun;
-      case 'SWIM':
-        return AppColors.sportSwim;
-      case 'STRENGTH':
-        return AppColors.sportStrength;
-      default:
-        return const Color(0xFF94A3B8);
-    }
-  }
-
+  /// Liefert das Disziplin-Icon.
   IconData _getSportIcon(String sport) {
     switch (sport.toUpperCase()) {
       case 'BIKE':
@@ -379,12 +467,15 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
         return Icons.pool;
       case 'STRENGTH':
         return Icons.fitness_center;
+      case 'TRIATHLON':
+        return Icons.sports_score;
       default:
         return Icons.sports;
     }
   }
 }
 
+/// Internes Datenobjekt für einen proportionalen Vorschaublock.
 class _PreviewBlock {
   final int durationSec;
   final int zone;

@@ -1,3 +1,10 @@
+/// Datei-Header: `lib/features/calendar/widgets/workout_card.dart`
+/// Zweck: Einheitliche, wiederverwendbare Karte für geplante Trainingseinheiten
+/// im Kalender (Woche, Monat, Liste) mit proportionaler Z1–Z7-Mini-Block-Vorschau,
+/// Ernährungs-Badge und strikter `COLOR_SYSTEM_V1.md`-Treue (Light & Dark Mode).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/calendar/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/utils/orbit_date_formatter.dart';
@@ -6,20 +13,23 @@ import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../domain/workout_block_extractor.dart';
 import '../models/planned_workout.dart';
 
-/// Einheitliche, wiederverwendbare Karte für geplante Trainingseinheiten im Kalender (Phase 37.1).
+/// Einheitliche, wiederverwendbare Karte für geplante Trainingseinheiten im Kalender.
 ///
-/// Folgt dem ORBIT Design-System (`#002A5C` Navy Card, `#003D82` Rahmen, linksbündiger
-/// Disziplin-Farbstreifen) und rendert für JEDE Einheit eine konsistente Mini-Block-Vorschau.
+/// Was: Stellt geplante Einheiten klar unterscheidbar von absolvierten Aktivitäten
+/// dar — mit Sportart-Farbstreifen (markenunabhängig), Status-Badge (`Geplant`,
+/// `Erledigt`, `Übersprungen`), Dauer, Verpflegungshinweis und Z1–Z7-Mini-Vorschau.
+/// Warum: Vollständig kompatibel mit Light & Dark Mode gemäß `COLOR_SYSTEM_V1.md`.
 class WorkoutCard extends StatelessWidget {
   /// Das anzuzeigende geplante Workout.
   final PlannedWorkout workout;
 
-  /// Optionaler Klick-Handler (z. B. zum Öffnen des WorkoutDetailSheet).
+  /// Optionaler Klick-Handler (z. B. zum Öffnen des [WorkoutDetailSheet]).
   final VoidCallback? onTap;
 
   /// Ob das Datum zusätzlich angezeigt werden soll (z. B. in Listenansichten).
   final bool showDate;
 
+  /// Erstellt eine [WorkoutCard].
   const WorkoutCard({
     super.key,
     required this.workout,
@@ -31,35 +41,37 @@ class WorkoutCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final sportColor = _getSportColor(workout.sport);
+    final sportColor =
+        AppColors.resolveSportColor(workout.sport, isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final cardBorder = AppColors.cardBorderFor(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
 
-    Color statusBadgeColor;
-    String statusText;
-    IconData statusIcon;
+    final Color statusBadgeColor;
+    final String statusText;
+    final IconData statusIcon;
 
     if (workout.isCompleted) {
-      statusBadgeColor = const Color(0xFF10B981);
+      statusBadgeColor = AppColors.statusSuccess(isDark: isDark);
       statusText = 'Erledigt';
       statusIcon = Icons.check_circle_outline;
     } else if (workout.isSkipped) {
-      statusBadgeColor = const Color(0xFF94A3B8);
+      statusBadgeColor = secondaryText;
       statusText = 'Übersprungen';
       statusIcon = Icons.cancel_outlined;
     } else {
-      statusBadgeColor = const Color(0xFFF59E0B);
+      statusBadgeColor = AppColors.statusWarning(isDark: isDark);
       statusText = 'Geplant';
       statusIcon = Icons.schedule;
     }
-
-    // Einheitliches ORBIT Card-Styling (Navy #002A5C)
-    final cardBg = isDark ? const Color(0xFF002A5C) : Colors.white;
-    final cardBorder =
-        isDark ? const Color(0xFF003D82) : const Color(0xFFE2E8F0);
 
     // Blöcke für die Mini-Vorschau extrahieren
     final extractedSteps = WorkoutBlockExtractor.extractSteps(workout);
 
     return Container(
+      key: Key('calendar_planned_workout_card_${workout.id}'),
       margin: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
         color: cardBg,
@@ -76,7 +88,7 @@ class WorkoutCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Links-bündiger Disziplin-Farbbalken
+                // Linksbündiger, markenunabhängiger Disziplin-Farbbalken
                 Container(width: 4, color: sportColor),
                 Expanded(
                   child: Padding(
@@ -86,8 +98,11 @@ class WorkoutCard extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            Icon(_getSportIcon(workout.sport),
-                                size: 16, color: sportColor,),
+                            Icon(
+                              _getSportIcon(workout.sport),
+                              size: 16,
+                              color: sportColor,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               workout.sport,
@@ -100,27 +115,31 @@ class WorkoutCard extends StatelessWidget {
                               const SizedBox(width: 8),
                               Text(
                                 OrbitDateFormatter.formatDateString(
-                                    workout.localDate,),
+                                  workout.localDate,
+                                ),
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B),
+                                  color: secondaryText,
                                 ),
                               ),
                             ],
                             const Spacer(),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2,),
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
-                                color: statusBadgeColor.withValues(alpha: 0.15),
+                                color: statusBadgeColor.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(statusIcon,
-                                      size: 12, color: statusBadgeColor,),
+                                  Icon(
+                                    statusIcon,
+                                    size: 12,
+                                    color: statusBadgeColor,
+                                  ),
                                   const SizedBox(width: 4),
                                   Text(
                                     statusText,
@@ -140,7 +159,7 @@ class WorkoutCard extends StatelessWidget {
                           workout.title,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: isDark ? AppColors.white : AppColors.navy,
+                            color: primaryText,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -152,38 +171,62 @@ class WorkoutCard extends StatelessWidget {
                               workout.formattedDuration,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? const Color(0xFFCBD5E1)
-                                    : const Color(0xFF475569),
+                                color: primaryText,
                               ),
                             ),
                             if (workout.formattedDistance != null) ...[
-                              const Text(' · '),
+                              Text(' · ', style: TextStyle(color: secondaryText)),
                               Text(
                                 workout.formattedDistance!,
                                 style: theme.textTheme.bodySmall?.copyWith(
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B),
+                                  color: secondaryText,
                                 ),
                               ),
                             ],
                             if (workout.plannedLoad != null) ...[
-                              const Text(' · '),
+                              Text(' · ', style: TextStyle(color: secondaryText)),
                               Text(
                                 '${workout.plannedLoad!.toStringAsFixed(0)} Load',
                                 style: theme.textTheme.bodySmall?.copyWith(
-                                  color: isDark
-                                      ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF64748B),
+                                  color: secondaryText,
                                 ),
                               ),
                             ],
                           ],
                         ),
+                        if (workout.nutrition != null &&
+                            workout.nutrition!.hasContent) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.local_drink_outlined,
+                                size: 12,
+                                color: secondaryText,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  workout.nutrition!
+                                      .formattedSummary(isEn: false),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: secondaryText,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 8),
-                        // Konsistente Mini-Blockleiste
-                        _buildMiniBlockBar(extractedSteps),
+                        // Konsistente Z1–Z7 Mini-Blockleiste
+                        _buildMiniBlockBar(
+                          extractedSteps,
+                          isDark: isDark,
+                          subtleBg: subtleBg,
+                        ),
                       ],
                     ),
                   ),
@@ -196,11 +239,14 @@ class WorkoutCard extends StatelessWidget {
     );
   }
 
-  /// Baut einen farbkodierten Mini-Blockbalken, der die Struktur des Workouts visualisiert.
-  Widget _buildMiniBlockBar(List<ExtractedWorkoutStep> steps) {
+  /// Baut einen farbkodierten Z1–Z7 Mini-Blockbalken, der die Struktur des Workouts visualisiert.
+  Widget _buildMiniBlockBar(
+    List<ExtractedWorkoutStep> steps, {
+    required bool isDark,
+    required Color subtleBg,
+  }) {
     if (steps.isEmpty) return const SizedBox.shrink();
 
-    // Falls ein klassisches WorkoutProfileChart verfügbar ist, bevorzugen wir dies
     if (workout.structure != null) {
       try {
         final struct = WorkoutStructure.migrateStructure(workout.structure!);
@@ -208,58 +254,41 @@ class WorkoutCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
           child: WorkoutProfileChart(
             structure: struct,
-            height: 18,
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+            height: 22,
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           ),
         );
       } catch (_) {}
     }
 
-    // Konsistente dynamische Segment-Vorschau aus den extrahierten Schritten
     final totalDuration = steps.fold<int>(0, (sum, s) => sum + s.durationSec);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(3),
-      child: Container(
-        height: 18,
-        color: const Color(0xFF001F47),
-        padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: steps.map((s) {
-            final flexVal = totalDuration > 0
-                ? ((s.durationSec / totalDuration) * 100).round().clamp(1, 100)
-                : 1;
-            final heightFraction = (s.zone / 7.0).clamp(0.28, 1.0);
-            return Expanded(
-              flex: flexVal,
-              child: Container(
-                height: 16 * heightFraction,
-                color: s.color,
-                margin: const EdgeInsets.symmetric(horizontal: 0.5),
-              ),
-            );
-          }).toList(),
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: Container(
+          height: 20,
+          color: subtleBg,
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: steps.map((s) {
+              final flexVal = totalDuration > 0
+                  ? ((s.durationSec / totalDuration) * 100).round().clamp(1, 100)
+                  : 1;
+              final heightFraction = (s.zone / 7.0).clamp(0.28, 1.0);
+              return Expanded(
+                flex: flexVal,
+                child: Container(
+                  height: 16 * heightFraction,
+                  color: AppColors.zoneColor(s.zone, isDark: isDark),
+                  margin: const EdgeInsets.symmetric(horizontal: 0.5),
+                ),
+              );
+            }).toList(),
+          ),
         ),
       ),
     );
-  }
-
-  /// Liefert die Primärfarbe für die jeweilige Sportart.
-  Color _getSportColor(String sport) {
-    switch (sport.toUpperCase()) {
-      case 'SWIM':
-        return AppColors.sportSwim;
-      case 'BIKE':
-        return AppColors.sportBike;
-      case 'RUN':
-        return AppColors.sportRun;
-      case 'STRENGTH':
-        return AppColors.sportStrength;
-      case 'TRIATHLON':
-        return AppColors.volt;
-      default:
-        return AppColors.navyLight;
-    }
   }
 
   /// Liefert das Disziplin-Icon.
@@ -274,7 +303,7 @@ class WorkoutCard extends StatelessWidget {
       case 'STRENGTH':
         return Icons.fitness_center;
       case 'TRIATHLON':
-        return Icons.layers;
+        return Icons.sports_score;
       default:
         return Icons.sports;
     }

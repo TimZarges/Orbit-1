@@ -28,6 +28,12 @@ class FakePlannedWorkoutRepository implements PlannedWorkoutRepository {
   Future<void> markPlanned(String workoutId) async {}
 
   @override
+  Future<void> markCompleted(
+    String workoutId, {
+    String? completedActivityId,
+  }) async {}
+
+  @override
   Future<void> linkActivity({
     required String workoutId,
     required String activityId,

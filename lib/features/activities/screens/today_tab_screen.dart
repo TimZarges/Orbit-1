@@ -33,6 +33,7 @@ import '../../home/widgets/home_hero_card.dart';
 import '../../home/widgets/home_recent_activity_card.dart';
 import '../../home/widgets/race_countdown_card.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../../workout_builder/widgets/today_workout_preview_card.dart';
 import '../models/activity.dart';
 import '../providers/activities_provider.dart';
 import '../providers/activity_upload_provider.dart';
@@ -395,6 +396,38 @@ class TodayTabScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Phase 2.5: Geplantes heutiges Training des Coaches im V2-Modus (klar getrennt von absolvierten Einheiten)
+                  if (isV2Enabled &&
+                      !isV3Enabled &&
+                      data.todayPlannedWorkout != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        lang == 'en'
+                            ? 'Planned for Today'
+                            : 'Heute geplant',
+                        key: const Key('v2_today_planned_section_title'),
+                        style: AppTypography.label.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.secondaryText(
+                            isDark: Theme.of(context).brightness ==
+                                Brightness.dark,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.p16),
+                      child: TodayWorkoutPreviewCard(
+                        workout: data.todayPlannedWorkout!,
+                        languageCode: lang,
+                        onTap: () => showWorkoutDetailSheet(
+                          context,
+                          data.todayPlannedWorkout!,
+                        ),
+                      ),
+                    ),
+                  ],
                   if (uploadState.isUploading)
                     _buildUploadProgressBanner(context, uploadState),
                   if (uploadState.error != null) ...[

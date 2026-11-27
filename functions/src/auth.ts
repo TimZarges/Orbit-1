@@ -355,11 +355,12 @@ export const deleteAccount = onCall(
     // Optionale Bereinigung blockiert niemals die Kontolöschung
   }
 
-  // 3. Top-Level Aktivitäten, geplante Trainings, Chats & Garmin-Mappings bereinigen
+  // 3. Top-Level Aktivitäten, geplante Trainings, Trainings-Vorlagen, Chats & Garmin-Mappings bereinigen
   await Promise.all([
     deleteQueryInBatches(db.collection("activities").where("athleteId", "==", uid)),
     deleteQueryInBatches(db.collection("plannedWorkouts").where("athleteId", "==", uid)),
     deleteQueryInBatches(db.collection("plannedWorkouts").where("coachId", "==", uid)),
+    deleteQueryInBatches(db.collection("workoutTemplates").where("ownerId", "==", uid)),
     deleteQueryInBatches(db.collection("garminUsers").where("uid", "==", uid)),
     deleteQueryInBatches(db.collection("betaFeedback").where("userId", "==", uid)),
   ]);
@@ -463,6 +464,9 @@ export const exportAccount = onCall(async (request) => {
     activitiesSnapshot,
     athleteLinksSnapshot,
     coachLinksSnapshot,
+    workoutTemplatesSnapshot,
+    athletePlannedSnapshot,
+    coachPlannedSnapshot,
   ] = await Promise.all([
     userRef.get(),
     userRef.collection("dailyMetrics").get(),
@@ -473,6 +477,9 @@ export const exportAccount = onCall(async (request) => {
     db.collection("activities").where("athleteId", "==", uid).limit(500).get(),
     db.collection("coachLinks").where("athleteId", "==", uid).get(),
     db.collection("coachLinks").where("coachId", "==", uid).get(),
+    db.collection("workoutTemplates").where("ownerId", "==", uid).limit(500).get(),
+    db.collection("plannedWorkouts").where("athleteId", "==", uid).limit(500).get(),
+    db.collection("plannedWorkouts").where("coachId", "==", uid).limit(500).get(),
   ]);
 
   // Health-Daten (dailyMetrics, Art. 20 DSGVO Datenübertragbarkeit)
@@ -524,10 +531,33 @@ export const exportAccount = onCall(async (request) => {
     })
   );
 
+  // Trainings-Vorlagen (Phase 2.5, Art. 20 DSGVO)
+  const workoutTemplates = workoutTemplatesSnapshot.docs.map((doc) =>
+    sanitizeExportValue({
+      id: doc.id,
+      ...doc.data(),
+    })
+  );
+
+  // Geplante Trainingseinheiten als Athlet oder Coach (Phase 2.5, dedupliziert nach ID)
+  const plannedMap = new Map<string, unknown>();
+  for (const doc of [...athletePlannedSnapshot.docs, ...coachPlannedSnapshot.docs]) {
+    plannedMap.set(
+      doc.id,
+      sanitizeExportValue({
+        id: doc.id,
+        ...doc.data(),
+      })
+    );
+  }
+  const plannedWorkouts = Array.from(plannedMap.values());
+
   return {
     exportedAt: new Date().toISOString(),
     userData: sanitizeExportValue(userDoc.data() || {}),
     activities,
+    plannedWorkouts,
+    workoutTemplates,
     coachLinks,
     consents,
     dailyMetrics,

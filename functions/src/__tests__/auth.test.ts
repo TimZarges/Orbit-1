@@ -190,4 +190,32 @@ describe("sanitizeExportValue (Art. 20 DSGVO Datenschutz-Filter)", () => {
     expect(cleaned.nested.sport).toBe("TRIATHLON");
     expect(cleaned.nested.createdAt).toBe("2026-11-19T08:00:00.000Z");
   });
+
+  it("erhält Trainingsvorlagen und geplante Trainings inkl. nutrition im Art.-20-Export sauber", () => {
+    const cleaned = sanitizeExportValue({
+      workoutTemplates: [
+        {
+          id: "tpl_1",
+          title: "4x4 Schwelle",
+          sport: "BIKE",
+          nutrition: { carbsGramsPerHour: 75, fluidsMlPerHour: 700, notes: "Iso" },
+          oauthToken: "must_be_removed",
+        },
+      ],
+      plannedWorkouts: [
+        {
+          id: "pw_1",
+          localDate: "2026-11-27",
+          status: "PLANNED",
+          nutrition: { carbsGramsPerHour: 80, fluidsMlPerHour: 750 },
+        },
+      ],
+    }) as Record<string, any>;
+
+    expect(cleaned.workoutTemplates).toHaveLength(1);
+    expect(cleaned.workoutTemplates[0].nutrition.carbsGramsPerHour).toBe(75);
+    expect(cleaned.workoutTemplates[0].oauthToken).toBeUndefined();
+    expect(cleaned.plannedWorkouts).toHaveLength(1);
+    expect(cleaned.plannedWorkouts[0].nutrition.fluidsMlPerHour).toBe(750);
+  });
 });

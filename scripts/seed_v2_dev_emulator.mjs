@@ -577,6 +577,229 @@ async function main() {
       .set(docData, { merge: true });
   }
 
+  console.log("4b/5 Erstelle 3 Coach-Trainingsvorlagen & 3 geplante Einheiten (inkl. heute) für Phase 2.5...");
+  const todayDate = new Date();
+  const formatIso = (d) => d.toISOString().split("T")[0];
+  const addDays = (base, days) => {
+    const copy = new Date(base.getTime());
+    copy.setUTCDate(copy.getUTCDate() + days);
+    return formatIso(copy);
+  };
+
+  const coachTemplates = [
+    {
+      id: "v2_dev_tpl_bike_threshold",
+      ownerId: coach.uid,
+      visibility: "SHARED_WITH_MY_ATHLETES",
+      sport: "BIKE",
+      title: "Schwellen-Intervalle 3×10 min (Z4)",
+      description: "Saubere Trittfrequenz 88–92 rpm in den Intervallen, lockeres Ausfahren in Z1.",
+      estimatedDurationSec: 3900,
+      tags: ["Schwelle", "FTP", "Z4"],
+      isFavorite: true,
+      nutrition: {
+        carbsGramsPerHour: 70,
+        fluidsMlPerHour: 750,
+        notes: "1 Gel vor Intervall 2, 1 Flasche Iso-Getränk",
+      },
+      structure: {
+        schemaVersion: 1,
+        sport: "BIKE",
+        blocks: [
+          {
+            type: "step",
+            role: "warmup",
+            target: { type: "duration", durationSec: 900 },
+            intensity: { type: "zone", low: 2, high: 2 },
+          },
+          {
+            type: "repeat",
+            count: 3,
+            blocks: [
+              {
+                type: "step",
+                role: "work",
+                target: { type: "duration", durationSec: 600 },
+                intensity: { type: "zone", low: 4, high: 4 },
+              },
+              {
+                type: "step",
+                role: "rest",
+                target: { type: "duration", durationSec: 240 },
+                intensity: { type: "zone", low: 1, high: 1 },
+              },
+            ],
+          },
+          {
+            type: "step",
+            role: "cooldown",
+            target: { type: "duration", durationSec: 480 },
+            intensity: { type: "zone", low: 1, high: 1 },
+          },
+        ],
+      },
+    },
+    {
+      id: "v2_dev_tpl_run_tempo",
+      ownerId: coach.uid,
+      visibility: "SHARED_WITH_MY_ATHLETES",
+      sport: "RUN",
+      title: "Tempolauf 4×6 min (Z4)",
+      description: "Gleichmäßiges Schwellentempo ohne Überpacen in den ersten 2 Minuten.",
+      estimatedDurationSec: 3240,
+      tags: ["Lauf", "Schwelle", "MIT/HIT"],
+      isFavorite: true,
+      nutrition: {
+        carbsGramsPerHour: 45,
+        fluidsMlPerHour: 500,
+        notes: "Wasser + Elektrolyte direkt nach der Einheit",
+      },
+      structure: {
+        schemaVersion: 1,
+        sport: "RUN",
+        blocks: [
+          {
+            type: "step",
+            role: "warmup",
+            target: { type: "duration", durationSec: 720 },
+            intensity: { type: "zone", low: 2, high: 2 },
+          },
+          {
+            type: "repeat",
+            count: 4,
+            blocks: [
+              {
+                type: "step",
+                role: "work",
+                target: { type: "duration", durationSec: 360 },
+                intensity: { type: "zone", low: 4, high: 4 },
+              },
+              {
+                type: "step",
+                role: "rest",
+                target: { type: "duration", durationSec: 120 },
+                intensity: { type: "zone", low: 1, high: 1 },
+              },
+            ],
+          },
+          {
+            type: "step",
+            role: "cooldown",
+            target: { type: "duration", durationSec: 600 },
+            intensity: { type: "zone", low: 1, high: 1 },
+          },
+        ],
+      },
+    },
+    {
+      id: "v2_dev_tpl_swim_css",
+      ownerId: coach.uid,
+      visibility: "SHARED_WITH_MY_ATHLETES",
+      sport: "SWIM",
+      title: "CSS-Technik & 8×100 m (Z3/Z4)",
+      description: "Hoher Ellbogen, konstante Zuglänge und 15 s Pause zwischen den 100ern.",
+      estimatedDurationSec: 2700,
+      tags: ["Schwimmen", "CSS", "Technik"],
+      isFavorite: false,
+      nutrition: {
+        carbsGramsPerHour: 30,
+        fluidsMlPerHour: 500,
+        notes: "Elektrolyt-Drink am Beckenrand griffbereit",
+      },
+      structure: {
+        schemaVersion: 1,
+        sport: "SWIM",
+        blocks: [
+          {
+            type: "step",
+            role: "warmup",
+            target: { type: "duration", durationSec: 600 },
+            intensity: { type: "zone", low: 1, high: 1 },
+          },
+          {
+            type: "repeat",
+            count: 8,
+            blocks: [
+              {
+                type: "step",
+                role: "work",
+                target: { type: "duration", durationSec: 105 },
+                intensity: { type: "zone", low: 4, high: 4 },
+              },
+              {
+                type: "step",
+                role: "rest",
+                target: { type: "duration", durationSec: 30 },
+                intensity: { type: "zone", low: 1, high: 1 },
+              },
+            ],
+          },
+          {
+            type: "step",
+            role: "cooldown",
+            target: { type: "duration", durationSec: 420 },
+            intensity: { type: "zone", low: 1, high: 1 },
+          },
+        ],
+      },
+    },
+  ];
+
+  for (const tpl of coachTemplates) {
+    const { id, ...tplData } = tpl;
+    await db
+      .collection("workoutTemplates")
+      .doc(id)
+      .set({ ...tplData, createdAt: now, updatedAt: now }, { merge: true });
+  }
+
+  const plannedSeedItems = [
+    {
+      id: "v2_dev_planned_today_01",
+      template: coachTemplates[0],
+      localDate: addDays(todayDate, 0),
+      plannedLoad: 78,
+    },
+    {
+      id: "v2_dev_planned_tomorrow_02",
+      template: coachTemplates[1],
+      localDate: addDays(todayDate, 1),
+      plannedLoad: 64,
+    },
+    {
+      id: "v2_dev_planned_plus3_03",
+      template: coachTemplates[2],
+      localDate: addDays(todayDate, 3),
+      plannedLoad: 52,
+    },
+  ];
+
+  for (const item of plannedSeedItems) {
+    await db
+      .collection("plannedWorkouts")
+      .doc(item.id)
+      .set(
+        {
+          athleteId: athlete.uid,
+          coachId: coach.uid,
+          createdBy: coach.uid,
+          localDate: item.localDate,
+          sport: item.template.sport,
+          title: item.template.title,
+          description: item.template.description,
+          plannedDurationSec: item.template.estimatedDurationSec,
+          plannedLoad: item.plannedLoad,
+          structure: item.template.structure,
+          nutrition: item.template.nutrition,
+          status: "PLANNED",
+          templateId: item.template.id,
+          createdAt: now,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+  }
+
   console.log("5/5 Fertig! Lokale V2-Dev-Testumgebung erfolgreich initialisiert.");
   console.log("   -> Athlet (Pixel 10 Pro / ORBIT Dev):", athlete.email, "/", athlete.password);
   console.log("   -> Coach  (Safari / localhost:8085): ", coach.email, "/", coach.password);

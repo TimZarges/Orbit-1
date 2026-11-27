@@ -1480,6 +1480,193 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       );
     });
   });
+
+  // ===============================================================
+  // 17. V2.0.0 Phase 2.5: Trainings-Datenbank & Geplante Trainings
+  // ===============================================================
+  describe("17. V2.0.0 Trainings-Datenbank (workoutTemplates) & Geplante Trainings (plannedWorkouts)", () => {
+    const athleteId = "athPlan";
+    const activeCoachId = "coachPlanActive";
+    const noCalCoachId = "coachPlanNoCal";
+    const revokedCoachId = "coachPlanRevoked";
+    const strangerId = "strangerPlan";
+
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db.collection("coachLinks").doc(`${athleteId}_${activeCoachId}`).set({
+          athleteId,
+          coachId: activeCoachId,
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: false },
+        });
+        await db.collection("coachLinks").doc(`${athleteId}_${noCalCoachId}`).set({
+          athleteId,
+          coachId: noCalCoachId,
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: false, health: false },
+        });
+        await db.collection("coachLinks").doc(`${athleteId}_${revokedCoachId}`).set({
+          athleteId,
+          coachId: revokedCoachId,
+          status: "REVOKED",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+      });
+    });
+
+    it("erlaubt dem Coach volles CRUD auf eigene workoutTemplates inkl. nutrition und schützt vor Fremdzugriff", async () => {
+      const coachDb = testEnv.authenticatedContext(activeCoachId).firestore();
+      const athDb = testEnv.authenticatedContext(athleteId).firestore();
+      const strangerDb = testEnv.authenticatedContext(strangerId).firestore();
+
+      const validTemplate = {
+        ownerId: activeCoachId,
+        visibility: "SHARED_WITH_MY_ATHLETES",
+        sport: "BIKE",
+        title: "4x4 min Schwelle",
+        description: "Gleichmäßige Trittfrequenz",
+        tags: ["Z4", "Schwelle"],
+        structure: { blocks: [] },
+        nutrition: {
+          carbsGramsPerHour: 75,
+          fluidsMlPerHour: 700,
+          notes: "Iso + Gel",
+        },
+        estimatedDurationSec: 2880,
+      };
+
+      // Coach erstellt, liest, aktualisiert und löscht eigene Vorlage
+      await assertSucceeds(
+        coachDb.collection("workoutTemplates").doc("tpl_1").set(validTemplate)
+      );
+      await assertSucceeds(coachDb.collection("workoutTemplates").doc("tpl_1").get());
+      await assertSucceeds(
+        coachDb.collection("workoutTemplates").doc("tpl_1").update({
+          title: "4x5 min Schwelle",
+          estimatedDurationSec: 3120,
+        })
+      );
+
+      // Verbundener Athlet darf geteilte Coach-Vorlage lesen, aber nicht ändern/löschen
+      await assertSucceeds(athDb.collection("workoutTemplates").doc("tpl_1").get());
+      await assertFails(
+        athDb.collection("workoutTemplates").doc("tpl_1").update({ title: "Hijack" })
+      );
+      await assertFails(athDb.collection("workoutTemplates").doc("tpl_1").delete());
+
+      // Fremder Nutzer darf Vorlage weder lesen noch manipulieren
+      await assertFails(strangerDb.collection("workoutTemplates").doc("tpl_1").get());
+      await assertFails(
+        strangerDb.collection("workoutTemplates").doc("tpl_forged").set(validTemplate)
+      );
+
+      // Ungültige nutrition-Payload oder privilegierte Felder werden blockiert
+      await assertFails(
+        coachDb.collection("workoutTemplates").doc("tpl_bad").set({
+          ...validTemplate,
+          isAdmin: true,
+        })
+      );
+      await assertFails(
+        coachDb.collection("workoutTemplates").doc("tpl_bad_dur").set({
+          ...validTemplate,
+          estimatedDurationSec: 999999,
+        })
+      );
+
+      await assertSucceeds(coachDb.collection("workoutTemplates").doc("tpl_1").delete());
+    });
+
+    it("erlaubt aktivem Coach (calendar=true) und Athleten Zugriff auf plannedWorkouts und sperrt REVOKED/Fremde strikt", async () => {
+      const coachDb = testEnv.authenticatedContext(activeCoachId).firestore();
+      const noCalDb = testEnv.authenticatedContext(noCalCoachId).firestore();
+      const revokedDb = testEnv.authenticatedContext(revokedCoachId).firestore();
+      const athDb = testEnv.authenticatedContext(athleteId).firestore();
+      const strangerDb = testEnv.authenticatedContext(strangerId).firestore();
+
+      const validPlanned = {
+        athleteId,
+        coachId: activeCoachId,
+        createdBy: activeCoachId,
+        localDate: "2026-11-28",
+        sport: "TRIATHLON",
+        title: "Koppeltraining Rad + Lauf",
+        description: "Locker anfahren, dann Z3",
+        plannedDurationSec: 5400,
+        plannedLoad: 85,
+        status: "PLANNED",
+        structure: { blocks: [] },
+        nutrition: {
+          carbsGramsPerHour: 80,
+          fluidsMlPerHour: 750,
+          notes: "Gel nach 45 min",
+        },
+      };
+
+      // Aktiver Coach mit calendar-Freigabe darf einplanen & aktualisieren
+      await assertSucceeds(
+        coachDb.collection("plannedWorkouts").doc("pw_1").set(validPlanned)
+      );
+      await assertSucceeds(
+        coachDb.collection("plannedWorkouts").doc("pw_1").update({
+          title: "Koppeltraining aktualisiert",
+        })
+      );
+
+      // Athlet darf lesen und als COMPLETED markieren (mit completedActivityId)
+      await assertSucceeds(athDb.collection("plannedWorkouts").doc("pw_1").get());
+      await assertSucceeds(
+        athDb.collection("plannedWorkouts").doc("pw_1").update({
+          status: "COMPLETED",
+          completedActivityId: "act_123",
+        })
+      );
+
+      // Unveränderlichkeit: athleteId und createdBy dürfen nicht umgeschrieben werden
+      await assertFails(
+        athDb.collection("plannedWorkouts").doc("pw_1").update({
+          athleteId: strangerId,
+        })
+      );
+
+      // Coach ohne calendar-Freigabe, REVOKED-Coach und Fremde werden strikt abgewiesen
+      await assertFails(noCalDb.collection("plannedWorkouts").doc("pw_1").get());
+      await assertFails(
+        noCalDb.collection("plannedWorkouts").doc("pw_no_cal").set({
+          ...validPlanned,
+          coachId: noCalCoachId,
+          createdBy: noCalCoachId,
+        })
+      );
+      await assertFails(revokedDb.collection("plannedWorkouts").doc("pw_1").get());
+      await assertFails(
+        revokedDb.collection("plannedWorkouts").doc("pw_rev").set({
+          ...validPlanned,
+          coachId: revokedCoachId,
+          createdBy: revokedCoachId,
+        })
+      );
+      await assertFails(strangerDb.collection("plannedWorkouts").doc("pw_1").get());
+      await assertFails(strangerDb.collection("plannedWorkouts").doc("pw_1").delete());
+
+      // Ungültiger Status oder privilegierte Felder werden blockiert
+      await assertFails(
+        athDb.collection("plannedWorkouts").doc("pw_1").update({
+          status: "HACKED_STATUS",
+        })
+      );
+      await assertFails(
+        coachDb.collection("plannedWorkouts").doc("pw_priv").set({
+          ...validPlanned,
+          isAdmin: true,
+        })
+      );
+
+      // Aktiver Coach darf eingeplante Einheit auch wieder entfernen
+      await assertSucceeds(coachDb.collection("plannedWorkouts").doc("pw_1").delete());
+    });
+  });
 });
 
 

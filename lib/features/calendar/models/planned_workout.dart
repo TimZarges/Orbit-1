@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../workout_builder/models/workout_nutrition.dart';
 
 /// Repräsentiert eine geplante Trainingseinheit im Kalender (`plannedWorkouts/{workoutId}`).
 class PlannedWorkout {
@@ -17,7 +18,7 @@ class PlannedWorkout {
   /// Lokales Datum am Ort des Athleten im Format `yyyy-MM-dd`.
   final String localDate;
 
-  /// Haupt-Sportart: SWIM, BIKE, RUN, STRENGTH, MULTISPORT, OTHER.
+  /// Haupt-Sportart: TRIATHLON, SWIM, BIKE, RUN, STRENGTH, MULTISPORT, OTHER.
   final String sport;
 
   /// Optionale Sub-Sportart (z. B. POOL, OPEN_WATER, INDOOR, TRAIL).
@@ -44,11 +45,17 @@ class PlannedWorkout {
   /// Strukturierte Intervalle / Blöcke (Schema v1).
   final Map<String, dynamic>? structure;
 
+  /// Optionale Ernährungs- und Verpflegungsvorgaben des Coaches (Phase 2.5).
+  final WorkoutNutrition? nutrition;
+
   /// Status der Einheit: PLANNED, COMPLETED, SKIPPED.
   final String status;
 
-  /// Verknüpfte ID der absolvierten Aktivität (wenn COMPLETED).
+  /// Verknüpfte ID der absolvierten Aktivität (abwärtskompatibler Alias zu [completedActivityId]).
   final String? activityId;
+
+  /// Eindeutige Verknüpfung zur absolvierten Aktivität (Phase 2.5).
+  final String? completedActivityId;
 
   /// Vorlagen-ID, falls aus Vorlage erstellt.
   final String? templateId;
@@ -74,12 +81,17 @@ class PlannedWorkout {
     this.plannedLoad,
     this.intensity,
     this.structure,
+    this.nutrition,
     this.status = 'PLANNED',
     this.activityId,
+    this.completedActivityId,
     this.templateId,
     this.createdAt,
     this.updatedAt,
   });
+
+  /// Liefert die effektive verknüpfte Aktivitäts-ID (`completedActivityId` bevorzugt, Fallback `activityId`).
+  String? get linkedActivityId => completedActivityId ?? activityId;
 
   bool get isCompleted => status == 'COMPLETED';
   bool get isSkipped => status == 'SKIPPED';
@@ -156,8 +168,12 @@ class PlannedWorkout {
       plannedLoad: (map['plannedLoad'] as num?)?.toDouble(),
       intensity: map['intensity'] as String?,
       structure: map['structure'] as Map<String, dynamic>?,
+      nutrition: WorkoutNutrition.fromDynamic(map['nutrition']),
       status: (map['status'] as String?) ?? 'PLANNED',
-      activityId: map['activityId'] as String?,
+      activityId: (map['activityId'] as String?) ??
+          (map['completedActivityId'] as String?),
+      completedActivityId: (map['completedActivityId'] as String?) ??
+          (map['activityId'] as String?),
       templateId: map['templateId'] as String?,
       createdAt: created,
       updatedAt: updated,
@@ -166,6 +182,7 @@ class PlannedWorkout {
 
   /// Konvertiert das Objekt in eine speicherbare Map für Firestore.
   Map<String, dynamic> toMap() {
+    final effectiveLinkedId = linkedActivityId;
     return {
       'athleteId': athleteId,
       'coachId': coachId,
@@ -180,8 +197,11 @@ class PlannedWorkout {
       'plannedLoad': plannedLoad,
       'intensity': intensity,
       'structure': structure,
+      if (nutrition != null && nutrition!.hasContent)
+        'nutrition': nutrition!.toMap(),
       'status': status,
-      'activityId': activityId,
+      'activityId': effectiveLinkedId,
+      'completedActivityId': effectiveLinkedId,
       'templateId': templateId,
       'createdAt': createdAt != null
           ? Timestamp.fromDate(createdAt!)
@@ -205,8 +225,10 @@ class PlannedWorkout {
     double? plannedLoad,
     String? intensity,
     Map<String, dynamic>? structure,
+    WorkoutNutrition? nutrition,
     String? status,
     String? activityId,
+    String? completedActivityId,
     String? templateId,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -226,8 +248,10 @@ class PlannedWorkout {
       plannedLoad: plannedLoad ?? this.plannedLoad,
       intensity: intensity ?? this.intensity,
       structure: structure ?? this.structure,
+      nutrition: nutrition ?? this.nutrition,
       status: status ?? this.status,
       activityId: activityId ?? this.activityId,
+      completedActivityId: completedActivityId ?? this.completedActivityId,
       templateId: templateId ?? this.templateId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

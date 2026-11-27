@@ -24,7 +24,7 @@ service cloud.firestore {
     // Fields: athleteId, coachId, ...
     //
     // Collection: plannedWorkouts/{workoutId}
-    // Fields: athleteId, coachId, createdBy, localDate, sport, title, status, plannedDurationSec, ...
+    // Fields: athleteId, coachId, createdBy, localDate, sport, subSport, title, description, status, plannedDurationSec, plannedDistanceM, plannedLoad, intensity, structure, nutrition, activityId, completedActivityId, templateId, createdAt, updatedAt
     //
     // Subcollection: users/{uid}/aggregates/{date}
     // Fields: dailyLoad, ctl, atl, tsb, orbitScore, metricsVersion
@@ -42,7 +42,7 @@ service cloud.firestore {
     // Fields: state, totalFiles, processedFiles, importedCount, duplicateCount, failedCount, hrDropoutWarningCount, noHrCount, startedAt, updatedAt, finishedAt
     //
     // Collection: workoutTemplates/{templateId}
-    // Fields: ownerId, visibility, sport, title, description, structure, tags, isFavorite, createdAt, updatedAt
+    // Fields: ownerId, visibility, sport, title, description, structure, nutrition, estimatedDurationSec, tags, isFavorite, createdAt, updatedAt
     //
     // Collection: chats/{chatId}
     // Fields: athleteId, coachId, participants, lastMessage, updatedAt, unread, status
@@ -183,13 +183,67 @@ service cloud.firestore {
       return isValidUserDoc(request.resource.data) && protectedFieldsUnchanged;
     }
 
+    /**
+     * Validiert eine Trainingsvorlage (`workoutTemplates/{templateId}`) sowohl bei `create`
+     * als auch bei `update` (Schutz vor Update-Bypass, 0 `let`-Variablen).
+     * Prüft Sichtbarkeit, Längen-/Listen-Grenzen, optionale Verpflegungs-Map (`nutrition`),
+     * geschätzte Dauer (`estimatedDurationSec`), Schlüsselanzahl sowie Abwesenheit privilegierter Felder.
+     */
     function isValidWorkoutTemplate(data) {
-      let visibilityOk = data.visibility in ['PRIVATE', 'SHARED_WITH_MY_ATHLETES', 'PUBLIC'];
-      let titleOk = !('title' in data) || checkStringSize(data.title, 1, 200);
-      let sportOk = !('sport' in data) || checkStringSize(data.sport, 1, 50);
-      let descOk = !('description' in data) || checkStringSize(data.description, 0, 5000);
-      let tagsOk = !('tags' in data) || (data.tags is list && data.tags.size() <= 50);
-      return visibilityOk && titleOk && sportOk && descOk && tagsOk;
+      return
+        // Gültige Sichtbarkeit ist Pflichtfeld
+        'visibility' in data &&
+        data.visibility in ['PRIVATE', 'SHARED_WITH_MY_ATHLETES', 'PUBLIC'] &&
+        // Typ- und Längenbegrenzungen gegen DoS-Payloads
+        (!('title' in data) || checkStringSize(data.title, 1, 200)) &&
+        (!('sport' in data) || checkStringSize(data.sport, 1, 50)) &&
+        (!('description' in data) || checkOptionalStringSize(data.description, 0, 5000)) &&
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 50)) &&
+        // Optionale Verpflegungshinweise (z. B. carbsGramsPerHour, fluidsMlPerHour, notes)
+        (!('nutrition' in data) || data.nutrition == null || (data.nutrition is map && data.nutrition.keys().size() <= 10)) &&
+        // Optionale geschätzte Gesamtdauer in Sekunden (0 bis 24 Stunden)
+        (!('estimatedDurationSec' in data) || data.estimatedDurationSec == null || (data.estimatedDurationSec is number && data.estimatedDurationSec >= 0 && data.estimatedDurationSec <= 86400)) &&
+        // Maximale Schlüsselanzahl gegen Schema-Aufblähung
+        data.keys().size() <= 20 &&
+        // Privilegierte Rollen- und Verifizierungsfelder strikt ablehnen
+        !('role' in data) &&
+        !('isAdmin' in data) &&
+        !('trainerVerified' in data);
+    }
+
+    /**
+     * Validiert eine geplante Trainingseinheit (`plannedWorkouts/{workoutId}`) sowohl bei `create`
+     * als auch bei `update` (Schutz vor Update-Bypass, 0 `let`-Variablen).
+     * Erzwingt Pflichtfelder (`athleteId`, `createdBy`, `localDate`, `sport`, `title`),
+     * prüft Status, Dauer, optionale Verpflegungs-Map (`nutrition`), Aktivitäts-Referenzen,
+     * Schlüssel-Limit sowie das Fehlen privilegierter Rollen-/Verifizierungsfelder.
+     */
+    function isValidPlannedWorkout(data) {
+      return
+        // Pflichtfelder zur eindeutigen Zuordnung und Kalenderdarstellung
+        'athleteId' in data &&
+        checkStringSize(data.athleteId, 1, 128) &&
+        'createdBy' in data &&
+        checkStringSize(data.createdBy, 1, 128) &&
+        'localDate' in data &&
+        checkStringSize(data.localDate, 8, 12) &&
+        'sport' in data &&
+        checkStringSize(data.sport, 1, 50) &&
+        'title' in data &&
+        checkStringSize(data.title, 1, 200) &&
+        // Optionale Beschreibung, Status, Dauer, Verpflegung und Soll-Ist-Verknüpfung
+        (!('description' in data) || checkOptionalStringSize(data.description, 0, 5000)) &&
+        (!('status' in data) || data.status in ['PLANNED', 'COMPLETED', 'SKIPPED']) &&
+        (!('plannedDurationSec' in data) || (data.plannedDurationSec is number && data.plannedDurationSec >= 0 && data.plannedDurationSec <= 86400)) &&
+        (!('nutrition' in data) || data.nutrition == null || (data.nutrition is map && data.nutrition.keys().size() <= 10)) &&
+        (!('completedActivityId' in data) || checkOptionalStringSize(data.completedActivityId, 1, 128)) &&
+        (!('activityId' in data) || checkOptionalStringSize(data.activityId, 1, 128)) &&
+        // Maximale Schlüsselanzahl zur Abwehr von Schema-Aufblähung und DoS-Payloads
+        data.keys().size() <= 30 &&
+        // Privilegierte Rollen- und Verifizierungsfelder strikt ablehnen
+        !('role' in data) &&
+        !('isAdmin' in data) &&
+        !('trainerVerified' in data);
     }
 
     function isCoachForHealth(userId) {
@@ -629,6 +683,10 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.athleteId == request.auth.uid;
     }
 
+    // Geplante Trainingseinheiten (`plannedWorkouts/{workoutId}`):
+    // Athlet sowie aktiv verknüpfte Trainer mit Kalender-Freigabe (`isCoachForCalendar`) dürfen
+    // lesen, validiert planen/bearbeiten (mit unveränderlichem `athleteId`/`createdBy`) und entfernen.
+    // Nach Trennung (`REVOKED`) oder ohne Kalender-Freigabe sperrt `isCoachForCalendar` sofort.
     match /plannedWorkouts/{workoutId} {
       allow read: if isAuthenticated() && (
         resource.data.athleteId == request.auth.uid ||
@@ -637,18 +695,21 @@ service cloud.firestore {
       allow create: if isAuthenticated() && (
         (request.resource.data.athleteId == request.auth.uid && request.resource.data.createdBy == request.auth.uid) ||
         (isCoachForCalendar(request.resource.data.athleteId) && request.resource.data.createdBy == request.auth.uid)
-      );
-      allow update: if isAuthenticated() && (
+      ) && isValidPlannedWorkout(request.resource.data);
+      allow update: if isAuthenticated() &&
         (resource.data.athleteId == request.auth.uid || isCoachForCalendar(resource.data.athleteId)) &&
         request.resource.data.athleteId == resource.data.athleteId &&
-        request.resource.data.createdBy == resource.data.createdBy
-      );
+        request.resource.data.createdBy == resource.data.createdBy &&
+        isValidPlannedWorkout(request.resource.data);
       allow delete: if isAuthenticated() && (
         resource.data.athleteId == request.auth.uid ||
-        (resource.data.createdBy == request.auth.uid && isCoachForCalendar(resource.data.athleteId))
+        isCoachForCalendar(resource.data.athleteId)
       );
     }
 
+    // Trainingsvorlagen (`workoutTemplates/{templateId}`):
+    // Besitzer hat Vollzugriff (mit Schema-Validierung bei create/update); aktiv verknüpfte
+    // Athleten dürfen `SHARED_WITH_MY_ATHLETES`-Vorlagen ihres Coaches lesen.
     match /workoutTemplates/{templateId} {
       allow read: if isAuthenticated() && (
         resource.data.visibility == 'PUBLIC' ||

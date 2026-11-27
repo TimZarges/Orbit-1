@@ -1,22 +1,33 @@
+/// Datei-Header: `lib/features/workout_builder/screens/workout_builder_screen.dart`
+/// Zweck: Visueller Workout-Builder (primär Web, responsiv für Mobile) für ORBIT V2.0.0
+/// Phase 2.5 mit Z1–Z7-Balkenvorschau, Block- & Wiederholungseditor, integriertem
+/// Ernährungs-/Verpflegungsfeld, Vorlagen-Speicherung und Einplanung pro Athlet.
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/workout_builder/screens/`).
+library;
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
-import '../../calendar/models/planned_workout.dart';
-import '../../calendar/providers/calendar_provider.dart';
-import '../controllers/workout_builder_controller.dart';
-import '../models/workout_builder_models.dart';
-import '../models/workout_template.dart';
-import '../repositories/workout_template_repository.dart';
-import '../widgets/workout_profile_chart.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
+import '../../calendar/providers/calendar_provider.dart';
 import '../../home/providers/home_dashboard_provider.dart';
+import '../../settings/providers/settings_provider.dart';
+import '../controllers/workout_builder_controller.dart';
+import '../models/workout_builder_models.dart';
+import '../models/workout_nutrition.dart';
+import '../models/workout_template.dart';
+import '../repositories/workout_template_repository.dart';
+import '../widgets/v2_schedule_workout_dialog.dart';
+import '../widgets/workout_profile_chart.dart';
 
 /// Screen für die Erstellung und Bearbeitung strukturierter Trainingseinheiten.
 class WorkoutBuilderScreen extends ConsumerStatefulWidget {
   final String sport;
   final String? initialText;
   final WorkoutStructure? initialStructure;
+  final WorkoutTemplate? initialTemplate;
   final String? targetLocalDate;
   final String? athleteId;
 
@@ -25,6 +36,7 @@ class WorkoutBuilderScreen extends ConsumerStatefulWidget {
     this.sport = 'BIKE',
     this.initialText,
     this.initialStructure,
+    this.initialTemplate,
     this.targetLocalDate,
     this.athleteId,
   });
@@ -36,6 +48,10 @@ class WorkoutBuilderScreen extends ConsumerStatefulWidget {
 
 class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
   late final TextEditingController _textController;
+  late final TextEditingController _titleController;
+  late final TextEditingController _carbsController;
+  late final TextEditingController _fluidsController;
+  late final TextEditingController _nutritionNotesController;
   late final WorkoutBuilderParams _params;
   bool _isSyncing = false;
   bool _showTextEditor = false;
@@ -44,17 +60,48 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
   void initState() {
     super.initState();
     _params = WorkoutBuilderParams(
-      sport: widget.sport,
+      sport: widget.initialTemplate?.sport ?? widget.sport,
       initialText: widget.initialText,
-      initialStructure: widget.initialStructure,
+      initialStructure:
+          widget.initialStructure ?? widget.initialTemplate?.structure,
     );
     _textController = TextEditingController(text: widget.initialText ?? '');
+    _titleController = TextEditingController(
+      text: widget.initialTemplate?.title ?? '',
+    );
+    final initNutrition = widget.initialTemplate?.nutrition;
+    _carbsController = TextEditingController(
+      text: initNutrition?.carbsGramsPerHour?.toString() ?? '',
+    );
+    _fluidsController = TextEditingController(
+      text: initNutrition?.fluidsMlPerHour?.toString() ?? '',
+    );
+    _nutritionNotesController = TextEditingController(
+      text: initNutrition?.notes ?? '',
+    );
   }
 
   @override
   void dispose() {
     _textController.dispose();
+    _titleController.dispose();
+    _carbsController.dispose();
+    _fluidsController.dispose();
+    _nutritionNotesController.dispose();
     super.dispose();
+  }
+
+  /// Liest das aktuelle Ernährungs-/Verpflegungsfeld sauber aus den TextControllern.
+  WorkoutNutrition? _currentNutrition() {
+    final carbs = int.tryParse(_carbsController.text.trim());
+    final fluids = int.tryParse(_fluidsController.text.trim());
+    final notes = _nutritionNotesController.text.trim();
+    final n = WorkoutNutrition(
+      carbsGramsPerHour: (carbs != null && carbs > 0) ? carbs : null,
+      fluidsMlPerHour: (fluids != null && fluids > 0) ? fluids : null,
+      notes: notes.isNotEmpty ? notes : null,
+    );
+    return n.hasContent ? n : null;
   }
 
   @override
@@ -72,7 +119,16 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
       }
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+    final lang = ref.watch(
+      settingsControllerProvider.select((s) => s.languageCode),
+    );
+    final isEn = lang == 'en';
+
     return Scaffold(
+      backgroundColor: AppColors.scaffoldBg(isDark: isDark),
       appBar: AppBar(
         title: const Text('Workout Builder'),
         actions: [
@@ -90,10 +146,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           ),
           // Als Vorlage speichern
           IconButton(
+            key: const Key('builder_save_template_button'),
             icon: const Icon(Icons.bookmark_add_outlined),
-            tooltip: 'Als Vorlage speichern',
+            tooltip: isEn ? 'Save as template' : 'Als Vorlage speichern',
             onPressed: state.isValid
-                ? () => _showSaveTemplateDialog(context, state)
+                ? () => _showSaveTemplateDialog(context, state, isEn: isEn)
                 : null,
           ),
           const BetaBugReportIconButton(),
@@ -101,87 +158,112 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 1. Sportart-Auswahl
-            _buildSportSelector(state.sport, notifier),
-            const SizedBox(height: 12),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 0. Optionaler Workout-Titel
+                TextField(
+                  key: const Key('builder_title_field'),
+                  controller: _titleController,
+                  decoration: InputDecoration(
+                    labelText:
+                        isEn ? 'Workout title' : 'Titel der Trainingseinheit',
+                    hintText: isEn
+                        ? 'e.g. 4x4 min Threshold Intervals'
+                        : 'z. B. 4×4 min Schwellenintervalle',
+                  ),
+                ),
+                const SizedBox(height: 12),
 
-            // Modus-Umschalter: Reiner visueller Block-Modus (Standard) vs. Text-Code
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment<bool>(
-                  value: false,
-                  icon: Icon(Icons.view_agenda_outlined, size: 16),
-                  label: Text('Visuelle Blöcke'),
+                // 1. Sportart-Auswahl (inkl. Triathlon)
+                _buildSportSelector(state.sport, notifier),
+                const SizedBox(height: 12),
+
+                // Modus-Umschalter: Reiner visueller Block-Modus (Standard) vs. Text-Code
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment<bool>(
+                      value: false,
+                      icon: Icon(Icons.view_agenda_outlined, size: 16),
+                      label: Text('Visuelle Blöcke'),
+                    ),
+                    ButtonSegment<bool>(
+                      value: true,
+                      icon: Icon(Icons.code, size: 16),
+                      label: Text('Text-Code'),
+                    ),
+                  ],
+                  selected: {_showTextEditor},
+                  onSelectionChanged: (set) {
+                    if (set.isNotEmpty) {
+                      setState(() => _showTextEditor = set.first);
+                    }
+                  },
                 ),
-                ButtonSegment<bool>(
-                  value: true,
-                  icon: Icon(Icons.code, size: 16),
-                  label: Text('Text-Code'),
+                const SizedBox(height: 14),
+
+                // 2. Live-Profilgrafik (proportionale Z1–Z7 Balken)
+                WorkoutProfileChart(
+                  structure: state.structure,
+                  height: 136,
                 ),
+                const SizedBox(height: 12),
+
+                // 3. Kennzahlen-Leiste (Dauer, Distanz, ORBIT Load)
+                _buildMetricsSummaryBar(state, isDark: isDark),
+                const SizedBox(height: 14),
+
+                // 4. Haupt-Editor je nach Modus
+                if (_showTextEditor)
+                  _buildTextInputCard(state, notifier)
+                else
+                  _buildDirectBlockEditor(context, state, notifier),
+
+                const SizedBox(height: 14),
+
+                // 5. Zonenverteilung (Z1–Z7 + LIT/MIT/HIT)
+                _buildZoneDistributionCard(state, isDark: isDark),
+                const SizedBox(height: 14),
+
+                // 6. Integriertes Ernährungs- & Verpflegungsfeld (Phase 2.5)
+                _buildNutritionCard(isDark: isDark, isEn: isEn),
+                const SizedBox(height: 12),
+
+                // 7. Berechnete Annahmen & Warnungen
+                if (state.calculation.assumptions.isNotEmpty ||
+                    state.calculation.missingThresholdWarnings.isNotEmpty) ...[
+                  _buildAssumptionsCard(state),
+                  const SizedBox(height: 12),
+                ],
+                const SizedBox(height: 24),
               ],
-              selected: {_showTextEditor},
-              onSelectionChanged: (set) {
-                if (set.isNotEmpty) {
-                  setState(() => _showTextEditor = set.first);
-                }
-              },
             ),
-            const SizedBox(height: 14),
-
-            // 2. Live-Profilgrafik
-            WorkoutProfileChart(
-              structure: state.structure,
-              height: 130,
-            ),
-            const SizedBox(height: 12),
-
-            // 3. Kennzahlen-Leiste (Dauer, Distanz, ORBIT Score)
-            _buildMetricsSummaryBar(state),
-            const SizedBox(height: 14),
-
-            // 4. Haupt-Editor je nach Modus
-            if (_showTextEditor)
-              _buildTextInputCard(state, notifier)
-            else
-              _buildDirectBlockEditor(context, state, notifier),
-
-            const SizedBox(height: 14),
-
-            // 5. Zonenverteilung
-            _buildZoneDistributionCard(state),
-            const SizedBox(height: 12),
-
-            // 6. Berechnete Annahmen & Warnungen
-            if (state.calculation.assumptions.isNotEmpty ||
-                state.calculation.missingThresholdWarnings.isNotEmpty) ...[
-              _buildAssumptionsCard(state),
-              const SizedBox(height: 12),
-            ],
-            const SizedBox(height: 24),
-          ],
+          ),
         ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
           child: ElevatedButton.icon(
+            key: const Key('builder_schedule_button'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.volt,
-              foregroundColor: AppColors.navy,
+              backgroundColor: accent,
+              foregroundColor: onAccent,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),),
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             icon: const Icon(Icons.calendar_today_outlined),
-            label: const Text(
-              'Im Kalender einplanen',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            label: Text(
+              isEn ? 'Schedule in Calendar' : 'Im Kalender einplanen',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
             onPressed: state.isValid
-                ? () => _scheduleInCalendar(context, state)
+                ? () => _scheduleInCalendar(context, state, isEn: isEn)
                 : null,
           ),
         ),
@@ -189,29 +271,117 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     );
   }
 
+  /// Rendert die Karte für optionale Ernährungs- & Verpflegungshinweise (Phase 2.5).
+  Widget _buildNutritionCard({required bool isDark, required bool isEn}) {
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    return Container(
+      key: const Key('builder_nutrition_card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg(isDark: isDark),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.local_drink_outlined, size: 18, color: accent),
+              const SizedBox(width: 8),
+              Text(
+                isEn
+                    ? 'Nutrition & Fueling (optional)'
+                    : 'Ernährung & Verpflegung (optional)',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: primaryText,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isEn
+                ? 'Target carbs, fluids and practical fueling notes for the athlete.'
+                : 'Kohlenhydrate/h, Flüssigkeit/h und konkrete Verpflegungshinweise für den Athleten.',
+            style: TextStyle(fontSize: 11, color: secondaryText),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('builder_nutrition_carbs_field'),
+                  controller: _carbsController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: isEn ? 'Carbs (g/h)' : 'Kohlenhydrate (g/h)',
+                    hintText: '60',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  key: const Key('builder_nutrition_fluids_field'),
+                  controller: _fluidsController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: isEn ? 'Fluids (ml/h)' : 'Flüssigkeit (ml/h)',
+                    hintText: '650',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('builder_nutrition_notes_field'),
+            controller: _nutritionNotesController,
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: isEn ? 'Fueling notes' : 'Verpflegungsnotizen',
+              hintText: isEn
+                  ? 'e.g. 1 gel every 30 min, 1 bottle isotonic drink'
+                  : 'z. B. 1 Gel alle 30 min, 1 Flasche Iso-Getränk',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSportSelector(
       String currentSport, WorkoutBuilderNotifier notifier,) {
     const sports = [
+      ('TRIATHLON', 'Triathlon', Icons.sports_score),
       ('BIKE', 'Rad', Icons.directions_bike),
       ('RUN', 'Lauf', Icons.directions_run),
       ('SWIM', 'Schwimmen', Icons.pool),
       ('STRENGTH', 'Kraft', Icons.fitness_center),
     ];
 
-    return SegmentedButton<String>(
-      segments: sports.map((s) {
-        return ButtonSegment<String>(
-          value: s.$1,
-          label: Text(s.$2),
-          icon: Icon(s.$3, size: 16),
-        );
-      }).toList(),
-      selected: {currentSport.toUpperCase()},
-      onSelectionChanged: (set) {
-        if (set.isNotEmpty) {
-          notifier.setSport(set.first);
-        }
-      },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SegmentedButton<String>(
+        segments: sports.map((s) {
+          return ButtonSegment<String>(
+            value: s.$1,
+            label: Text(s.$2),
+            icon: Icon(s.$3, size: 16),
+          );
+        }).toList(),
+        selected: {currentSport.toUpperCase()},
+        onSelectionChanged: (set) {
+          if (set.isNotEmpty) {
+            notifier.setSport(set.first);
+          }
+        },
+      ),
     );
   }
 
@@ -377,66 +547,120 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     }
   }
 
-  Widget _buildMetricsSummaryBar(WorkoutBuilderState state) {
+  Widget _buildMetricsSummaryBar(
+    WorkoutBuilderState state, {
+    required bool isDark,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.cardBg(isDark: isDark),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _buildMetricItem('Dauer', state.calculation.formattedDuration,
-              Icons.timer_outlined,),
-          _buildMetricItem('Distanz', state.calculation.formattedDistance,
-              Icons.straighten_outlined,),
-          _buildMetricItem('ORBIT Score', state.calculation.formattedLoad,
-              Icons.bolt_outlined,),
+          _buildMetricItem(
+            'Dauer',
+            state.calculation.formattedDuration,
+            Icons.timer_outlined,
+            isDark: isDark,
+          ),
+          _buildMetricItem(
+            'Distanz',
+            state.calculation.formattedDistance,
+            Icons.straighten_outlined,
+            isDark: isDark,
+          ),
+          _buildMetricItem(
+            'ORBIT Load',
+            state.calculation.formattedLoad,
+            Icons.bolt_outlined,
+            isDark: isDark,
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildMetricItem(String label, String value, IconData icon) {
+  Widget _buildMetricItem(
+    String label,
+    String value,
+    IconData icon, {
+    required bool isDark,
+  }) {
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
     return Column(
       children: [
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: Colors.grey),
+            Icon(icon, size: 14, color: secondaryText),
             const SizedBox(width: 4),
-            Text(label,
-                style: const TextStyle(fontSize: 11, color: Colors.grey),),
+            Text(label, style: TextStyle(fontSize: 11, color: secondaryText)),
           ],
         ),
         const SizedBox(height: 4),
         Text(
           value,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 15,
+            color: primaryText,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildZoneDistributionCard(WorkoutBuilderState state) {
+  Widget _buildZoneDistributionCard(
+    WorkoutBuilderState state, {
+    required bool isDark,
+  }) {
     final zones = state.calculation.timeInZonesSec;
     final totalSec = state.calculation.totalDurationSec;
     if (totalSec <= 0) return const SizedBox.shrink();
 
+    final litSec = (zones[1] ?? 0) + (zones[2] ?? 0);
+    final mitSec = zones[3] ?? 0;
+    final hitSec =
+        (zones[4] ?? 0) + (zones[5] ?? 0) + (zones[6] ?? 0) + (zones[7] ?? 0);
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.cardBg(isDark: isDark),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Zeit je Zone',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Zeit je Zone (Z1–Z7)',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                  color: AppColors.primaryText(isDark: isDark),
+                ),
+              ),
+              Text(
+                'LIT ${(litSec * 100 / totalSec).round()}% · '
+                'MIT ${(mitSec * 100 / totalSec).round()}% · '
+                'HIT ${(hitSec * 100 / totalSec).round()}%',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.secondaryText(isDark: isDark),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
@@ -448,7 +672,9 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                     if ((zones[z] ?? 0) > 0)
                       Expanded(
                         flex: zones[z]!,
-                        child: Container(color: AppColors.zoneColor(z)),
+                        child: Container(
+                          color: AppColors.zoneColor(z, isDark: isDark),
+                        ),
                       ),
                 ],
               ),
@@ -465,7 +691,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.zoneColor(z),
+                      color: AppColors.zoneColor(z, isDark: isDark),
                     ),
                   ),
             ],
@@ -522,19 +748,26 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     WorkoutBuilderState state,
     WorkoutBuilderNotifier notifier,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
     final blocks = state.structure?.blocks ?? [];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Schnell-Bausteine Leiste
-        const Row(
+        // Schnell-Bausteine Leiste (strict COLOR_SYSTEM_V1: Zonenfarben ohne Marken-Volt im Light Mode)
+        Row(
           children: [
-            Icon(Icons.bolt, size: 16, color: AppColors.volt),
-            SizedBox(width: 6),
+            Icon(Icons.bolt, size: 16, color: accent),
+            const SizedBox(width: 6),
             Text(
               'Baustein hinzufügen',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+                color: AppColors.primaryText(isDark: isDark),
+              ),
             ),
           ],
         ),
@@ -546,7 +779,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
               _buildQuickAddButton(
                 key: const Key('quick_add_warmup'),
                 label: '+ Aufwärmen',
-                color: const Color(0xFF0284C7), // Türkis/Blau
+                color: AppColors.zoneColor(2, isDark: isDark),
                 onTap: () => notifier.addBlock(
                   const StepBlock(
                     role: WorkoutRole.warmup,
@@ -559,8 +792,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
               _buildQuickAddButton(
                 key: const Key('quick_add_work'),
                 label: '+ Intervall (Z4)',
-                color: AppColors.volt,
-                textColor: AppColors.navy,
+                color: AppColors.zoneColor(4, isDark: isDark),
+                textColor: Colors.white,
                 onTap: () => notifier.addBlock(
                   const StepBlock(
                     role: WorkoutRole.work,
@@ -573,7 +806,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
               _buildQuickAddButton(
                 key: const Key('quick_add_rest'),
                 label: '+ Pause (Z1)',
-                color: const Color(0xFF64748B), // Dezentes Slate
+                color: AppColors.zoneColor(1, isDark: isDark),
                 onTap: () => notifier.addBlock(
                   const StepBlock(
                     role: WorkoutRole.rest,
@@ -586,7 +819,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
               _buildQuickAddButton(
                 key: const Key('quick_add_repeat'),
                 label: '+ Wiederholungs-Serie (4x)',
-                color: const Color(0xFF003D82),
+                color: AppColors.zoneColor(6, isDark: isDark),
                 onTap: () => notifier.addBlock(
                   const RepeatBlock(
                     count: 4,
@@ -609,7 +842,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
               _buildQuickAddButton(
                 key: const Key('quick_add_cooldown'),
                 label: '+ Ausrollen',
-                color: const Color(0xFF10B981), // Grün
+                color: AppColors.zoneColor(3, isDark: isDark),
                 onTap: () => notifier.addBlock(
                   const StepBlock(
                     role: WorkoutRole.cooldown,
@@ -622,8 +855,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
               _buildQuickAddButton(
                 key: const Key('quick_add_custom'),
                 label: '+ Eigener Block...',
-                color: AppColors.navy,
-                textColor: AppColors.volt,
+                color: accent,
+                textColor: onAccent,
                 onTap: () => _showBlockEditorSheet(
                   context,
                   null,
@@ -642,14 +875,17 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.cardBg(isDark: isDark),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.cardBorder),
+              border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
             ),
-            child: const Center(
+            child: Center(
               child: Text(
                 'Keine Blöcke vorhanden. Wähle oben einen Baustein aus!',
-                style: TextStyle(color: Colors.grey, fontSize: 13),
+                style: TextStyle(
+                  color: AppColors.secondaryText(isDark: isDark),
+                  fontSize: 13,
+                ),
               ),
             ),
           )
@@ -698,6 +934,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     );
   }
 
+  /// Rendert eine interaktive Karte für einen einzelnen Schritt oder eine Wiederholungs-Serie.
   Widget _buildInteractiveBlockCard({
     required BuildContext context,
     required WorkoutBlock block,
@@ -706,11 +943,17 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     required WorkoutBuilderNotifier notifier,
     required String sport,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final border = AppColors.cardBorderFor(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+
     if (block is StepBlock) {
       final zoneNum = block.intensity is ZoneIntensity
           ? (block.intensity as ZoneIntensity).low
           : 2;
-      final color = AppColors.zoneColor(zoneNum);
+      final color = AppColors.zoneColor(zoneNum, isDark: isDark);
       final durationMin =
           ((block.target.durationSec ?? 300) / 60).toStringAsFixed(0);
 
@@ -719,7 +962,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
       switch (block.role) {
         case WorkoutRole.warmup:
           roleName = 'Aufwärmen';
-          roleColor = const Color(0xFF0284C7); // Türkis/Blau
+          roleColor = AppColors.zoneColor(2, isDark: isDark);
           break;
         case WorkoutRole.work:
           roleName = 'Intervall / Belastung';
@@ -727,11 +970,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           break;
         case WorkoutRole.rest:
           roleName = 'Erholung / Pause';
-          roleColor = const Color(0xFF64748B); // Slate
+          roleColor = AppColors.zoneColor(1, isDark: isDark);
           break;
         case WorkoutRole.cooldown:
           roleName = 'Ausrollen';
-          roleColor = const Color(0xFF10B981); // Grün
+          roleColor = AppColors.zoneColor(3, isDark: isDark);
           break;
         default:
           roleName = 'Intervall';
@@ -741,9 +984,9 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: cardBg,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.cardBorder),
+          border: Border.all(color: border),
         ),
         child: Row(
           children: [
@@ -775,16 +1018,17 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                 ),
                 child: Text(
                   '$durationMin min @ Z$zoneNum',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
+                    color: primaryText,
                   ),
                 ),
               ),
             ),
             IconButton(
               key: Key('edit_block_$index'),
-              icon: const Icon(Icons.tune, size: 18, color: AppColors.navy),
+              icon: Icon(Icons.tune, size: 18, color: accent),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
               tooltip: 'Bearbeiten',
@@ -824,8 +1068,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
             ),
             const SizedBox(width: 6),
             IconButton(
-              icon: const Icon(Icons.delete_outline,
-                  size: 18, color: Colors.redAccent,),
+              icon: const Icon(
+                Icons.delete_outline,
+                size: 18,
+                color: AppColors.error,
+              ),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
               onPressed: () => notifier.deleteBlock(index),
@@ -838,31 +1085,36 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: cardBg,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.cardBorder),
+          border: Border.all(color: border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                // Stepper für Wiederholungen 2x bis 30x (Phase 37.3)
+                // Stepper für Wiederholungen 2x bis 30x (strikt COLOR_SYSTEM_V1)
                 Container(
                   decoration: BoxDecoration(
-                    color: AppColors.volt.withValues(alpha: 0.18),
+                    color: accent.withValues(alpha: isDark ? 0.16 : 0.08),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.volt),
+                    border: Border.all(color: accent),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
                         key: Key('repeat_decrement_$index'),
-                        icon: const Icon(Icons.remove,
-                            size: 16, color: AppColors.navy,),
+                        icon: Icon(
+                          Icons.remove,
+                          size: 16,
+                          color: accent,
+                        ),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 4, vertical: 2,),
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
                         constraints: const BoxConstraints(),
                         tooltip: 'Wiederholungen verringern',
                         onPressed: block.count > 2
@@ -874,12 +1126,14 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 4,),
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
                         child: Text(
                           '${block.count}x Serie',
                           key: Key('repeat_count_text_$index'),
-                          style: const TextStyle(
-                            color: AppColors.navy,
+                          style: TextStyle(
+                            color: accent,
                             fontWeight: FontWeight.w900,
                             fontSize: 12,
                           ),
@@ -887,10 +1141,15 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                       ),
                       IconButton(
                         key: Key('repeat_increment_$index'),
-                        icon: const Icon(Icons.add,
-                            size: 16, color: AppColors.navy,),
+                        icon: Icon(
+                          Icons.add,
+                          size: 16,
+                          color: accent,
+                        ),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 4, vertical: 2,),
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
                         constraints: const BoxConstraints(),
                         tooltip: 'Wiederholungen erhöhen',
                         onPressed: block.count < 30
@@ -906,7 +1165,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                 const Spacer(),
                 IconButton(
                   key: Key('edit_repeat_$index'),
-                  icon: const Icon(Icons.tune, size: 18, color: AppColors.navy),
+                  icon: Icon(Icons.tune, size: 18, color: accent),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   tooltip: 'Serie konfigurieren',
@@ -943,8 +1202,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                 ),
                 const SizedBox(width: 6),
                 IconButton(
-                  icon: const Icon(Icons.delete_outline,
-                      size: 18, color: Colors.redAccent,),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: AppColors.error,
+                  ),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   onPressed: () => notifier.deleteBlock(index),
@@ -959,16 +1221,16 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                   final z = sub.intensity is ZoneIntensity
                       ? (sub.intensity as ZoneIntensity).low
                       : 4;
+                  final zColor = AppColors.zoneColor(z, isDark: isDark);
                   final dur =
                       ((sub.target.durationSec ?? 180) / 60).toStringAsFixed(0);
                   return Chip(
                     label: Text('$dur m @ Z$z'),
-                    backgroundColor:
-                        AppColors.zoneColor(z).withValues(alpha: 0.2),
+                    backgroundColor: zColor.withValues(alpha: 0.18),
                     labelStyle: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.zoneColor(z),
+                      color: zColor,
                     ),
                     padding: EdgeInsets.zero,
                   );
@@ -983,217 +1245,216 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     return const SizedBox.shrink();
   }
 
+  /// Öffnet den V2-Planungsdialog zum Einplanen des Workouts für einen verbundenen Athleten.
   Future<void> _scheduleInCalendar(
-      BuildContext context, WorkoutBuilderState state,) async {
-    final now = DateTime.now();
-    DateTime chosenDate = widget.targetLocalDate != null
-        ? (DateTime.tryParse(widget.targetLocalDate!) ?? now)
-        : now;
+    BuildContext context,
+    WorkoutBuilderState state, {
+    required bool isEn,
+  }) async {
+    final structure = state.structure;
+    if (structure == null) return;
 
-    final titleController = TextEditingController(
-      text: state.text.isNotEmpty
-          ? state.text.split(',').first.trim()
-          : '${state.sport} Einheit',
+    final customTitle = _titleController.text.trim();
+    final fallbackTitle = state.text.isNotEmpty
+        ? state.text.split(',').first.trim()
+        : '${state.sport} Einheit';
+    final effectiveTitle =
+        customTitle.isNotEmpty ? customTitle : fallbackTitle;
+
+    final result = await V2ScheduleWorkoutDialog.show(
+      context,
+      title: effectiveTitle,
+      sport: state.sport,
+      description: widget.initialTemplate?.description,
+      structure: structure,
+      nutrition: _currentNutrition(),
+      plannedDurationSec: state.calculation.totalDurationSec,
+      plannedLoad: state.calculation.estimatedLoad,
+      templateId: widget.initialTemplate?.id,
+      preselectedAthleteId: widget.athleteId,
+      initialLocalDate: widget.targetLocalDate,
+      languageCode: isEn ? 'en' : 'de',
     );
-    final descController = TextEditingController();
-    final notesController = TextEditingController();
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) {
-          final dateStr =
-              "${chosenDate.year}-${chosenDate.month.toString().padLeft(2, '0')}-${chosenDate.day.toString().padLeft(2, '0')}";
-          return AlertDialog(
-            title: const Text('Einheit im Kalender einplanen'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    key: const Key('plan_workout_title_field'),
-                    controller: titleController,
-                    decoration: const InputDecoration(
-                      labelText: 'Titel der Einheit',
-                      hintText: 'z. B. 4x4min VO2max Intervalle',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Icon(Icons.calendar_today, size: 16),
-                      const SizedBox(width: 8),
-                      Text('Datum: $dateStr',
-                          style: const TextStyle(fontWeight: FontWeight.bold),),
-                      const Spacer(),
-                      TextButton(
-                        key: const Key('plan_workout_date_picker'),
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: dialogCtx,
-                            initialDate: chosenDate,
-                            firstDate: now.subtract(const Duration(days: 30)),
-                            lastDate: now.add(const Duration(days: 365)),
-                          );
-                          if (picked != null) {
-                            setDialogState(() => chosenDate = picked);
-                          }
-                        },
-                        child: const Text('Ändern'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const Key('plan_workout_description_field'),
-                    controller: descController,
-                    decoration: const InputDecoration(
-                      labelText: 'Allgemeine Trainerhinweise',
-                      hintText: 'Ziele, Vorgaben & Durchführung',
-                    ),
-                    maxLines: 2,
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const Key('plan_workout_notes_field'),
-                    controller: notesController,
-                    decoration: const InputDecoration(
-                      labelText: 'Einheitsspezifische Notiz',
-                      hintText: 'Optionale persönliche Notiz',
-                    ),
-                    maxLines: 2,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Abbrechen'),
-              ),
-              ElevatedButton(
-                key: const Key('plan_workout_submit_button'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.volt,
-                  foregroundColor: AppColors.navy,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('Einplanen'),
-              ),
-            ],
-          );
-        },
+    if (result == null || !context.mounted) return;
+
+    // Relevante Provider für den Ziel-Athleten invalidieren
+    ref.invalidate(homeDashboardProvider(result.athleteId));
+    ref.invalidate(athleteCurrentWeekWorkoutsProvider(result.athleteId));
+    ref.invalidate(athleteCurrentMonthWorkoutsProvider(result.athleteId));
+    ref.invalidate(weekSummaryProvider(result.athleteId));
+
+    final parts = result.localDate.split('-');
+    final displayDate = parts.length == 3
+        ? '${parts[2]}.${parts[1]}.${parts[0].substring(parts[0].length - 2)}'
+        : result.localDate;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isEn
+              ? 'Scheduled for ${result.athleteName} on $displayDate.'
+              : 'Für ${result.athleteName} am $displayDate im Kalender eingeplant.',
+        ),
       ),
     );
-
-    if (confirmed != true || !context.mounted) return;
-
-    final localDateStr =
-        "${chosenDate.year}-${chosenDate.month.toString().padLeft(2, '0')}-${chosenDate.day.toString().padLeft(2, '0')}";
-
-    final athleteId = widget.athleteId ?? 'me';
-    final repo = ref.read(plannedWorkoutRepositoryProvider);
-
-    final planned = PlannedWorkout(
-      id: '',
-      athleteId: athleteId,
-      createdBy: athleteId,
-      localDate: localDateStr,
-      sport: state.sport,
-      title: titleController.text.trim().isNotEmpty
-          ? titleController.text.trim()
-          : 'Geplantes ${state.sport}-Training',
-      description: descController.text.trim().isNotEmpty
-          ? descController.text.trim()
-          : null,
-      plannedDurationSec: state.calculation.totalDurationSec,
-      plannedDistanceM: state.calculation.totalDistanceM > 0
-          ? state.calculation.totalDistanceM.toDouble()
-          : null,
-      plannedLoad: state.calculation.estimatedLoad,
-      status: 'PLANNED',
-      structure: state.structure?.toJson(),
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-    );
-
-    await repo.create(planned);
-
-    ref.invalidate(homeDashboardProvider(athleteId));
-    ref.invalidate(athleteCurrentWeekWorkoutsProvider(athleteId));
-    ref.invalidate(athleteCurrentMonthWorkoutsProvider(athleteId));
-    ref.invalidate(weekSummaryProvider(athleteId));
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text('Einheit für $localDateStr im Kalender eingeplant!'),),
-      );
-      Navigator.of(context).pop();
-    }
+    Navigator.of(context).pop();
   }
 
+  /// Speichert das aktuelle Workout als neue oder aktualisierte Vorlage inkl. Ernährungsfeld.
   Future<void> _showSaveTemplateDialog(
-      BuildContext context, WorkoutBuilderState state,) async {
-    final titleController =
-        TextEditingController(text: '${state.sport} Einheit');
-    final descController = TextEditingController();
+    BuildContext context,
+    WorkoutBuilderState state, {
+    required bool isEn,
+  }) async {
+    final structure = state.structure;
+    if (structure == null) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Als Vorlage speichern'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: titleController,
-              decoration: const InputDecoration(labelText: 'Titel der Vorlage'),
+    final isEditingExisting = widget.initialTemplate != null &&
+        widget.initialTemplate!.id.isNotEmpty;
+    final initialTitle = _titleController.text.trim().isNotEmpty
+        ? _titleController.text.trim()
+        : (widget.initialTemplate?.title ?? '${state.sport} Einheit');
+
+    final titleController = TextEditingController(text: initialTitle);
+    final descController = TextEditingController(
+      text: widget.initialTemplate?.description ?? '',
+    );
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            isEditingExisting
+                ? (isEn ? 'Update template' : 'Vorlage aktualisieren')
+                : (isEn ? 'Save as template' : 'Als Vorlage speichern'),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('save_template_title_field'),
+                controller: titleController,
+                decoration: InputDecoration(
+                  labelText:
+                      isEn ? 'Template title' : 'Titel der Vorlage',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('save_template_description_field'),
+                controller: descController,
+                decoration: InputDecoration(
+                  labelText: isEn
+                      ? 'Optional description'
+                      : 'Optionale Beschreibung',
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(isEn ? 'Cancel' : 'Abbrechen'),
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: descController,
-              decoration:
-                  const InputDecoration(labelText: 'Optionale Beschreibung'),
+            ElevatedButton(
+              key: const Key('save_template_confirm_button'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: onAccent,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(isEn ? 'Save' : 'Speichern'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Abbrechen'),),
-          ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Speichern'),),
-        ],
-      ),
-    );
-
-    if (confirmed == true && mounted) {
-      final repo = WorkoutTemplateRepository();
-      final template = WorkoutTemplate(
-        id: '',
-        ownerId: widget.athleteId ?? 'me',
-        visibility: 'PRIVATE',
-        sport: state.sport,
-        title: titleController.text.trim().isNotEmpty
-            ? titleController.text.trim()
-            : 'Vorlage',
-        description: descController.text.trim().isNotEmpty
-            ? descController.text.trim()
-            : null,
-        structure: state.structure!,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
       );
 
-      await repo.createTemplate(template);
+      if (confirmed != true || !mounted) return;
+
+      final ownerId = FirebaseAuth.instance.currentUser?.uid ??
+          widget.initialTemplate?.ownerId ??
+          widget.athleteId ??
+          '';
+      if (ownerId.isEmpty) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                isEn
+                    ? 'Please sign in to save templates.'
+                    : 'Bitte anmelden, um Vorlagen zu speichern.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      final repo = WorkoutTemplateRepository();
+      final now = DateTime.now();
+      final title = titleController.text.trim().isNotEmpty
+          ? titleController.text.trim()
+          : (isEn ? 'Workout Template' : 'Trainingsvorlage');
+      final desc = descController.text.trim();
+      final nutrition = _currentNutrition();
+      final durationSec = state.calculation.totalDurationSec > 0
+          ? state.calculation.totalDurationSec
+          : WorkoutTemplate.estimateBlocksDurationSec(structure.blocks);
+
+      if (isEditingExisting) {
+        final updated = widget.initialTemplate!.copyWith(
+          sport: state.sport,
+          title: title,
+          description: desc.isNotEmpty ? desc : null,
+          structure: structure,
+          nutrition: nutrition,
+          clearNutrition: nutrition == null,
+          estimatedDurationSec: durationSec,
+          updatedAt: now,
+        );
+        await repo.updateTemplate(updated);
+      } else {
+        final template = WorkoutTemplate(
+          id: '',
+          ownerId: ownerId,
+          visibility: 'SHARED_WITH_MY_ATHLETES',
+          sport: state.sport,
+          title: title,
+          description: desc.isNotEmpty ? desc : null,
+          structure: structure,
+          nutrition: nutrition,
+          estimatedDurationSec: durationSec,
+          createdAt: now,
+          updatedAt: now,
+        );
+        await repo.createTemplate(template);
+      }
 
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vorlage erfolgreich gespeichert!')),
+        SnackBar(
+          content: Text(
+            isEditingExisting
+                ? (isEn
+                    ? 'Template updated.'
+                    : 'Vorlage erfolgreich aktualisiert!')
+                : (isEn
+                    ? 'Template saved.'
+                    : 'Vorlage erfolgreich gespeichert!'),
+          ),
+        ),
       );
+    } finally {
+      titleController.dispose();
+      descController.dispose();
     }
   }
 
