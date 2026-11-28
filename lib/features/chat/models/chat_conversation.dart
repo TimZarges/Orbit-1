@@ -32,8 +32,10 @@ class ChatConversation {
     this.otherUserRole,
   });
 
-  factory ChatConversation.fromDocument(DocumentSnapshot doc,
-      {String? currentUid,}) {
+  factory ChatConversation.fromDocument(
+    DocumentSnapshot doc, {
+    String? currentUid,
+  }) {
     final data = (doc.data() as Map<String, dynamic>?) ?? {};
 
     final athleteId = data['athleteId'] as String? ?? '';

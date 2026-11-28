@@ -1927,6 +1927,73 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
         strangerDb.collection("users").doc(athleteId).collection("notifications").doc("n_chat").delete()
       );
     });
+
+    it("unterstützt Teilnehmer-UIDs mit Unterstrichen (z. B. Dev-Konten v2_dev_athlete_01 & v2_dev_coach_01)", async () => {
+      const devAth = "v2_dev_athlete_01";
+      const devCoach = "v2_dev_coach_01";
+      const devChatId = `${devAth}_${devCoach}`;
+
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db.collection("coachLinks").doc(devChatId).set({
+          athleteId: devAth,
+          coachId: devCoach,
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+        await db.collection("chats").doc(devChatId).set({
+          athleteId: devAth,
+          coachId: devCoach,
+          participants: [devAth, devCoach],
+          status: "ACTIVE",
+        });
+        await db.collection("chats").doc(devChatId).collection("messages").doc("seed_1").set({
+          senderId: devAth,
+          type: "TEXT",
+          status: "SENT",
+          text: "Seed-Nachricht",
+        });
+      });
+
+      const devAthDb = testEnv.authenticatedContext(devAth).firestore();
+      const devCoachDb = testEnv.authenticatedContext(devCoach).firestore();
+      const strangerDb = testEnv.authenticatedContext(strangerId).firestore();
+
+      // Beide Teilnehmer mit Unterstrichen in der UID dürfen lesen, senden & state aktualisieren
+      await assertSucceeds(
+        devAthDb.collection("chats").doc(devChatId).collection("messages").doc("seed_1").get()
+      );
+      await assertSucceeds(
+        devCoachDb.collection("chats").doc(devChatId).collection("messages").doc("seed_1").get()
+      );
+      await assertSucceeds(
+        devCoachDb.collection("chats").doc(devChatId).collection("messages").doc("m_dev_coach").set({
+          senderId: devCoach,
+          type: "TEXT",
+          status: "SENT",
+          text: "Nachricht vom Dev-Coach",
+        })
+      );
+      await assertSucceeds(
+        devAthDb.collection("chats").doc(devChatId).collection("state").doc(devAth).set({
+          lastReadAt: new Date("2026-11-28T12:00:00Z"),
+        })
+      );
+
+      // Fremder bleibt trotz Unterstrich-Segmenten strikt ausgesperrt
+      await assertFails(
+        strangerDb.collection("chats").doc(devChatId).collection("messages").doc("seed_1").get()
+      );
+      const segmentAttackerDb = testEnv.authenticatedContext("v2").firestore();
+      await assertFails(
+        segmentAttackerDb.collection("chats").doc(devChatId).collection("messages").doc("m_spoof").set({
+          senderId: "v2",
+          type: "TEXT",
+          status: "SENT",
+          text: "Split-Bypass Versuch",
+        })
+      );
+    });
   });
 });
 

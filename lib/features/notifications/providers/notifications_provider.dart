@@ -9,19 +9,22 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../models/app_notification.dart';
 
 /// Echtzeit-Stream aller Mitteilungen des aktuell angemeldeten Nutzers.
 ///
-/// Was: Abonniert `users/{uid}/notifications` sortiert nach `createdAt` absteigend.
-/// Warum: Zeigt ausschließlich echte, persistierte Mitteilungen (Chat, PRs,
-/// geplante/absolvierte Einheiten, Kommentare) ohne Demo-/Fake-Einträge.
+/// Was: Reagiert reaktiv auf `authStateChangesProvider` und abonniert
+/// `users/{uid}/notifications` sortiert nach `createdAt` absteigend.
+/// Warum: Funktioniert zuverlässig auch nach asynchronem Login (z. B. Dev-Auto-Login)
+/// und zeigt ausschließlich echte, persistierte Mitteilungen ohne Fake-Seeding.
 final notificationsStreamProvider =
     StreamProvider.autoDispose<List<AppNotification>>((ref) {
   if (Firebase.apps.isEmpty) {
     return Stream.value(const []);
   }
-  final user = FirebaseAuth.instance.currentUser;
+  final authAsync = ref.watch(authStateChangesProvider);
+  final user = authAsync.valueOrNull ?? FirebaseAuth.instance.currentUser;
   if (user == null) {
     return Stream.value(const []);
   }
@@ -78,18 +81,29 @@ class NotificationsController {
     });
   }
 
-  /// Markiert alle ungelesenen Mitteilungen des Nutzers atomar als gelesen.
+  /// Markiert alle ungelesenen Mitteilungen des Nutzers atomar als gelesen
+  /// (deckt sowohl Legacy-`read == false` als auch V2-`isRead == false` ab).
   Future<void> markAllAsRead() async {
     if (Firebase.apps.isEmpty && _firestoreOverride == null) return;
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
 
     final colRef = _db.collection('users').doc(uid).collection('notifications');
-    final snapshot = await colRef.where('read', isEqualTo: false).get();
-    if (snapshot.docs.isEmpty) return;
+    final results = await Future.wait([
+      colRef.where('read', isEqualTo: false).get(),
+      colRef.where('isRead', isEqualTo: false).get(),
+    ]);
+
+    final uniqueDocs = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    for (final snap in results) {
+      for (final doc in snap.docs) {
+        uniqueDocs[doc.id] = doc;
+      }
+    }
+    if (uniqueDocs.isEmpty) return;
 
     final batch = _db.batch();
-    for (final doc in snapshot.docs) {
+    for (final doc in uniqueDocs.values) {
       batch.update(doc.reference, {
         'read': true,
         'isRead': true,

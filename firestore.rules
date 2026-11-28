@@ -296,22 +296,68 @@ service cloud.firestore {
       return nameOk && sizeOk;
     }
 
+    /**
+     * Prüft, ob der angemeldete Nutzer Teilnehmer des 1:1-Chats (`chats/{chatId}`) ist.
+     * Da Benutzer-UIDs Unterstriche enthalten können (z. B. Dev-Emulator-Konten wie
+     * `v2_dev_athlete_01`), versagt `chatId.split('_')` bei solchen UIDs und würde zudem
+     * bei bestehenden Chats Teil-Token wie `v2` oder `01` fälschlich zulassen.
+     * Existiert das Chat-Dokument mit `athleteId`/`coachId`, gelten daher ausschließlich
+     * diese serverseitig gesetzten Teilnehmerfelder; nur wenn das Dokument noch nicht
+     * existiert oder keine ID-Felder trägt, greift der Legacy-Fallback `chatId.split('_')`.
+     */
     function isChatParticipant(chatId) {
-      return isAuthenticated() && request.auth.uid in chatId.split('_');
+      let chatPath = /databases/$(database)/documents/chats/$(chatId);
+      return isAuthenticated() && (
+        (
+          exists(chatPath) && (
+            get(chatPath).data.get('athleteId', '') == request.auth.uid ||
+            get(chatPath).data.get('coachId', '') == request.auth.uid ||
+            (
+              !('athleteId' in get(chatPath).data) &&
+              !('coachId' in get(chatPath).data) &&
+              request.auth.uid in chatId.split('_')
+            )
+          )
+        ) || (
+          !exists(chatPath) &&
+          request.auth.uid in chatId.split('_')
+        )
+      );
+    }
+
+    /**
+     * Prüft anhand der kanonischen Verknüpfungs-ID (`coachLinks/{athleteId}_{coachId}`),
+     * ob eine zugehörige Trainer-Verknüpfung (sofern vorhanden) noch `status == 'ACTIVE'`
+     * trägt. Verhindert das Umgehen der DSGVO-Sofortsperre (`REVOKED`), falls eine `chatId`
+     * vom kanonischen Muster abweicht, und bleibt abwärtskompatibel für Legacy-Chats ohne
+     * zugehöriges `coachLinks`-Dokument.
+     */
+    function isCanonicalCoachLinkActive(chatData) {
+      return !(
+        'athleteId' in chatData &&
+        chatData.athleteId is string &&
+        'coachId' in chatData &&
+        chatData.coachId is string
+      ) || (
+        !exists(/databases/$(database)/documents/coachLinks/$(chatData.athleteId + '_' + chatData.coachId)) ||
+        get(/databases/$(database)/documents/coachLinks/$(chatData.athleteId + '_' + chatData.coachId)).data.get('status', '') == 'ACTIVE'
+      );
     }
 
     /**
      * Prüft, ob ein 1:1-Chat (`chats/{chatId}`) existiert und aktiv ist.
      * Sperrt Schreibzugriffe sofort, wenn das Chat-Dokument `status == 'REVOKED'` trägt
-     * oder eine zugehörige Trainer-Verknüpfung (`coachLinks/{chatId}`) existiert und nicht
-     * mehr `status == 'ACTIVE'` hat (DSGVO-Sofortsperre nach Trennung).
+     * oder eine zugehörige Trainer-Verknüpfung — sowohl unter `coachLinks/{chatId}` als
+     * auch unter der kanonischen ID `coachLinks/{athleteId}_{coachId}` — existiert und
+     * nicht mehr `status == 'ACTIVE'` hat (DSGVO-Sofortsperre nach Trennung).
      */
     function isChatActive(chatId) {
       let chatPath = /databases/$(database)/documents/chats/$(chatId);
       let linkPath = /databases/$(database)/documents/coachLinks/$(chatId);
       return exists(chatPath) &&
         (!('status' in get(chatPath).data) || get(chatPath).data.status != 'REVOKED') &&
-        (!exists(linkPath) || get(linkPath).data.status == 'ACTIVE');
+        (!exists(linkPath) || get(linkPath).data.get('status', '') == 'ACTIVE') &&
+        isCanonicalCoachLinkActive(get(chatPath).data);
     }
 
     /**

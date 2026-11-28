@@ -60,6 +60,14 @@
       "collectionGroup": "plannedWorkouts",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "athleteId", "order": "ASCENDING" },
+        { "fieldPath": "localDate", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "plannedWorkouts",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "coachId", "order": "ASCENDING" },
         { "fieldPath": "localDate", "order": "ASCENDING" }
       ]

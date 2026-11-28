@@ -87,9 +87,8 @@ class ChatBubble extends StatelessWidget {
         : AppColors.cardBg(isDark: isDark);
     final textColor =
         isMe ? AppColors.white : AppColors.primaryText(isDark: isDark);
-    final timestampColor = isMe
-        ? AppColors.white.withValues(alpha: 0.72)
-        : secondaryText;
+    final timestampColor =
+        isMe ? AppColors.white.withValues(alpha: 0.72) : secondaryText;
 
     final borderRadius = BorderRadius.only(
       topLeft: const Radius.circular(16),

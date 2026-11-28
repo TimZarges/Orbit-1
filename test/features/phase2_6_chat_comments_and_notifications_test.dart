@@ -14,6 +14,7 @@ import 'package:orbit/core/design/app_colors.dart';
 import 'package:orbit/features/activities/providers/activities_provider.dart';
 import 'package:orbit/features/auth/providers/user_provider.dart';
 import 'package:orbit/features/calendar/providers/calendar_provider.dart';
+import 'package:orbit/features/calendar/screens/calendar_screen.dart';
 import 'package:orbit/features/chat/models/chat_message.dart';
 import 'package:orbit/features/chat/models/training_comment.dart';
 import 'package:orbit/features/chat/screens/chat_screen.dart';
@@ -119,7 +120,8 @@ void main() {
       expect(wRoundtrip.plannedWorkoutShare?.title, '4×4 min Schwelle');
     });
 
-    test('TrainingComment & AppNotification serialisieren zweisprachig & synchron',
+    test(
+        'TrainingComment & AppNotification serialisieren zweisprachig & synchron',
         () {
       final comment = TrainingComment(
         id: 'c1',
@@ -507,6 +509,64 @@ void main() {
 
       expect(
         find.byKey(const Key('dashboard_chat_icon_button')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('notification_bell_button')), findsOneWidget);
+    });
+
+    testWidgets(
+        'V1-Kapselung: CalendarScreen blendet Chat- & Mitteilungsglocke in V1 aus und in V2 ein',
+        (tester) async {
+      // 1) V1.0.x -> ausgeblendet
+      ReleaseConfig.overrideForTesting(v2: false, v3: false);
+      addTearDown(ReleaseConfig.resetTestingOverrides);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('cal_v1'),
+          overrides: [
+            currentAthleteIdProvider.overrideWithValue('ath_1'),
+            viewedAthleteIdProvider.overrideWith((ref) => 'ath_1'),
+            activitiesProvider.overrideWith((ref) => Stream.value(const [])),
+            athleteCurrentWeekWorkoutsProvider('ath_1')
+                .overrideWith((ref) => Stream.value(const [])),
+            athleteCurrentMonthWorkoutsProvider('ath_1')
+                .overrideWith((ref) => Stream.value(const [])),
+            notificationsStreamProvider
+                .overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: const MaterialApp(home: CalendarScreen(athleteId: 'ath_1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('calendar_chat_icon_button')), findsNothing);
+      expect(find.byKey(const Key('notification_bell_button')), findsNothing);
+
+      // 2) V2.0.0 -> eingeblendet
+      ReleaseConfig.overrideForTesting(v2: true, v3: false);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('cal_v2'),
+          overrides: [
+            currentAthleteIdProvider.overrideWithValue('ath_1'),
+            viewedAthleteIdProvider.overrideWith((ref) => 'ath_1'),
+            activitiesProvider.overrideWith((ref) => Stream.value(const [])),
+            athleteCurrentWeekWorkoutsProvider('ath_1')
+                .overrideWith((ref) => Stream.value(const [])),
+            athleteCurrentMonthWorkoutsProvider('ath_1')
+                .overrideWith((ref) => Stream.value(const [])),
+            notificationsStreamProvider
+                .overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: const MaterialApp(home: CalendarScreen(athleteId: 'ath_1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('calendar_chat_icon_button')),
         findsOneWidget,
       );
       expect(find.byKey(const Key('notification_bell_button')), findsOneWidget);

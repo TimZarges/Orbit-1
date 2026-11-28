@@ -48,7 +48,18 @@ export const onPlannedWorkoutWritten = onDocumentWritten("plannedWorkouts/{worko
     let coachName: string | undefined;
     if (coachId) {
       const coachUserDoc = await db.collection("users").doc(coachId).get();
-      coachName = coachUserDoc.data()?.displayName || coachUserDoc.data()?.name;
+      const cData = coachUserDoc.data();
+      const cProfile = cData?.profile;
+      const combined = [cProfile?.firstName, cProfile?.lastName]
+        .filter((v) => typeof v === "string" && v.trim().length > 0)
+        .join(" ")
+        .trim();
+      coachName =
+        (typeof cProfile?.displayName === "string" && cProfile.displayName.trim()) ||
+        combined ||
+        (typeof cData?.displayName === "string" && cData.displayName.trim()) ||
+        (typeof cData?.name === "string" && cData.name.trim()) ||
+        undefined;
     }
 
     await createInAppNotification({

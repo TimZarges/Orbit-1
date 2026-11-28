@@ -66,6 +66,7 @@ export { onPlannedWorkoutWritten } from "./calendar";
 // 6. Chat & Training-Kommentar-Trigger (Phase 2.6)
 export {
   onMessageCreated,
+  onChatStateWritten,
   onActivityCommentCreated,
   onPlannedWorkoutCommentCreated,
 } from "./chat";

@@ -351,6 +351,17 @@ export const redeemInvite = onCall(async (request) => {
       athleteSports: Array.isArray(rawSports) ? rawSports : [],
     }, { merge: true });
 
+    // 1:1-Chat-Dokument direkt synchron aktivieren/reaktivieren (Phase 2.6)
+    await db.collection("chats").doc(`${uid}_${txResult.coachId}`).set({
+      athleteId: uid,
+      coachId: txResult.coachId,
+      athleteName,
+      coachName,
+      participants: [uid, txResult.coachId],
+      status: "ACTIVE",
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+
     // Etwaige offene E-Mail-Einladung nach Code-Einlösung als angenommen markieren
     const normalizedAthleteEmail =
       typeof aData?.email === "string" ? aData.email.trim().toLowerCase() : "";
@@ -857,6 +868,7 @@ export const requestAthleteLinkByEmail = onCall(async (request) => {
         type: "SYSTEM",
         route: "/profile",
         read: false,
+        isRead: false,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       });
     } catch (_) {
@@ -1211,6 +1223,25 @@ export const respondToCoachLinkRequest = onCall(async (request) => {
     db.collection("plannedWorkouts").where("athleteId", "==", uid),
     coachId
   );
+
+  // 1:1-Chat-Dokument für das aktivierte Coach-Athleten-Duo anlegen/reaktivieren (Phase 2.6)
+  try {
+    await db.collection("chats").doc(`${uid}_${coachId}`).set({
+      athleteId: uid,
+      coachId,
+      ...(typeof linkData.athleteName === "string" && linkData.athleteName.trim()
+        ? { athleteName: linkData.athleteName.trim() }
+        : {}),
+      ...(typeof linkData.coachName === "string" && linkData.coachName.trim()
+        ? { coachName: linkData.coachName.trim() }
+        : {}),
+      participants: [uid, coachId],
+      status: "ACTIVE",
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+  } catch (_) {
+    // Optional in isolierten Unit-Tests mit Mock-Firestore
+  }
 
   return { success: true, status: "ACTIVE", coachId };
 });

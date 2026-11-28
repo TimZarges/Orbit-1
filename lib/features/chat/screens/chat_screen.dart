@@ -8,14 +8,17 @@ library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../calendar/models/planned_workout.dart';
 import '../../calendar/widgets/workout_detail_sheet.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../models/chat_conversation.dart';
 import '../models/chat_message.dart';
 import '../providers/chat_providers.dart';
 import '../widgets/chat_bubble.dart';
@@ -88,7 +91,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   /// Markiert den Chat für den aktuellen Nutzer als gelesen.
   void _markRead() {
-    final uid = widget.currentUidOverride ?? FirebaseAuth.instance.currentUser?.uid;
+    final uid =
+        widget.currentUidOverride ?? FirebaseAuth.instance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
       ref.read(chatRepositoryProvider).markChatAsRead(widget.chatId, uid);
     }
@@ -107,21 +111,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final cardBg = AppColors.cardBg(isDark: isDark);
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
 
-    final currentUid = widget.currentUidOverride ??
-        FirebaseAuth.instance.currentUser?.uid ??
-        '';
-    final bool isRevoked;
-    if (widget.isRevokedOverride != null) {
-      isRevoked = widget.isRevokedOverride!;
+    final String currentUid;
+    if (widget.currentUidOverride != null) {
+      currentUid = widget.currentUidOverride!;
+    } else if (Firebase.apps.isNotEmpty) {
+      currentUid = ref.watch(authStateChangesProvider).valueOrNull?.uid ??
+          FirebaseAuth.instance.currentUser?.uid ??
+          '';
     } else {
-      final conversationAsync = ref.watch(conversationProvider(widget.chatId));
-      isRevoked = conversationAsync.asData?.value?.isActive == false;
+      currentUid = '';
     }
 
-    final resolvedAthleteId = widget.athleteId ??
-        (widget.chatId.contains('_')
-            ? widget.chatId.split('_').first
-            : currentUid);
+    final AsyncValue<ChatConversation?>? conversationAsync =
+        widget.isRevokedOverride == null && widget.messagesOverride == null
+            ? ref.watch(conversationProvider(widget.chatId))
+            : null;
+    final bool isRevoked = widget.isRevokedOverride ??
+        (conversationAsync?.asData?.value?.isActive == false);
+
+    // Athleten-ID robust auflösen (zuerst expliziter Parameter, dann Konversations-Doc,
+    // sodass UIDs mit Unterstrichen wie `v2_dev_athlete_01` niemals abgeschnitten werden)
+    final convAthleteId = conversationAsync?.asData?.value?.athleteId;
+    final resolvedAthleteId = (widget.athleteId?.isNotEmpty == true)
+        ? widget.athleteId!
+        : (convAthleteId != null && convAthleteId.isNotEmpty)
+            ? convAthleteId
+            : (widget.chatId.contains('_')
+                ? widget.chatId.split('_').first
+                : currentUid);
 
     return Scaffold(
       key: const Key('v2_chat_screen'),
@@ -308,8 +325,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  /// Zeigt einen lokalisierten Fehlerhinweis bei fehlgeschlagenen Chat-Aktionen.
+  void _showErrorSnackBar(Object error) {
+    if (!mounted) return;
+    final lang = ref.read(settingsControllerProvider).languageCode;
+    final isEn = lang == 'en';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isEn
+              ? 'Message could not be sent: $error'
+              : 'Nachricht konnte nicht gesendet werden: $error',
+        ),
+      ),
+    );
+  }
+
   /// Sendet eine reine Textnachricht.
-  void _handleSendText(String text) {
+  Future<void> _handleSendText(String text) async {
     if (widget.onSendTextOverride != null) {
       widget.onSendTextOverride!(text);
       return;
@@ -317,52 +350,70 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final currentUid = widget.currentUidOverride ??
         FirebaseAuth.instance.currentUser?.uid ??
         '';
-    ref.read(chatRepositoryProvider).sendMessage(
-          chatId: widget.chatId,
-          senderId: currentUid,
-          type: MessageType.text,
-          text: text,
-        );
+    try {
+      await ref.read(chatRepositoryProvider).sendMessage(
+            chatId: widget.chatId,
+            senderId: currentUid,
+            type: MessageType.text,
+            text: text,
+          );
+    } catch (e) {
+      _showErrorSnackBar(e);
+    }
   }
 
   /// Sendet eine eingebettete absolvierte Aktivität.
-  void _handleShareActivity(ActivityShareSnapshot snapshot) {
+  Future<void> _handleShareActivity(ActivityShareSnapshot snapshot) async {
     final currentUid = widget.currentUidOverride ??
         FirebaseAuth.instance.currentUser?.uid ??
         '';
-    ref.read(chatRepositoryProvider).sendMessage(
-          chatId: widget.chatId,
-          senderId: currentUid,
-          type: MessageType.activityShare,
-          attachedActivityId: snapshot.activityId,
-          activityShare: snapshot,
-        );
+    try {
+      await ref.read(chatRepositoryProvider).sendMessage(
+            chatId: widget.chatId,
+            senderId: currentUid,
+            type: MessageType.activityShare,
+            attachedActivityId: snapshot.activityId,
+            activityShare: snapshot,
+          );
+    } catch (e) {
+      _showErrorSnackBar(e);
+    }
   }
 
   /// Sendet eine eingebettete geplante Trainingseinheit.
-  void _handleSharePlannedWorkout(PlannedWorkoutShareSnapshot snapshot) {
+  Future<void> _handleSharePlannedWorkout(
+    PlannedWorkoutShareSnapshot snapshot,
+  ) async {
     final currentUid = widget.currentUidOverride ??
         FirebaseAuth.instance.currentUser?.uid ??
         '';
-    ref.read(chatRepositoryProvider).sendMessage(
-          chatId: widget.chatId,
-          senderId: currentUid,
-          type: MessageType.workoutShare,
-          attachedPlannedWorkoutId: snapshot.plannedWorkoutId,
-          plannedWorkoutShare: snapshot,
-        );
+    try {
+      await ref.read(chatRepositoryProvider).sendMessage(
+            chatId: widget.chatId,
+            senderId: currentUid,
+            type: MessageType.workoutShare,
+            attachedPlannedWorkoutId: snapshot.plannedWorkoutId,
+            plannedWorkoutShare: snapshot,
+          );
+    } catch (e) {
+      _showErrorSnackBar(e);
+    }
   }
 
   /// Führt Soft-Delete für eine eigene Nachricht aus.
-  void _handleDeleteMessage(ChatMessage message) {
+  Future<void> _handleDeleteMessage(ChatMessage message) async {
     final currentUid = widget.currentUidOverride ??
         FirebaseAuth.instance.currentUser?.uid ??
         '';
-    ref.read(chatRepositoryProvider).softDeleteMessage(
-          chatId: widget.chatId,
-          messageId: message.id,
-          senderId: currentUid,
-        );
+    try {
+      await ref.read(chatRepositoryProvider).softDeleteMessage(
+            chatId: widget.chatId,
+            messageId: message.id,
+            senderId: currentUid,
+          );
+    } catch (e) {
+      _showErrorSnackBar(e);
+    }
   }
 
   /// Öffnet beim Tipp auf eine Aktivitäts-Karte direkt die Detailansicht (`/activities/:id`).

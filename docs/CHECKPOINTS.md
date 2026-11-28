@@ -2865,3 +2865,40 @@ The operation couldn’t be completed. Unable to locate a Java Runtime.
     - Lokale Firebase Emulator Suite (`auth:9099`, `firestore:8081`, `storage:9199`, `functions:5001`) aktiv und frisch geseedet (`SEEDED_CHAT_MESSAGES=4`, `SEEDED_ACTIVITY_COMMENTS=2`, `SEEDED_ATHLETE_NOTIFS=4`, `SEEDED_COACH_NOTIFS=6`).
     - `ORBIT Dev` (`app.orbit.training.dev`) neu gebaut (`app-dev-debug.apk`), über `adb reverse` auf Pixel 10 Pro (`58251FDCR00EQ2`) installiert (`Success`) und fehlerfrei gestartet (`ANDROID_PID=4858`, 0 Crashes).
     - Lokaler Flutter-Web-Server (`http://localhost:8085`, `WEB_HTTP=200`) mit Coach-Auto-Login aktiv und im bestehenden Safari-Browser geöffnet.
+
+---
+
+### V2.0.0 — Phase 2.6 Audit-Härtung & Live-Verifikation: Unterstrich-UIDs, reaktive Streams, `onChatStateWritten` & Kalender-Glocke (2026-11-28)
+
+- **Branch & Produktionsschutz:** Ausschließlich auf `main` gearbeitet; `release/v1.0.0` (`e30bc84`) und das Live-Firebase-Projekt `orbit-app-mvp` bleiben unberührt (`0` Deployments).
+- **Aufgedeckte & behobene Real-World-Lücken aus dem Phase-2.6-Audit:**
+  1. **`firestore.rules` (via `firestore-rules-author`):** `isChatParticipant(chatId)` prüfte bisher nur `request.auth.uid in chatId.split('_')`, was bei UIDs mit Unterstrichen (z. B. Dev-Testkonten `v2_dev_athlete_01` / `v2_dev_coach_01`) zu `PERMISSION_DENIED` führte und potenzielles Segment-Spoofing (`uid == "v2"`) zuließ. Umgestellt auf sichere Prüfung gegen `chats/{chatId}.athleteId`/`coachId` (inkl. Ausschluss von Fragment-Spoofing) sowie Härtung von `isChatActive(chatId)` über kanonische `coachLinks`-Prüfung (`isCanonicalCoachLinkActive`).
+  2. **Backend-Trigger & Sync (`functions/src/chat/index.ts`, `coach.ts`, `coach/dashboard.ts`, `calendar/index.ts`, `index.ts`, `firestore.indexes.json`):**
+     - Neuer Trigger `onChatStateWritten` (`chats/{chatId}/state/{uid}`) setzt `unreadCount[uid]` beim Lesen sauber auf `0` zurück.
+     - `onActivityCommentCreated` & `onPlannedWorkoutCommentCreated` prüfen vor jeder Coach-Mitteilung serverseitig `coachLinks/{athleteId}_{coachId}.status == 'ACTIVE'` (DSGVO-Schutz gegen Benachrichtigungen an getrennte Coaches).
+     - `redeemInvite` & `respondToCoachLinkRequest` aktivieren `chats/{athleteId}_{coachId}` synchron mit Anzeigenamen; `coach/dashboard.ts` liest `unreadCount` (mit Legacy-Fallback `unread`); `calendar/index.ts` löst den echten `profile.displayName` des Coaches für `WORKOUT_PLANNED` auf; Composite-Index `(athleteId ASC, localDate DESC)` für `plannedWorkouts` ergänzt.
+  3. **Flutter UI & Provider (`notifications_provider.dart`, `chat_screen.dart`, `chat_list_screen.dart`, `v2_training_comments_section.dart`, `calendar_screen.dart`):**
+     - `notificationsStreamProvider`, `ChatScreen` & `ChatListScreen` beobachten reaktiv `authStateChangesProvider` (zuverlässige Anzeige nach asynchronem Dev-Auto-Login); `markAllAsRead()` deckt sowohl `read == false` als auch `isRead == false` atomar ab.
+     - `ChatScreen` löst `resolvedAthleteId` zuerst aus `conversation.athleteId` statt naivem `chatId.split('_').first` auf und liefert saubere lokalisierte Fehler-SnackBars statt stillem Verschlucken (Regel 0).
+     - `V2TrainingCommentsSection` meldet *„im 1:1-Chat geteilt“* nur noch, wenn `savedComment.sharedToChat == true` ist (sonst ehrlicher Hinweis ohne Schein-Erfolg).
+     - `CalendarScreen` zeigt hinter `isV2Enabled` ebenfalls 1:1-Chat-Button & `NotificationBellIconButton` (strikt verborgen in V1.0.x).
+- **Vier verpflichtende Prüf-Perspektiven (`AGENTS.md` Abschnitt 8.3):**
+  1. **Sportwissenschaft & Daten-Integrität:** Keine verfälschten Einheits-Snapshots; ehrliches Feedback bei „Im Chat teilen“ ohne aktiven Chat.
+  2. **Senior Developer / Architektur:** Reaktive Provider-Ketten (`authStateChangesProvider`), Fehlerbehandlung ohne verschluckte Exceptions, `0 Errors / 0 Warnings / 0 Infos`, 100 % deutsche Kommentare.
+  3. **Athlet & Coach UX:** Konsistente V2-AppBar inkl. Mitteilungsglocke & Chat auch im Kalender-Tab, strikt `COLOR_SYSTEM_V1.md` (Light = Logo-Navy `#001F47`, Dark = Logo-Volt `#CDFB17`), DE/EN, `dd.mm.yy • 24h`, strikte V1-Kapselung bewiesen.
+  4. **DSGVO & Recht:** Unterstrich-UIDs und Split-Bypass-Abwehr (`uid == "v2"` -> `PERMISSION_DENIED`) sowie `REVOKED`-Sperre bei Chat & Kommentar-Mitteilungen per Emulator-Test bewiesen.
+- **Verifizierte Befehle & Ergebnisse:**
+  - `bash scripts/check_phase_ready.sh`:
+    - `Flutter Analyze: 0 Errors, 0 Warnings, 0 Infos.`
+    - `TypeScript-Build & Linting in functions/: 0 Errors.`
+    - `100 % aller bestehenden und geänderten .dart- und .ts-Produktionsdateien besitzen deutsche Dokumentations-Kommentare.`
+    - `Flutter Unit- und Widget-Tests: 330 passed, 0 failed (All tests passed!).`
+  - `npx -y firebase-tools emulators:exec --only firestore,storage --project orbit-app-mvp "npm --prefix functions test"`:
+    - `Test Suites: 16 passed, 16 total | Tests: 159 passed, 159 total` (inkl. Unterstrich-UID- & Split-Bypass-Rules-Test).
+  - `node -e "const keys = Object.keys(require('./functions/lib/index.js')); console.log('EXPORTS_COUNT=' + keys.length);"`:
+    - `EXPORTS_COUNT=43` (inkl. `onMessageCreated`, `onChatStateWritten`, `onActivityCommentCreated`, `onPlannedWorkoutCommentCreated`).
+  - **Lokale Live-Prüfung (Pixel 10 Pro `ORBIT Dev` + Safari `localhost:8085`):**
+    - Lokale Firebase Emulator Suite (`auth:9099`, `firestore:8081`, `storage:9199`, `functions:5001`) frisch geseedet (`SEEDED_CHAT_MESSAGES=4`, `SEEDED_ACTIVITY_COMMENTS=2`, `SEEDED_ATHLETE_NOTIFS=4`, `SEEDED_COACH_NOTIFS=3`).
+    - Authentifizierter Live-Emulator-Check gegen reale Rules: `ATHLETE: HTTP_MSGS=200 COUNT=4 | HTTP_NOTIFS=200 COUNT=4`, `COACH: HTTP_MSGS=200 COUNT=4 | HTTP_NOTIFS=200 COUNT=3`, `UNAUTH_MSGS_HTTP=403`.
+    - `ORBIT Dev` (`app.orbit.training.dev`) neu gebaut (`app-dev-debug.apk`), per `adb reverse` auf Pixel 10 Pro (`58251FDCR00EQ2`) installiert (`Success`) und fehlerfrei gestartet (`ANDROID_PID=22643`, `[ORBIT Dev] Firebase Emulatoren aktiv auf 127.0.0.1`, 0 Crashes).
+    - Lokaler Flutter-Web-Server (`http://localhost:8085`, `WEB_HTTP=200`) mit Coach-Auto-Login aktiv und im bestehenden Safari-Browser neu geladen.

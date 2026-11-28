@@ -178,12 +178,13 @@ export async function syncCoachDashboardAthlete(coachId: string, athleteId: stri
     .get();
   const pendingProposalsCount = propSnap.docs.length;
 
-  // 7. Ungelesene Chat-Nachrichten
+  // 7. Ungelesene Chat-Nachrichten (V2 `unreadCount` mit Legacy-Fallback `unread`)
   let unreadMessagesCount = 0;
   const chatSnap = await db.collection("chats").doc(`${athleteId}_${coachId}`).get();
   if (chatSnap.exists) {
     const chatData = chatSnap.data() || {};
-    unreadMessagesCount = chatData.unread?.[coachId] || 0;
+    unreadMessagesCount =
+      chatData.unreadCount?.[coachId] ?? chatData.unread?.[coachId] ?? 0;
   }
 
   // 8. Alerts
@@ -269,6 +270,12 @@ export const onCoachLinkChanged = onDocumentWritten("coachLinks/{linkId}", async
         {
           athleteId,
           coachId,
+          ...(typeof afterData?.athleteName === "string" && afterData.athleteName.trim()
+            ? { athleteName: afterData.athleteName.trim() }
+            : {}),
+          ...(typeof afterData?.coachName === "string" && afterData.coachName.trim()
+            ? { coachName: afterData.coachName.trim() }
+            : {}),
           participants: [athleteId, coachId],
           status: "ACTIVE",
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),

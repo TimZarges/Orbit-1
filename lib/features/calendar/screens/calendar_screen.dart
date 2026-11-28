@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
@@ -19,6 +20,7 @@ import '../../activities/screens/activity_detail_screen.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../coach_link/providers/athlete_context_provider.dart';
 import '../../home/widgets/home_recent_activity_card.dart';
+import '../../notifications/widgets/notification_bell_icon_button.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/planned_workout.dart';
 import '../providers/calendar_provider.dart';
@@ -102,8 +104,16 @@ class CalendarScreen extends ConsumerWidget {
             icon: const Icon(Icons.chevron_right),
             onPressed: () => _navigateDate(ref, viewMode, 1),
           ),
-          // Topbar-Bugmeldung auch im Kalender-Tab (da Dashboard-AppBar hier ausgeblendet ist)
+          // Topbar-Bugmeldung sowie V2-Chat & Mitteilungsglocke (da Dashboard-AppBar hier ausgeblendet ist)
           const BetaBugReportIconButton(),
+          if (isV2Enabled)
+            IconButton(
+              key: const Key('calendar_chat_icon_button'),
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              tooltip: lang == 'en' ? '1:1 Chat' : '1:1 Nachrichten',
+              onPressed: () => context.push('/chats'),
+            ),
+          if (isV2Enabled) const NotificationBellIconButton(),
         ],
       ),
       body: Column(
@@ -223,7 +233,9 @@ class CalendarScreen extends ConsumerWidget {
     final actualHours = (summary.actualDurationSec / 3600).toStringAsFixed(1);
 
     Color progressColor = AppColors.statusSuccess(isDark: isDark);
-    if (compliance < 75) progressColor = AppColors.statusWarning(isDark: isDark);
+    if (compliance < 75) {
+      progressColor = AppColors.statusWarning(isDark: isDark);
+    }
     if (compliance > 130) {
       progressColor =
           isDark ? AppColors.sportSwimDark : AppColors.sportSwimLight;
@@ -681,11 +693,12 @@ class CalendarScreen extends ConsumerWidget {
                         )
                       : Text(
                           '${CountryDateTimeFormatter.formatDate(selectedDate, countryCode: countryCode)} • ${AppStrings.calendarNoSessionsOnDay(lang: lang)}',
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color:
-                                        AppColors.secondaryText(isDark: isDark),
-                                  ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(
+                                color: AppColors.secondaryText(isDark: isDark),
+                              ),
                         ),
                 )
               : ListView.builder(

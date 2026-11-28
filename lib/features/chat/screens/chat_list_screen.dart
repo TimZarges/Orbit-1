@@ -6,11 +6,13 @@
 library;
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/chat_conversation.dart';
 import '../providers/chat_providers.dart';
@@ -75,9 +77,16 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
     final accent = AppColors.primaryAccent(isDark: isDark);
     final onAccent = isDark ? AppColors.navy : AppColors.white;
 
-    final currentUid = widget.currentUidOverride ??
-        FirebaseAuth.instance.currentUser?.uid ??
-        '';
+    final String currentUid;
+    if (widget.currentUidOverride != null) {
+      currentUid = widget.currentUidOverride!;
+    } else if (Firebase.apps.isNotEmpty) {
+      currentUid = ref.watch(authStateChangesProvider).valueOrNull?.uid ??
+          FirebaseAuth.instance.currentUser?.uid ??
+          '';
+    } else {
+      currentUid = '';
+    }
 
     return Scaffold(
       key: const Key('v2_chat_list_screen'),
@@ -212,9 +221,10 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
         final fallbackName = currentUid == conversation.athleteId
             ? 'Coach'
             : (isEn ? 'Athlete' : 'Athlet');
-        final displayName = (conversation.otherUserName?.trim().isNotEmpty == true)
-            ? conversation.otherUserName!.trim()
-            : fallbackName;
+        final displayName =
+            (conversation.otherUserName?.trim().isNotEmpty == true)
+                ? conversation.otherUserName!.trim()
+                : fallbackName;
 
         return ListTile(
           key: Key('chat_list_item_${conversation.id}'),

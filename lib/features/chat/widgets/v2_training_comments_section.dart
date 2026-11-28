@@ -113,8 +113,10 @@ class _V2TrainingCommentsSectionState
     });
 
     try {
+      bool actuallySharedToChat = false;
       if (widget.onSubmitOverride != null) {
         await widget.onSubmitOverride!(text, shareToChat: _shareToChat);
+        actuallySharedToChat = _shareToChat;
       } else {
         final currentUser = FirebaseAuth.instance.currentUser;
         if (currentUser == null) {
@@ -132,38 +134,46 @@ class _V2TrainingCommentsSectionState
             : (role == 'TRAINER' ? 'Coach' : 'Athlet');
 
         final resolvedCoachId = widget.coachId ??
-            (role == 'TRAINER' ? currentUser.uid : userDoc?['coachId'] as String?);
+            (role == 'TRAINER'
+                ? currentUser.uid
+                : userDoc?['coachId'] as String?);
 
-        await ref.read(chatRepositoryProvider).addTrainingComment(
-              parentCollection: widget.parentCollection,
-              parentId: widget.parentId,
-              authorId: currentUser.uid,
-              authorName: resolvedName,
-              authorRole: role,
-              text: text,
-              shareToChat: _shareToChat,
-              athleteId: widget.athleteId,
-              coachId: resolvedCoachId,
-              activitySnapshot: widget.activitySnapshot,
-              plannedWorkoutSnapshot: widget.plannedWorkoutSnapshot,
-            );
+        final savedComment =
+            await ref.read(chatRepositoryProvider).addTrainingComment(
+                  parentCollection: widget.parentCollection,
+                  parentId: widget.parentId,
+                  authorId: currentUser.uid,
+                  authorName: resolvedName,
+                  authorRole: role,
+                  text: text,
+                  shareToChat: _shareToChat,
+                  athleteId: widget.athleteId,
+                  coachId: resolvedCoachId,
+                  activitySnapshot: widget.activitySnapshot,
+                  plannedWorkoutSnapshot: widget.plannedWorkoutSnapshot,
+                );
+        actuallySharedToChat = savedComment.sharedToChat;
       }
 
       if (mounted) {
-        final shared = _shareToChat;
+        final requestedShare = _shareToChat;
         _controller.clear();
         setState(() => _shareToChat = false);
         final isEn = widget.languageCode == 'en';
+        final String snackText;
+        if (actuallySharedToChat) {
+          snackText = isEn
+              ? 'Comment saved & shared in 1:1 chat.'
+              : 'Kommentar gespeichert & im 1:1-Chat geteilt.';
+        } else if (requestedShare) {
+          snackText = isEn
+              ? 'Comment saved (no active 1:1 chat linked).'
+              : 'Kommentar gespeichert (kein aktiver 1:1-Chat verbunden).';
+        } else {
+          snackText = isEn ? 'Comment saved.' : 'Kommentar gespeichert.';
+        }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              shared
-                  ? (isEn
-                      ? 'Comment saved & shared in 1:1 chat.'
-                      : 'Kommentar gespeichert & im 1:1-Chat geteilt.')
-                  : (isEn ? 'Comment saved.' : 'Kommentar gespeichert.'),
-            ),
-          ),
+          SnackBar(content: Text(snackText)),
         );
       }
     } catch (e) {
@@ -457,7 +467,8 @@ class _V2TrainingCommentsSectionState
               const SizedBox(height: 6),
               Text(
                 c.text,
-                style: TextStyle(fontSize: 13, height: 1.35, color: primaryText),
+                style:
+                    TextStyle(fontSize: 13, height: 1.35, color: primaryText),
               ),
               if (c.sharedToChat) ...[
                 const SizedBox(height: 6),

@@ -1,4 +1,12 @@
-import { onDocumentCreated } from "firebase-functions/v2/firestore";
+/**
+ * @file chat/index.ts
+ * @description Firestore-Trigger für 1:1-Chats (`chats/{chatId}/messages` & `state`)
+ * sowie Einheits-Kommentare (`activities/{id}/comments`, `plannedWorkouts/{id}/comments`).
+ * Pflegt `lastMessage` und `unreadCount`, erstellt zweisprachige In-App-Mitteilungen
+ * unter strikter Beachtung aktiver Coach-Links (`ACTIVE`) und versendet datensparsame Pushes.
+ */
+
+import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
 import { createInAppNotification } from "../notifications";
 
@@ -92,9 +100,54 @@ export const onMessageCreated = onDocumentCreated(
 );
 
 /**
+ * Prüft, ob zwischen Athlet und Trainer aktuell eine aktive Verknüpfung (`ACTIVE`) besteht.
+ * Verhindert DSGVO-konform, dass getrennte (`REVOKED`) Coaches noch Mitteilungen erhalten.
+ */
+async function isCoachLinkActive(
+  db: admin.firestore.Firestore,
+  athleteId: string,
+  coachId: string
+): Promise<boolean> {
+  const linkSnap = await db.collection("coachLinks").doc(`${athleteId}_${coachId}`).get();
+  return linkSnap.exists && linkSnap.data()?.status === "ACTIVE";
+}
+
+/**
+ * Firestore-Trigger bei Aktualisierung des Gelesen-Zustands (`chats/{chatId}/state/{uid}`).
+ * Setzt den serverseitigen Ungelesen-Zähler (`unreadCount[uid]`) auf `0` zurück,
+ * sobald ein Teilnehmer den 1:1-Chat öffnet und als gelesen markiert.
+ */
+export const onChatStateWritten = onDocumentWritten(
+  "chats/{chatId}/state/{uid}",
+  async (event) => {
+    const after = event.data?.after;
+    if (!after || !after.exists) return;
+
+    const { chatId, uid } = event.params;
+    const db = admin.firestore();
+    const chatRef = db.collection("chats").doc(chatId);
+    const chatSnap = await chatRef.get();
+    if (!chatSnap.exists) return;
+
+    const chatData = chatSnap.data()!;
+    if (chatData.athleteId !== uid && chatData.coachId !== uid) return;
+
+    await chatRef.set(
+      {
+        unreadCount: {
+          [uid]: 0,
+        },
+      },
+      { merge: true }
+    );
+  }
+);
+
+/**
  * Firestore-Trigger bei einem neuen Kommentar direkt an einer absolvierten Aktivität
  * (`activities/{activityId}/comments/{commentId}`).
- * Benachrichtigt die jeweils andere Partei (Coach oder Athlet) über das In-App-Mitteilungscenter.
+ * Benachrichtigt die jeweils andere Partei (Coach oder Athlet) über das In-App-Mitteilungscenter,
+ * sofern beim Coach-Empfänger eine aktive Verknüpfung (`ACTIVE`) vorliegt.
  */
 export const onActivityCommentCreated = onDocumentCreated(
   "activities/{activityId}/comments/{commentId}",
@@ -117,13 +170,16 @@ export const onActivityCommentCreated = onDocumentCreated(
     const actTitle = (actData.title as string | undefined) || "Trainingseinheit";
     if (!athleteId) return;
 
-    // Empfänger ermitteln (Athlet -> Coach, Coach -> Athlet)
+    // Empfänger ermitteln (Athlet -> aktiv verbundener Coach, Coach -> Athlet)
     let recipientId: string | undefined;
     if (authorId === athleteId) {
       recipientId = coachId;
       if (!recipientId) {
         const userSnap = await db.collection("users").doc(athleteId).get();
         recipientId = userSnap.data()?.coachId as string | undefined;
+      }
+      if (recipientId && !(await isCoachLinkActive(db, athleteId, recipientId))) {
+        return; // DSGVO: Getrennte Coaches erhalten keine Kommentar-Mitteilungen
       }
     } else {
       recipientId = athleteId;
@@ -151,7 +207,7 @@ export const onActivityCommentCreated = onDocumentCreated(
 /**
  * Firestore-Trigger bei einem neuen Kommentar an einer geplanten Einheit
  * (`plannedWorkouts/{workoutId}/comments/{commentId}`).
- * Benachrichtigt Coach bzw. Athlet im In-App-Mitteilungscenter.
+ * Benachrichtigt Coach bzw. Athlet im In-App-Mitteilungscenter (bei Coach nur mit `ACTIVE`-Link).
  */
 export const onPlannedWorkoutCommentCreated = onDocumentCreated(
   "plannedWorkouts/{workoutId}/comments/{commentId}",
@@ -180,6 +236,9 @@ export const onPlannedWorkoutCommentCreated = onDocumentCreated(
       if (!recipientId) {
         const userSnap = await db.collection("users").doc(athleteId).get();
         recipientId = userSnap.data()?.coachId as string | undefined;
+      }
+      if (recipientId && !(await isCoachLinkActive(db, athleteId, recipientId))) {
+        return; // DSGVO: Getrennte Coaches erhalten keine Kommentar-Mitteilungen
       }
     } else {
       recipientId = athleteId;

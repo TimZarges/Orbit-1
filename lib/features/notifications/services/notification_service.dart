@@ -24,8 +24,11 @@ class NotificationService {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Row(
           children: [
-            Icon(Icons.notifications_active_outlined,
-                color: Color(0xFF0F172A), size: 24,),
+            Icon(
+              Icons.notifications_active_outlined,
+              color: Color(0xFF0F172A),
+              size: 24,
+            ),
             SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -78,12 +81,15 @@ class NotificationService {
               foregroundColor: const Color(0xFF0F172A), // Navy
               elevation: 0,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),),
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             child: const Text(
               'Aktivieren',
               style: TextStyle(
-                  fontWeight: FontWeight.bold, color: Color(0xFF0F172A),),
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF0F172A),
+              ),
             ),
           ),
         ],
@@ -95,7 +101,9 @@ class NotificationService {
 
   /// Verarbeitet eingehende Deep Links aus Notification Clicks.
   static void handleNotificationClick(
-      BuildContext context, Map<String, dynamic> data,) {
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) {
     // 1. Explizite Route prüfen (z. B. '/activities/act_123', '/health', '/thresholds')
     final explicitRoute = data['route'] as String?;
     if (explicitRoute != null && explicitRoute.isNotEmpty) {
