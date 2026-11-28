@@ -87,9 +87,10 @@ class ThresholdHistoryChart extends StatelessWidget {
               Text(
                 'Entwicklung',
                 style: AppTypography.title.copyWith(
-                    fontSize: 15,
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,),
+                  fontSize: 15,
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               Text(
                 '${validPoints.length} Einträge',
@@ -100,13 +101,15 @@ class ThresholdHistoryChart extends StatelessWidget {
           const SizedBox(height: 16),
           SizedBox(
             height: 160,
-            child: CustomPaint(
-              size: const Size(double.infinity, 160),
-              painter: _HistoryChartPainter(
-                points: validPoints,
-                minY: minY,
-                maxY: maxY,
-                type: type,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: const Size(double.infinity, 160),
+                painter: _HistoryChartPainter(
+                  points: validPoints,
+                  minY: minY,
+                  maxY: maxY,
+                  type: type,
+                ),
               ),
             ),
           ),

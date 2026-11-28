@@ -194,7 +194,7 @@ describe("Phase 23.1: Push Notifications & Quiet Time Unit Tests", () => {
   describe("Push Helpers", () => {
     const { _mockGetDoc, _mockGetCollection, _mockSendEachForMulticast } = admin as any;
 
-    it("sendActivityAnalyzedPush formats body with TSS and Best-Watts", async () => {
+    it("sendActivityAnalyzedPush formats body with ORBIT Belastung and Best-Watts", async () => {
       _mockGetDoc.mockResolvedValueOnce({
         exists: true,
         data: () => ({ settings: {} }),
@@ -218,12 +218,41 @@ describe("Phase 23.1: Push Notifications & Quiet Time Unit Tests", () => {
         expect.objectContaining({
           notification: expect.objectContaining({
             title: "Dein Radtraining ist analysiert",
-            body: "Einheit (92 TSS) verarbeitet. Neue 5-Min-Bestleistung: 365 W! Tippe hier für das Analyse-Cockpit.",
+            body: "Einheit (ORBIT Belastung 92) verarbeitet. Neue 5-Min-Bestleistung: 365 W! Tippe hier für das Analyse-Cockpit.",
           }),
           data: expect.objectContaining({
             type: "ACTIVITY",
             activityId: "act_999",
             route: "/activities/act_999",
+          }),
+        })
+      );
+    });
+
+    it("sendActivityAnalyzedPush omits load label when tss is null (NO_HR)", async () => {
+      _mockGetDoc.mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ settings: {} }),
+      });
+      _mockGetCollection.mockResolvedValueOnce({
+        empty: false,
+        forEach: (cb: any) => cb({ data: () => ({ fcmToken: "token1" }) }),
+      });
+      _mockSendEachForMulticast.mockResolvedValueOnce({ successCount: 1 });
+
+      await sendActivityAnalyzedPush({
+        recipientId: "ath_1",
+        activityId: "act_nohr",
+        sport: "RUN",
+        tss: null,
+        bypassQuietTime: true,
+      });
+
+      expect(_mockSendEachForMulticast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notification: expect.objectContaining({
+            title: "Dein Lauftraining ist analysiert",
+            body: "Einheit erfolgreich verarbeitet. Tippe hier für das Analyse-Cockpit.",
           }),
         })
       );

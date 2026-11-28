@@ -1,14 +1,24 @@
+/// Datei-Header: `lib/features/workout_builder/repositories/workout_template_repository.dart`
+/// Zweck: Firestore-Repository für das Laden, Suchen, Duplizieren und Verwalten von
+/// strukturierten Trainingsvorlagen (`workoutTemplates`) in ORBIT V2.0.0 Phase 2.5.
+/// Architektur-Einordnung: Datenhaltungsschicht (`lib/features/workout_builder/repositories/`).
+library;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import '../data/template_seed_data.dart';
 import '../models/workout_template.dart';
 
 /// Repository für das Laden, Speichern und Verwalten von Workout-Vorlagen.
 class WorkoutTemplateRepository {
+  /// Firestore-Instanz (optional überschreibbar für Tests).
   final FirebaseFirestore _firestore;
 
+  /// Erstellt das [WorkoutTemplateRepository].
   WorkoutTemplateRepository({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
+  /// Referenz auf die Top-Level-Collection `workoutTemplates`.
   CollectionReference<Map<String, dynamic>> get _collection =>
       _firestore.collection('workoutTemplates');
 
@@ -17,9 +27,10 @@ class WorkoutTemplateRepository {
     required String userId,
     String? coachId,
   }) {
-    // Beobachtet primär eigene Vorlagen des Nutzers
+    // Beobachtet primär eigene Vorlagen des Nutzers (begrenzt auf 100 Dokumente gemäß Regel 10)
     return _collection
         .where('ownerId', isEqualTo: userId)
+        .limit(100)
         .snapshots()
         .asyncMap((snapshot) async {
       final userTemplates = snapshot.docs
@@ -32,6 +43,7 @@ class WorkoutTemplateRepository {
           final coachSnapshot = await _collection
               .where('ownerId', isEqualTo: coachId)
               .where('visibility', isEqualTo: 'SHARED_WITH_MY_ATHLETES')
+              .limit(100)
               .get();
 
           final coachTemplates = coachSnapshot.docs
@@ -39,7 +51,10 @@ class WorkoutTemplateRepository {
               .toList();
 
           return [...userTemplates, ...coachTemplates];
-        } catch (_) {
+        } catch (e) {
+          debugPrint(
+            '[WorkoutTemplateRepository] Coach-Vorlagen nicht geladen: $e',
+          );
           return userTemplates;
         }
       }
@@ -48,7 +63,7 @@ class WorkoutTemplateRepository {
     });
   }
 
-  /// Lädt Vorlagen einmalig mit optionalen Filtern (Sportart, Suchbegriff, Favoriten).
+  /// Lädt Vorlagen einmalig mit optionalen Filtern (Sportart, Suchbegriff inkl. Verpflegung, Favoriten).
   Future<List<WorkoutTemplate>> getTemplates({
     required String userId,
     String? coachId,
@@ -56,7 +71,7 @@ class WorkoutTemplateRepository {
     String? searchQuery,
     bool? onlyFavorites,
   }) async {
-    final query = _collection.where('ownerId', isEqualTo: userId);
+    final query = _collection.where('ownerId', isEqualTo: userId).limit(100);
     final snapshot = await query.get();
 
     var templates =
@@ -68,12 +83,17 @@ class WorkoutTemplateRepository {
         final coachSnapshot = await _collection
             .where('ownerId', isEqualTo: coachId)
             .where('visibility', isEqualTo: 'SHARED_WITH_MY_ATHLETES')
+            .limit(100)
             .get();
 
         templates.addAll(
           coachSnapshot.docs.map((doc) => WorkoutTemplate.fromFirestore(doc)),
         );
-      } catch (_) {}
+      } catch (e) {
+        debugPrint(
+          '[WorkoutTemplateRepository] Coach-Vorlagen nicht geladen: $e',
+        );
+      }
     }
 
     // Filter anwenden
@@ -93,7 +113,9 @@ class WorkoutTemplateRepository {
         final titleMatch = t.title.toLowerCase().contains(q);
         final descMatch = t.description?.toLowerCase().contains(q) ?? false;
         final tagMatch = t.tags.any((tag) => tag.toLowerCase().contains(q));
-        return titleMatch || descMatch || tagMatch;
+        final nutritionMatch =
+            t.nutrition?.notes?.toLowerCase().contains(q) ?? false;
+        return titleMatch || descMatch || tagMatch || nutritionMatch;
       }).toList();
     }
 

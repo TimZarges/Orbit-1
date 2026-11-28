@@ -83,9 +83,41 @@ class ActivitySharePickerSheet extends StatefulWidget {
       _ActivitySharePickerSheetState();
 }
 
-/// Zustandsklasse für Tab-Umschaltung (Absolviert vs. Geplant).
+/// Zustandsklasse für Tab-Umschaltung (Absolviert vs. Geplant) mit gecachten Firestore-Streams.
 class _ActivitySharePickerSheetState extends State<ActivitySharePickerSheet> {
   bool _showPlanned = false;
+  late Stream<QuerySnapshot> _activitiesStream;
+  late Stream<QuerySnapshot> _plannedStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _initStreams();
+  }
+
+  @override
+  void didUpdateWidget(covariant ActivitySharePickerSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.athleteId != widget.athleteId) {
+      _initStreams();
+    }
+  }
+
+  /// Erstellt die Firestore-Streams einmalig statt bei jedem Tab-Wechsel oder `build()`.
+  void _initStreams() {
+    _activitiesStream = FirebaseFirestore.instance
+        .collection('activities')
+        .where('athleteId', isEqualTo: widget.athleteId)
+        .orderBy('startTimeUtc', descending: true)
+        .limit(20)
+        .snapshots();
+    _plannedStream = FirebaseFirestore.instance
+        .collection('plannedWorkouts')
+        .where('athleteId', isEqualTo: widget.athleteId)
+        .orderBy('localDate', descending: true)
+        .limit(20)
+        .snapshots();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -189,15 +221,22 @@ class _ActivitySharePickerSheetState extends State<ActivitySharePickerSheet> {
     required Color accent,
   }) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('activities')
-          .where('athleteId', isEqualTo: widget.athleteId)
-          .orderBy('startTimeUtc', descending: true)
-          .limit(20)
-          .snapshots(),
+      stream: _activitiesStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Center(child: CircularProgressIndicator(color: accent));
+        }
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              isEn
+                  ? 'Could not load activities.'
+                  : 'Aktivitäten konnten nicht geladen werden.',
+              style: AppTypography.body.copyWith(
+                color: AppColors.statusError(isDark: isDark),
+              ),
+            ),
+          );
         }
 
         final docs = snapshot.data?.docs ?? [];
@@ -282,15 +321,22 @@ class _ActivitySharePickerSheetState extends State<ActivitySharePickerSheet> {
     required Color accent,
   }) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('plannedWorkouts')
-          .where('athleteId', isEqualTo: widget.athleteId)
-          .orderBy('localDate', descending: true)
-          .limit(20)
-          .snapshots(),
+      stream: _plannedStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Center(child: CircularProgressIndicator(color: accent));
+        }
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              isEn
+                  ? 'Could not load planned workouts.'
+                  : 'Geplante Einheiten konnten nicht geladen werden.',
+              style: AppTypography.body.copyWith(
+                color: AppColors.statusError(isDark: isDark),
+              ),
+            ),
+          );
         }
 
         final docs = snapshot.data?.docs ?? [];

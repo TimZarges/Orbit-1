@@ -139,7 +139,11 @@ class _V2BulkImportAndGarminHistoryScreenState
       if (Firebase.apps.isNotEmpty) {
         uid = FirebaseAuth.instance.currentUser?.uid;
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint(
+        '[V2BulkImport] Auth-UID beim Upload-Start nicht verfügbar: $e',
+      );
+    }
 
     final engine = widget.engineOverride ??
         BulkFitUploadEngine(
@@ -254,7 +258,9 @@ class _V2BulkImportAndGarminHistoryScreenState
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
-          isEn ? 'History Import & Bulk Upload' : 'Daten-Historie & Bulk-Upload',
+          isEn
+              ? 'History Import & Bulk Upload'
+              : 'Daten-Historie & Bulk-Upload',
         ),
         bottom: TabBar(
           controller: _tabController,

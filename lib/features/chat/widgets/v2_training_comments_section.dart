@@ -77,13 +77,42 @@ class V2TrainingCommentsSection extends ConsumerStatefulWidget {
       _V2TrainingCommentsSectionState();
 }
 
-/// Zustandsklasse für Texteingabe, „Im Chat teilen“-Toggle und sauberes `dispose()`.
+/// Zustandsklasse für Texteingabe, gecachten Kommentar-Stream, „Im Chat teilen“-Toggle und `dispose()`.
 class _V2TrainingCommentsSectionState
     extends ConsumerState<V2TrainingCommentsSection> {
   final TextEditingController _controller = TextEditingController();
   bool _shareToChat = false;
   bool _isSending = false;
   String? _errorText;
+  Stream<List<TrainingComment>>? _commentsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _initCommentsStream();
+  }
+
+  @override
+  void didUpdateWidget(covariant V2TrainingCommentsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.parentCollection != widget.parentCollection ||
+        oldWidget.parentId != widget.parentId ||
+        oldWidget.commentsOverride != widget.commentsOverride) {
+      _initCommentsStream();
+    }
+  }
+
+  /// Initialisiert den Echtzeit-Kommentarstream einmalig statt bei jedem `build()`-Durchlauf.
+  void _initCommentsStream() {
+    if (widget.commentsOverride != null || Firebase.apps.isEmpty) {
+      _commentsStream = null;
+      return;
+    }
+    _commentsStream = ref.read(chatRepositoryProvider).watchTrainingComments(
+          parentCollection: widget.parentCollection,
+          parentId: widget.parentId,
+        );
+  }
 
   @override
   void dispose() {
@@ -243,10 +272,7 @@ class _V2TrainingCommentsSectionState
             )
           else
             StreamBuilder<List<TrainingComment>>(
-              stream: ref.read(chatRepositoryProvider).watchTrainingComments(
-                    parentCollection: widget.parentCollection,
-                    parentId: widget.parentId,
-                  ),
+              stream: _commentsStream,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return Padding(

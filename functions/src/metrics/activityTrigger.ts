@@ -167,52 +167,55 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
   // Tägliche Aggregation für den Kalendertag aktualisieren
   await updateAggregates(uid, data.localDate);
 
-  // Push- & In-App-Benachrichtigung: Aktivitäts-Analyse fertig (inkl. Coach-Mitteilung & PR-Hinweis)
-  try {
-    const {
-      createInAppNotification,
-      sendActivityAnalyzedPush,
-    } = await import("../notifications");
-    await sendActivityAnalyzedPush({
-      recipientId: uid,
-      activityId: event.params.activityId,
-      sport,
-      tss: calculatedTss ?? 0,
-      bestWatt: calculatedNp > 0 ? calculatedNp : undefined,
-    });
-
-    // In-App-Mitteilung für neuen PR / Bestwert an Athleten (falls ermittelt)
-    if (calculatedNp > 0 && calculatedNp >= athleteFtp) {
-      await createInAppNotification({
+  // Push- & In-App-Benachrichtigung: Aktivitäts-Analyse fertig (bei BULK_UPLOAD gedrosselt gegen Benachrichtigungs-Sturm)
+  const isBulkUpload = data.source === "BULK_UPLOAD";
+  if (!isBulkUpload) {
+    try {
+      const {
+        createInAppNotification,
+        sendActivityAnalyzedPush,
+      } = await import("../notifications");
+      await sendActivityAnalyzedPush({
         recipientId: uid,
-        type: "PR_ACHIEVED",
-        title: "Starke Bestleistung erkannt",
-        titleEn: "Strong personal best detected",
-        body: `In „${data.title || sport}“ wurden ${Math.round(calculatedNp)} W normalisierte Leistung gemessen.`,
-        bodyEn: `Recorded ${Math.round(calculatedNp)} W normalized power in "${data.title || sport}".`,
-        route: `/activities/${event.params.activityId}`,
-        targetId: event.params.activityId,
-        targetType: "ACTIVITY",
+        activityId: event.params.activityId,
+        sport,
+        tss: calculatedTss,
+        bestWatt: calculatedNp > 0 ? calculatedNp : undefined,
       });
-    }
 
-    // In-App-Mitteilung an verbundenen Coach über absolvierte Einheit
-    const coachId = data.coachId as string | undefined;
-    if (coachId && coachId !== uid) {
-      await createInAppNotification({
-        recipientId: coachId,
-        type: "ACTIVITY_COMPLETED",
-        title: "Training absolviert",
-        titleEn: "Activity completed",
-        body: `Neue ${sport}-Einheit „${data.title || sport}“ wurde hochgeladen und analysiert.`,
-        bodyEn: `New ${sport} session "${data.title || sport}" was uploaded and analyzed.`,
-        route: `/activities/${event.params.activityId}`,
-        targetId: event.params.activityId,
-        targetType: "ACTIVITY",
-      });
+      // In-App-Mitteilung für neuen PR / Bestwert an Athleten (falls ermittelt)
+      if (calculatedNp > 0 && calculatedNp >= athleteFtp) {
+        await createInAppNotification({
+          recipientId: uid,
+          type: "PR_ACHIEVED",
+          title: "Starke Bestleistung erkannt",
+          titleEn: "Strong personal best detected",
+          body: `In „${data.title || sport}“ wurden ${Math.round(calculatedNp)} W normalisierte Leistung gemessen.`,
+          bodyEn: `Recorded ${Math.round(calculatedNp)} W normalized power in "${data.title || sport}".`,
+          route: `/activities/${event.params.activityId}`,
+          targetId: event.params.activityId,
+          targetType: "ACTIVITY",
+        });
+      }
+
+      // In-App-Mitteilung an verbundenen Coach über absolvierte Einheit
+      const coachId = data.coachId as string | undefined;
+      if (coachId && coachId !== uid) {
+        await createInAppNotification({
+          recipientId: coachId,
+          type: "ACTIVITY_COMPLETED",
+          title: "Training absolviert",
+          titleEn: "Activity completed",
+          body: `Neue ${sport}-Einheit „${data.title || sport}“ wurde hochgeladen und analysiert.`,
+          bodyEn: `New ${sport} session "${data.title || sport}" was uploaded and analyzed.`,
+          route: `/activities/${event.params.activityId}`,
+          targetId: event.params.activityId,
+          targetType: "ACTIVITY",
+        });
+      }
+    } catch (_) {
+      // Benachrichtigungsfehler blockieren niemals die Metrik-Pipeline
     }
-  } catch (_) {
-    // Benachrichtigungsfehler blockieren niemals die Metrik-Pipeline
   }
 });
 

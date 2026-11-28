@@ -46,6 +46,7 @@ class ChatRepository {
             Filter('athleteId', isEqualTo: uid),
           ),
         )
+        .limit(50)
         .snapshots()
         .map((snapshot) {
       final list = snapshot.docs

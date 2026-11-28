@@ -1,6 +1,23 @@
+/**
+ * @file calendar/index.ts
+ * @description Firestore-Trigger für geplante Trainingseinheiten (`plannedWorkouts/{workoutId}`).
+ * Denormalisiert `coachId` ausschließlich bei aktivem Coach-Link (`ACTIVE` + `permissions.calendar`)
+ * und erstellt zweisprachige In-App- & Push-Mitteilungen (`WORKOUT_PLANNED`) im Format `dd.mm.yy`.
+ */
+
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
 import { createInAppNotification, sendWorkoutUpdatePush } from "../notifications";
+
+/**
+ * Formatiert ein ISO-Datum (`yyyy-MM-dd`) ins verbindliche ORBIT-Format `dd.mm.yy`.
+ */
+function formatIsoDateDdMmYy(rawDate?: string): string | undefined {
+  if (!rawDate || typeof rawDate !== "string") return undefined;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate.trim());
+  if (!m) return rawDate;
+  return `${m[3]}.${m[2]}.${m[1].slice(2)}`;
+}
 
 /**
  * Firestore-Trigger für geplante Einheiten (`plannedWorkouts/{workoutId}`).
@@ -25,10 +42,10 @@ export const onPlannedWorkoutWritten = onDocumentWritten("plannedWorkouts/{worko
   const userDoc = await db.collection("users").doc(athleteId).get();
   const coachId = userDoc.data()?.coachId;
 
-  // Wenn coachId noch nicht gesetzt ist und ein Link besteht, coachId denormalisieren
+  // Wenn coachId noch nicht gesetzt ist und ein AKTIVER Link mit Kalender-Freigabe besteht, coachId denormalisieren
   if (!data.coachId && coachId) {
     const linkDoc = await db.collection("coachLinks").doc(`${athleteId}_${coachId}`).get();
-    if (linkDoc.exists) {
+    if (linkDoc.exists && linkDoc.data()?.status === "ACTIVE") {
       const permissions = linkDoc.data()?.permissions;
       if (permissions?.calendar === true) {
         await after.ref.update({
@@ -62,13 +79,16 @@ export const onPlannedWorkoutWritten = onDocumentWritten("plannedWorkouts/{worko
         undefined;
     }
 
+    const formattedDateDe = formatIsoDateDdMmYy(data.localDate) || "demnächst";
+    const formattedDateEn = formatIsoDateDdMmYy(data.localDate) || "soon";
+
     await createInAppNotification({
       recipientId: athleteId,
       type: "WORKOUT_PLANNED",
       title: "Neues Training eingeplant",
       titleEn: "New workout scheduled",
-      body: `${coachName ? coachName : "Dein Coach"} hat „${data.title || "Trainingseinheit"}“ für ${data.localDate || "demnächst"} eingeplant.`,
-      bodyEn: `${coachName ? coachName : "Your coach"} scheduled "${data.title || "Workout"}" for ${data.localDate || "soon"}.`,
+      body: `${coachName ? coachName : "Dein Coach"} hat „${data.title || "Trainingseinheit"}“ für ${formattedDateDe} eingeplant.`,
+      bodyEn: `${coachName ? coachName : "Your coach"} scheduled "${data.title || "Workout"}" for ${formattedDateEn}.`,
       route: "/calendar",
       targetId: event.params.workoutId,
       targetType: "PLANNED_WORKOUT",
@@ -78,7 +98,7 @@ export const onPlannedWorkoutWritten = onDocumentWritten("plannedWorkouts/{worko
       recipientId: athleteId,
       workoutId: event.params.workoutId,
       title: data.title || "Trainingseinheit",
-      date: data.localDate || "demnächst",
+      date: formattedDateDe,
       coachName,
     });
   }

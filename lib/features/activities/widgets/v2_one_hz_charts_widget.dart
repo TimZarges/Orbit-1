@@ -63,24 +63,48 @@ class V2OneHzChartsWidget extends StatefulWidget {
   State<V2OneHzChartsWidget> createState() => _V2OneHzChartsWidgetState();
 }
 
-/// Zustandsklasse für den ausgewählten 1-Hz-Kanal und das Downsampling-Caching.
+/// Zustandsklasse für den ausgewählten 1-Hz-Kanal und das Downsampling-/Spot-Caching.
 class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
   late V2ChartChannel _selectedChannel;
   late List<ActivityStreamPoint> _downsampled;
+  late Map<int, int> _timeSecToStreamIndex;
+  late List<FlSpot> _cachedPrimarySpots;
+  late List<FlSpot> _cachedGapSpots;
 
   @override
   void initState() {
     super.initState();
-    _downsampled = LttbDownsampler.downsample(widget.stream.points, 280);
+    _rebuildDownsampledCache();
     _selectedChannel = _initialChannel();
+    _rebuildSpotCaches();
   }
 
   @override
   void didUpdateWidget(covariant V2OneHzChartsWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.stream != widget.stream) {
-      _downsampled = LttbDownsampler.downsample(widget.stream.points, 280);
+    final streamChanged = oldWidget.stream != widget.stream;
+    final gapChanged = oldWidget.gapResult != widget.gapResult;
+    if (streamChanged) {
+      _rebuildDownsampledCache();
     }
+    if (streamChanged || gapChanged) {
+      _rebuildSpotCaches();
+    }
+  }
+
+  /// Erstellt LTTB-Downsampling sowie die Zuordnung `timeSec -> Array-Index` für exaktes GAP-Mapping.
+  void _rebuildDownsampledCache() {
+    final points = widget.stream.points;
+    _downsampled = LttbDownsampler.downsample(points, 280);
+    _timeSecToStreamIndex = {
+      for (int i = 0; i < points.length; i++) points[i].timeSec: i,
+    };
+  }
+
+  /// Berechnet die Chart-Spots einmalig bei Stream-, Kanal- oder GAP-Änderung.
+  void _rebuildSpotCaches() {
+    _cachedPrimarySpots = _extractPrimarySpots();
+    _cachedGapSpots = _extractGapOverlaySpots();
   }
 
   /// Wählt den aussagekräftigsten verfügbaren Startkanal.
@@ -190,15 +214,18 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
   }
 
   /// Extrahiert optionale 1-Hz-GAP-Spots (Minetti 2002) zur Überlagerung im Pace-Chart.
+  /// Nutzt den exakten Stream-Array-Index statt `pt.timeSec`, sodass auch Pausen oder
+  /// abweichende Abtastraten exakt zugeordnet werden.
   List<FlSpot> _extractGapOverlaySpots() {
-    if (_selectedChannel != V2ChartChannel.paceGap || widget.gapResult == null) {
+    if (_selectedChannel != V2ChartChannel.paceGap ||
+        widget.gapResult == null) {
       return const [];
     }
     final gapSeries = widget.gapResult!.gapPaceSeriesSecPerKm;
     final spots = <FlSpot>[];
     for (final pt in _downsampled) {
-      final idx = pt.timeSec;
-      if (idx >= 0 && idx < gapSeries.length) {
+      final idx = _timeSecToStreamIndex[pt.timeSec];
+      if (idx != null && idx >= 0 && idx < gapSeries.length) {
         final gapSec = gapSeries[idx];
         if (gapSec != null && gapSec.isFinite && gapSec > 0) {
           spots.add(FlSpot(pt.timeSec / 60.0, gapSec / 60.0));
@@ -220,8 +247,8 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
     final borderColor = AppColors.cardBorderFor(isDark: isDark);
 
-    final primarySpots = _extractPrimarySpots();
-    final gapSpots = _extractGapOverlaySpots();
+    final primarySpots = _cachedPrimarySpots;
+    final gapSpots = _cachedGapSpots;
     final lineColor = _channelColor(_selectedChannel);
     final unit = _channelUnit(_selectedChannel);
 
@@ -286,8 +313,12 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                     side: BorderSide(
                       color: selected ? accent : borderColor,
                     ),
-                    onSelected: (_) =>
-                        setState(() => _selectedChannel = channel),
+                    onSelected: (_) {
+                      setState(() {
+                        _selectedChannel = channel;
+                        _rebuildSpotCaches();
+                      });
+                    },
                   ),
                 );
               }).toList(),

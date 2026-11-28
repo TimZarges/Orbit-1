@@ -106,6 +106,53 @@ class _V2ActivityDetailCockpitScreenState
   ActivityRpe2d? _rpe2d;
   String? _expandedMetricKey;
 
+  // Zwischengespeicherte 1-Hz-Analyse-Ergebnisse (verhindert teure O(N)-Neuberechnung bei jedem build())
+  V2TrimpExpResult? _cachedTrimp;
+  V2GapMinettiResult? _cachedGap;
+  List<V2ZoneTimeBucket> _cachedHrZones = const [];
+  List<V2SlidingWindowPr> _cachedSlidingPrs = const [];
+  bool? _cachedIsEn;
+
+  /// Berechnet alle 1-Hz-Kennzahlen einmalig bei Stream-, Schwellen- oder Sprachänderung neu.
+  void _recomputeCachedAnalytics({required bool isEn}) {
+    final stream = _stream ?? const ActivityStream(lengthSec: 0, points: []);
+    final hrStream = stream.points.map((p) => p.hr).toList(growable: false);
+    final speedStream =
+        stream.points.map((p) => p.speedMps).toList(growable: false);
+    final altStream =
+        stream.points.map((p) => p.altitudeM).toList(growable: false);
+    final isRun = widget.activity.sport.toUpperCase() == 'RUN';
+
+    _cachedTrimp = V2ActivityAnalytics.calculateTrimpExpFrom1Hz(
+      heartRateStream: hrStream,
+      restingHrBpm: _restingHrBpm,
+      maxHrBpm: _maxHrBpm,
+      gender: _gender,
+      sampleRateSec: stream.sampleRateSec,
+      personalAnchorOverride: _personalTrimpAnchor,
+    );
+    _cachedGap = isRun
+        ? V2ActivityAnalytics.calculateGapMinetti2002(
+            speedStreamMps: speedStream,
+            altitudeStreamM: altStream,
+            sampleRateSec: stream.sampleRateSec,
+          )
+        : null;
+    _cachedHrZones = V2ActivityAnalytics.calculateHrZonesFrom1Hz(
+      heartRateStream: hrStream,
+      maxHrBpm: _maxHrBpm,
+      lthrBpm: _lthrBpm,
+      isEn: isEn,
+    );
+    _cachedSlidingPrs = isRun
+        ? V2ActivityAnalytics.detectSlidingWindowPrs(
+            points: stream.points,
+            deviceRecordsSec: _deviceRecordsSec,
+          )
+        : const <V2SlidingWindowPr>[];
+    _cachedIsEn = isEn;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -121,6 +168,7 @@ class _V2ActivityDetailCockpitScreenState
     if (widget.initialStream != null) {
       _stream = widget.initialStream;
       _isLoading = false;
+      _recomputeCachedAnalytics(isEn: false);
     } else {
       _loadAnalyticsContext();
     }
@@ -214,13 +262,15 @@ class _V2ActivityDetailCockpitScreenState
 
     if (mounted) {
       setState(() {
-        _stream = loadedStream ?? const ActivityStream(lengthSec: 0, points: []);
+        _stream =
+            loadedStream ?? const ActivityStream(lengthSec: 0, points: []);
         _restingHrBpm = widget.restingHrOverride ?? restingHr;
         _maxHrBpm = widget.maxHrOverride ?? maxHr;
         _lthrBpm = widget.lthrOverride ?? lthr;
         _gender = widget.genderOverride ?? gender;
         _deviceRecordsSec = widget.deviceRecordsOverride ?? deviceRecords;
         _isLoading = false;
+        _cachedIsEn = null; // Neuberechnung mit aktualisiertem Stream anstoßen
       });
     }
   }
@@ -235,7 +285,8 @@ class _V2ActivityDetailCockpitScreenState
       if (currentUid == null || currentUid.isEmpty) return false;
       return widget.activity.athleteId.isNotEmpty &&
           currentUid != widget.activity.athleteId;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[Phase 2.4] Rollenprüfung im Cockpit übersprungen: $e');
       return false;
     }
   }
@@ -270,7 +321,9 @@ class _V2ActivityDetailCockpitScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              isEn ? 'Failed to save 2D-RPE: $e' : 'Speichern fehlgeschlagen: $e',
+              isEn
+                  ? 'Failed to save 2D-RPE: $e'
+                  : 'Speichern fehlgeschlagen: $e',
             ),
           ),
         );
@@ -382,8 +435,9 @@ class _V2ActivityDetailCockpitScreenState
           isEn ? '1-Hz samples used' : '1-Hz-Messpunkte':
               '${gapResult.validSamples}',
         } else if (isRun)
-          isEn ? 'Altitude stream' : 'Höhen-Stream':
-              isEn ? 'Missing (GAP not estimated)' : 'Fehlt (GAP nicht geschätzt)',
+          isEn ? 'Altitude stream' : 'Höhen-Stream': isEn
+              ? 'Missing (GAP not estimated)'
+              : 'Fehlt (GAP nicht geschätzt)',
       },
       plainExplanation: gapAvailable
           ? (isEn
@@ -411,7 +465,8 @@ class _V2ActivityDetailCockpitScreenState
           ? 'Max ${maxHr.round()} bpm · ${trimpResult.hrMissingPercent.toStringAsFixed(1)} % ${isEn ? 'gaps' : 'Lücken'}'
           : (isEn ? 'No sensor signal' : 'Kein Pulssignal'),
       origin: avgHrOrigin,
-      formula: 'Ø HF = (1 / N) · Σ HR_i  |  Lücken % = (N_fehlend / N_gesamt) · 100',
+      formula:
+          'Ø HF = (1 / N) · Σ HR_i  |  Lücken % = (N_fehlend / N_gesamt) · 100',
       inputs: {
         isEn ? 'Average HR' : 'Ø Herzfrequenz':
             avgHr != null && !isNoHr ? '${avgHr.round()} bpm' : '–',
@@ -494,41 +549,14 @@ class _V2ActivityDetailCockpitScreenState
     );
 
     final stream = _stream ?? const ActivityStream(lengthSec: 0, points: []);
-    final hrStream = stream.points.map((p) => p.hr).toList(growable: false);
-    final speedStream =
-        stream.points.map((p) => p.speedMps).toList(growable: false);
-    final altStream =
-        stream.points.map((p) => p.altitudeM).toList(growable: false);
-
-    // 1-Hz-Berechnungen (TRIMPexp, Minetti-GAP, Zonen, Sliding-Window-PRs)
-    final trimpResult = V2ActivityAnalytics.calculateTrimpExpFrom1Hz(
-      heartRateStream: hrStream,
-      restingHrBpm: _restingHrBpm,
-      maxHrBpm: _maxHrBpm,
-      gender: _gender,
-      sampleRateSec: stream.sampleRateSec,
-      personalAnchorOverride: _personalTrimpAnchor,
-    );
+    if (_cachedTrimp == null || _cachedIsEn != isEn) {
+      _recomputeCachedAnalytics(isEn: isEn);
+    }
+    final trimpResult = _cachedTrimp!;
     final isRun = widget.activity.sport.toUpperCase() == 'RUN';
-    final gapResult = isRun
-        ? V2ActivityAnalytics.calculateGapMinetti2002(
-            speedStreamMps: speedStream,
-            altitudeStreamM: altStream,
-            sampleRateSec: stream.sampleRateSec,
-          )
-        : null;
-    final hrZones = V2ActivityAnalytics.calculateHrZonesFrom1Hz(
-      heartRateStream: hrStream,
-      maxHrBpm: _maxHrBpm,
-      lthrBpm: _lthrBpm,
-      isEn: isEn,
-    );
-    final slidingPrs = isRun
-        ? V2ActivityAnalytics.detectSlidingWindowPrs(
-            points: stream.points,
-            deviceRecordsSec: _deviceRecordsSec,
-          )
-        : const <V2SlidingWindowPr>[];
+    final gapResult = _cachedGap;
+    final hrZones = _cachedHrZones;
+    final slidingPrs = _cachedSlidingPrs;
 
     final breakdowns = _buildBreakdowns(
       trimpResult: trimpResult,
@@ -542,8 +570,13 @@ class _V2ActivityDetailCockpitScreenState
     final elapsedSec = widget.activity.elapsedTimeSec ?? movingSec;
     final localDt = widget.activity.startTimeUtc.toLocal();
 
-    final hasNoHr = trimpResult.hrStatus == TrimpHrStatus.noHr ||
-        widget.activity.dataQuality?.isWithoutHeartRate == true;
+    // Wenn kein 1-Hz-Stream aus Storage geladen werden konnte, aber Firestore reale
+    // Herzfrequenzdaten enthält, niemals fälschlich als „ohne Puls“ (NO_HR) einstufen.
+    final hasFirestoreHr = (widget.activity.summary?.avgHr ?? 0) > 0 &&
+        widget.activity.dataQuality?.isWithoutHeartRate != true;
+    final hasNoHr = widget.activity.dataQuality?.isWithoutHeartRate == true ||
+        (trimpResult.hrStatus == TrimpHrStatus.noHr &&
+            (stream.points.isNotEmpty || !hasFirestoreHr));
     final hasDropout = !hasNoHr &&
         (trimpResult.hasHrDropoutWarning ||
             widget.activity.dataQuality?.hasHrDropoutWarning == true);
@@ -690,8 +723,8 @@ class _V2ActivityDetailCockpitScreenState
                           isNoHr: hasNoHr,
                           missingPercent: trimpResult.hrMissingPercent > 0
                               ? trimpResult.hrMissingPercent
-                              : (widget.activity.dataQuality
-                                      ?.hrMissingPercent ??
+                              : (widget
+                                      .activity.dataQuality?.hrMissingPercent ??
                                   0.0),
                           isDark: isDark,
                           isEn: isEn,
@@ -1018,7 +1051,8 @@ class _ExpandableMetricCard extends StatelessWidget {
                           children: [
                             Text(
                               breakdown.displayValue,
-                              key: Key('v2_metric_value_${breakdown.metricKey}'),
+                              key:
+                                  Key('v2_metric_value_${breakdown.metricKey}'),
                               style: AppTypography.headline.copyWith(
                                 fontSize: 20,
                                 color: primaryText,
@@ -1096,7 +1130,9 @@ class _ExpandableMetricCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    isEn ? 'Inputs for this session' : 'Eingabewerte dieser Einheit',
+                    isEn
+                        ? 'Inputs for this session'
+                        : 'Eingabewerte dieser Einheit',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -1206,7 +1242,8 @@ class _HrZoneDistributionCard extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: (z.percent / 100.0).clamp(0.0, 1.0),
                         minHeight: 10,
-                        backgroundColor: AppColors.subtleSurface(isDark: isDark),
+                        backgroundColor:
+                            AppColors.subtleSurface(isDark: isDark),
                         color: zoneColor,
                       ),
                     ),

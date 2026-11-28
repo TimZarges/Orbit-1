@@ -43,16 +43,39 @@ class V2GpxTrackCard extends StatefulWidget {
   State<V2GpxTrackCard> createState() => _V2GpxTrackCardState();
 }
 
-/// Zustandsklasse für das DSGVO-Opt-in externer Kartenkacheln.
+/// Zustandsklasse für das DSGVO-Opt-in externer Kartenkacheln und gecachte GPS-Punkte.
 class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
   bool _interactiveMapEnabled = false;
+  late List<ActivityStreamPoint> _gpsPoints;
+
+  @override
+  void initState() {
+    super.initState();
+    _gpsPoints = _extractGpsPoints(widget.points);
+  }
+
+  @override
+  void didUpdateWidget(covariant V2GpxTrackCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.points != widget.points) {
+      _gpsPoints = _extractGpsPoints(widget.points);
+    }
+  }
+
+  /// Filtert gültige GPS-Koordinaten einmalig bei Datenänderung (schont `RepaintBoundary`).
+  List<ActivityStreamPoint> _extractGpsPoints(
+    List<ActivityStreamPoint> points,
+  ) {
+    return points
+        .where((p) => p.lat != null && p.lng != null)
+        .toList(growable: false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isEn = widget.languageCode == 'en';
-    final gpsPoints =
-        widget.points.where((p) => p.lat != null && p.lng != null).toList();
+    final gpsPoints = _gpsPoints;
 
     final cardBg = AppColors.cardBg(isDark: isDark);
     final borderColor = AppColors.cardBorderFor(isDark: isDark);
@@ -119,7 +142,6 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
             ],
           ),
           const SizedBox(height: 12),
-
           if (gpsPoints.length < 2)
             Container(
               height: 140,
@@ -189,8 +211,8 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.darkCardSurface
-                              .withValues(alpha: 0.88),
+                          color:
+                              AppColors.darkCardSurface.withValues(alpha: 0.88),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: AppColors.darkSubtleBorder),
                         ),

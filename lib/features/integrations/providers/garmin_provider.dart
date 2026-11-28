@@ -9,16 +9,24 @@ library;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../auth/providers/auth_provider.dart';
 import '../models/garmin_status.dart';
 import '../services/garmin_web_callback_bridge.dart';
 
 /// Live-Stream des öffentlichen Garmin-Verbindungsstatus aus `users/{uid}/integrationStatus/garmin`.
+/// Reagiert reaktiv auf `authStateChangesProvider`, damit Konto-Wechsel und Dev-Auto-Login
+/// den Stream ohne Neustart aktualisieren.
 final garminStatusStreamProvider = StreamProvider<GarminStatus>((ref) {
-  final user = FirebaseAuth.instance.currentUser;
+  if (Firebase.apps.isEmpty) {
+    return Stream.value(const GarminStatus());
+  }
+  final user = ref.watch(authStateChangesProvider).valueOrNull ??
+      FirebaseAuth.instance.currentUser;
   if (user == null) {
     return Stream.value(const GarminStatus());
   }

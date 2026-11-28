@@ -356,7 +356,9 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
   }
 
   Widget _buildSportSelector(
-      String currentSport, WorkoutBuilderNotifier notifier,) {
+    String currentSport,
+    WorkoutBuilderNotifier notifier,
+  ) {
     const sports = [
       ('TRIATHLON', 'Triathlon', Icons.sports_score),
       ('BIKE', 'Rad', Icons.directions_bike),
@@ -386,7 +388,9 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
   }
 
   Widget _buildTextInputCard(
-      WorkoutBuilderState state, WorkoutBuilderNotifier notifier,) {
+    WorkoutBuilderState state,
+    WorkoutBuilderNotifier notifier,
+  ) {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -417,11 +421,14 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                     children: [
                       Icon(Icons.check_circle, size: 16, color: Colors.green),
                       SizedBox(width: 4),
-                      Text('Gültig',
-                          style: TextStyle(
-                              color: Colors.green,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,),),
+                      Text(
+                        'Gültig',
+                        style: TextStyle(
+                          color: Colors.green,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ],
                   ),
               ],
@@ -487,14 +494,19 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.error_outline,
-                            size: 14, color: Colors.red,),
+                        const Icon(
+                          Icons.error_outline,
+                          size: 14,
+                          color: Colors.red,
+                        ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             e.messageDe,
                             style: TextStyle(
-                                color: Colors.red.shade900, fontSize: 12,),
+                              color: Colors.red.shade900,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                       ],
@@ -719,9 +731,10 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
               Text(
                 'Berechnete Annahmen',
                 style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                    color: Colors.black87,),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                  color: Colors.black87,
+                ),
               ),
             ],
           ),
@@ -729,14 +742,18 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           for (final a in state.calculation.assumptions)
             Padding(
               padding: const EdgeInsets.only(bottom: 2.0),
-              child: Text('• $a',
-                  style: const TextStyle(fontSize: 11, color: Colors.black87),),
+              child: Text(
+                '• $a',
+                style: const TextStyle(fontSize: 11, color: Colors.black87),
+              ),
             ),
           for (final w in state.calculation.missingThresholdWarnings)
             Padding(
               padding: const EdgeInsets.only(bottom: 2.0),
-              child: Text('⚠ $w',
-                  style: TextStyle(fontSize: 11, color: Colors.red.shade900),),
+              child: Text(
+                '⚠ $w',
+                style: TextStyle(fontSize: 11, color: Colors.red.shade900),
+              ),
             ),
         ],
       ),
@@ -877,7 +894,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
             decoration: BoxDecoration(
               color: AppColors.cardBg(isDark: isDark),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
+              border:
+                  Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
             ),
             child: Center(
               child: Text(
@@ -1258,8 +1276,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     final fallbackTitle = state.text.isNotEmpty
         ? state.text.split(',').first.trim()
         : '${state.sport} Einheit';
-    final effectiveTitle =
-        customTitle.isNotEmpty ? customTitle : fallbackTitle;
+    final effectiveTitle = customTitle.isNotEmpty ? customTitle : fallbackTitle;
 
     final result = await V2ScheduleWorkoutDialog.show(
       context,
@@ -1310,8 +1327,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     final structure = state.structure;
     if (structure == null) return;
 
-    final isEditingExisting = widget.initialTemplate != null &&
-        widget.initialTemplate!.id.isNotEmpty;
+    final isEditingExisting =
+        widget.initialTemplate != null && widget.initialTemplate!.id.isNotEmpty;
     final initialTitle = _titleController.text.trim().isNotEmpty
         ? _titleController.text.trim()
         : (widget.initialTemplate?.title ?? '${state.sport} Einheit');
@@ -1342,8 +1359,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                 key: const Key('save_template_title_field'),
                 controller: titleController,
                 decoration: InputDecoration(
-                  labelText:
-                      isEn ? 'Template title' : 'Titel der Vorlage',
+                  labelText: isEn ? 'Template title' : 'Titel der Vorlage',
                 ),
               ),
               const SizedBox(height: 8),
@@ -1351,9 +1367,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                 key: const Key('save_template_description_field'),
                 controller: descController,
                 decoration: InputDecoration(
-                  labelText: isEn
-                      ? 'Optional description'
-                      : 'Optionale Beschreibung',
+                  labelText:
+                      isEn ? 'Optional description' : 'Optionale Beschreibung',
                 ),
                 maxLines: 2,
               ),
@@ -1653,6 +1668,15 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
   Widget build(BuildContext context) {
     final maxScrollExtent = MediaQuery.of(context).size.height * 0.85;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+
     return Container(
       constraints: BoxConstraints(maxHeight: maxScrollExtent),
       padding: EdgeInsets.only(
@@ -1661,37 +1685,37 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
         right: 16,
         top: 16,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Header
+            // Header (strikt COLOR_SYSTEM_V1: Light = Logo-Navy, Dark = Logo-Volt)
             Row(
               children: [
-                const Icon(Icons.tune, color: AppColors.volt),
+                Icon(Icons.tune, color: accent),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Trainingsblock anpassen',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: primaryText,
                     ),
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: Icon(Icons.close, color: primaryText),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
             ),
-            const Divider(),
+            Divider(color: borderColor),
             const SizedBox(height: 8),
 
             // Typ-Auswahl (Einzelschritt vs Wiederholungs-Serie)
@@ -1704,9 +1728,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                     onSelected: (sel) {
                       if (sel) setState(() => _isRepeat = false);
                     },
-                    selectedColor: AppColors.navy,
+                    selectedColor: accent,
+                    backgroundColor: subtleBg,
                     labelStyle: TextStyle(
-                      color: !_isRepeat ? Colors.white : Colors.white,
+                      color: !_isRepeat ? onAccent : primaryText,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -1719,9 +1744,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                     onSelected: (sel) {
                       if (sel) setState(() => _isRepeat = true);
                     },
-                    selectedColor: AppColors.navy,
+                    selectedColor: accent,
+                    backgroundColor: subtleBg,
                     labelStyle: TextStyle(
-                      color: _isRepeat ? Colors.white : Colors.white,
+                      color: _isRepeat ? onAccent : primaryText,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -1735,17 +1761,20 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.card,
+                  color: subtleBg,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.cardBorder),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.repeat, color: AppColors.volt, size: 20),
+                    Icon(Icons.repeat, color: accent, size: 20),
                     const SizedBox(width: 10),
-                    const Text(
+                    Text(
                       'Wiederholungen:',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: primaryText,
+                      ),
                     ),
                     const Spacer(),
                     IconButton(
@@ -1756,10 +1785,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                     ),
                     Text(
                       '$_repeatCount x',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
-                        color: AppColors.volt,
+                        color: accent,
                       ),
                     ),
                     IconButton(
@@ -1774,12 +1803,13 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
               const SizedBox(height: 12),
             ] else ...[
               // Rolle auswählen
-              const Text(
+              Text(
                 'Funktion des Schritts:',
                 style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: secondaryText,
+                ),
               ),
               const SizedBox(height: 6),
               Wrap(
@@ -1818,9 +1848,9 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.card,
+                color: subtleBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.cardBorder),
+                border: Border.all(color: borderColor),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1829,10 +1859,11 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                     _isRepeat
                         ? 'Dauer des Belastungsintervalls:'
                         : 'Dauer des Schritts:',
-                    style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey,),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: secondaryText,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -1840,10 +1871,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                     children: [
                       Text(
                         '${_durationMin.toString().padLeft(2, '0')}:${_durationSec.toString().padLeft(2, '0')} min',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 26,
                           fontWeight: FontWeight.w900,
-                          color: AppColors.volt,
+                          color: accent,
                         ),
                       ),
                     ],
@@ -1854,27 +1885,34 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                     children: [
                       OutlinedButton(
                         onPressed: _durationMin > 0
-                            ? () => setState(() =>
-                                _durationMin = (_durationMin - 1).clamp(0, 300),)
+                            ? () => setState(
+                                  () => _durationMin =
+                                      (_durationMin - 1).clamp(0, 300),
+                                )
                             : null,
                         child: const Text('-1 min'),
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton(
-                        onPressed: () => setState(() =>
-                            _durationMin = (_durationMin + 1).clamp(0, 300),),
+                        onPressed: () => setState(
+                          () => _durationMin = (_durationMin + 1).clamp(0, 300),
+                        ),
                         child: const Text('+1 min'),
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton(
-                        onPressed: () => setState(() => _durationSec =
-                            (_durationSec == 0 ? 45 : _durationSec - 15),),
+                        onPressed: () => setState(
+                          () => _durationSec =
+                              (_durationSec == 0 ? 45 : _durationSec - 15),
+                        ),
                         child: const Text('-15s'),
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton(
-                        onPressed: () => setState(() => _durationSec =
-                            (_durationSec == 45 ? 0 : _durationSec + 15),),
+                        onPressed: () => setState(
+                          () => _durationSec =
+                              (_durationSec == 45 ? 0 : _durationSec + 15),
+                        ),
                         child: const Text('+15s'),
                       ),
                     ],
@@ -1888,28 +1926,31 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.card,
+                color: subtleBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.cardBorder),
+                border: Border.all(color: borderColor),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Text(
+                      Text(
                         'Intensität:',
                         style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey,),
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: secondaryText,
+                        ),
                       ),
                       const Spacer(),
                       // Umschalter Zone vs % FTP
                       SegmentedButton<bool>(
                         segments: const [
                           ButtonSegment(
-                              value: false, label: Text('Zone (Z1-Z7)'),),
+                            value: false,
+                            label: Text('Zone (Z1-Z7)'),
+                          ),
                           ButtonSegment(value: true, label: Text('% FTP')),
                         ],
                         selected: {_isPctFtp},
@@ -1921,13 +1962,13 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                   ),
                   const SizedBox(height: 10),
                   if (!_isPctFtp) ...[
-                    // Zonen-Buttons
+                    // Zonen-Buttons (markenunabhängige Z1–Z7-Tokens gemäß COLOR_SYSTEM_V1)
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
                       children: List.generate(7, (i) {
                         final z = i + 1;
-                        final color = AppColors.zoneColor(z);
+                        final color = AppColors.zoneColor(z, isDark: isDark);
                         final isSel = _zone == z;
                         return FilterChip(
                           showCheckmark: false,
@@ -1937,7 +1978,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                           label: Text(
                             'Z$z',
                             style: TextStyle(
-                              color: isSel ? Colors.black : Colors.white,
+                              color: isSel ? AppColors.white : primaryText,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -1952,26 +1993,29 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                       children: [
                         Text(
                           '$_pctFtp % FTP',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w900,
-                            color: AppColors.volt,
+                            color: accent,
                           ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4,),
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: AppColors.navy,
+                            color: accent.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                                color: AppColors.volt.withValues(alpha: 0.4),),
+                              color: accent.withValues(alpha: 0.4),
+                            ),
                           ),
                           child: Text(
                             '~ $_liveWatts Watt (bei ${widget.thresholdPower.toInt()}W FTP)',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.volt,
+                              color: accent,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -1983,7 +2027,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                       min: 40,
                       max: 160,
                       divisions: 120,
-                      activeColor: AppColors.volt,
+                      activeColor: accent,
                       onChanged: (val) => setState(() => _pctFtp = val.round()),
                     ),
                     Row(
@@ -1991,25 +2035,29 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                       children: [
                         OutlinedButton(
                           onPressed: () => setState(
-                              () => _pctFtp = (_pctFtp - 5).clamp(40, 160),),
+                            () => _pctFtp = (_pctFtp - 5).clamp(40, 160),
+                          ),
                           child: const Text('-5%'),
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(
-                              () => _pctFtp = (_pctFtp - 1).clamp(40, 160),),
+                            () => _pctFtp = (_pctFtp - 1).clamp(40, 160),
+                          ),
                           child: const Text('-1%'),
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(
-                              () => _pctFtp = (_pctFtp + 1).clamp(40, 160),),
+                            () => _pctFtp = (_pctFtp + 1).clamp(40, 160),
+                          ),
                           child: const Text('+1%'),
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(
-                              () => _pctFtp = (_pctFtp + 5).clamp(40, 160),),
+                            () => _pctFtp = (_pctFtp + 5).clamp(40, 160),
+                          ),
                           child: const Text('+5%'),
                         ),
                       ],
@@ -2025,19 +2073,20 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.card,
+                  color: subtleBg,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.cardBorder),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Pause zwischen den Intervallen:',
                       style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey,),
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: secondaryText,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -2045,10 +2094,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                       children: [
                         Text(
                           '${_restMin.toString().padLeft(2, '0')}:${_restSec.toString().padLeft(2, '0')} min',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w900,
-                            color: Colors.white,
+                            color: primaryText,
                           ),
                         ),
                       ],
@@ -2070,14 +2119,18 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton(
-                          onPressed: () => setState(() =>
-                              _restSec = (_restSec == 0 ? 45 : _restSec - 15),),
+                          onPressed: () => setState(
+                            () =>
+                                _restSec = (_restSec == 0 ? 45 : _restSec - 15),
+                          ),
                           child: const Text('-15s'),
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton(
-                          onPressed: () => setState(() =>
-                              _restSec = (_restSec == 45 ? 0 : _restSec + 15),),
+                          onPressed: () => setState(
+                            () =>
+                                _restSec = (_restSec == 45 ? 0 : _restSec + 15),
+                          ),
                           child: const Text('+15s'),
                         ),
                       ],
@@ -2088,15 +2141,16 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
               const SizedBox(height: 16),
             ],
 
-            // Speichern-Button
+            // Speichern-Button (Light = Navy + Weiß, Dark = Volt + Navy)
             ElevatedButton(
               key: const Key('apply_block_button'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.volt,
-                foregroundColor: AppColors.navy,
+                backgroundColor: accent,
+                foregroundColor: onAccent,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),),
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               onPressed: _save,
               child: const Text(

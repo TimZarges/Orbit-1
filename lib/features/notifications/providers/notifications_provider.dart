@@ -102,15 +102,22 @@ class NotificationsController {
     }
     if (uniqueDocs.isEmpty) return;
 
-    final batch = _db.batch();
-    for (final doc in uniqueDocs.values) {
-      batch.update(doc.reference, {
-        'read': true,
-        'isRead': true,
-        'readAt': FieldValue.serverTimestamp(),
-      });
+    // Batch-Updates in 400er-Chunks aufteilen (unterhalb des Firestore-500-Op-Limits)
+    final allDocs = uniqueDocs.values.toList(growable: false);
+    const chunkSize = 400;
+    for (int i = 0; i < allDocs.length; i += chunkSize) {
+      final batch = _db.batch();
+      final end =
+          (i + chunkSize > allDocs.length) ? allDocs.length : i + chunkSize;
+      for (int j = i; j < end; j++) {
+        batch.update(allDocs[j].reference, {
+          'read': true,
+          'isRead': true,
+          'readAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
     }
-    await batch.commit();
   }
 
   /// Erstellt eine neue eigene Mitteilung im Postfach des angemeldeten Nutzers.

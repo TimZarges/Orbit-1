@@ -175,7 +175,10 @@ class WorkoutCard extends StatelessWidget {
                               ),
                             ),
                             if (workout.formattedDistance != null) ...[
-                              Text(' · ', style: TextStyle(color: secondaryText)),
+                              Text(
+                                ' · ',
+                                style: TextStyle(color: secondaryText),
+                              ),
                               Text(
                                 workout.formattedDistance!,
                                 style: theme.textTheme.bodySmall?.copyWith(
@@ -184,7 +187,10 @@ class WorkoutCard extends StatelessWidget {
                               ),
                             ],
                             if (workout.plannedLoad != null) ...[
-                              Text(' · ', style: TextStyle(color: secondaryText)),
+                              Text(
+                                ' · ',
+                                style: TextStyle(color: secondaryText),
+                              ),
                               Text(
                                 '${workout.plannedLoad!.toStringAsFixed(0)} Load',
                                 style: theme.textTheme.bodySmall?.copyWith(
@@ -258,7 +264,9 @@ class WorkoutCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           ),
         );
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[WorkoutCard] Fallback auf flache Block-Balken: $e');
+      }
     }
 
     final totalDuration = steps.fold<int>(0, (sum, s) => sum + s.durationSec);
@@ -273,7 +281,9 @@ class WorkoutCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: steps.map((s) {
               final flexVal = totalDuration > 0
-                  ? ((s.durationSec / totalDuration) * 100).round().clamp(1, 100)
+                  ? ((s.durationSec / totalDuration) * 100)
+                      .round()
+                      .clamp(1, 100)
                   : 1;
               final heightFraction = (s.zone / 7.0).clamp(0.28, 1.0);
               return Expanded(

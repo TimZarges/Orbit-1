@@ -1,22 +1,50 @@
+/// Datei-Header: `lib/features/chat/models/chat_conversation.dart`
+/// Zweck: Datenmodell für eine 1:1-Konversation (`chats/{chatId}`) zwischen einem
+/// aktiv verknüpften Coach und Athleten inklusive Ungelesen-Zähler und letzter Nachricht.
+/// Architektur-Einordnung: Modellschicht (`lib/features/chat/models/`).
+library;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Modell für eine Chat-Konversation (`chats/{chatId}`).
 class ChatConversation {
+  /// Dokument-ID des Chats (kanonisch `{athleteId}_{coachId}`).
   final String id;
+
+  /// Firebase-UID des beteiligten Athleten.
   final String athleteId;
+
+  /// Firebase-UID des beteiligten Trainers.
   final String coachId;
-  final String status; // "ACTIVE" | "REVOKED"
+
+  /// Verknüpfungsstatus (`ACTIVE` oder `REVOKED`).
+  final String status;
+
+  /// Vorschautext der zuletzt gesendeten Nachricht.
   final String? lastMessageText;
+
+  /// Zeitstempel der letzten Nachricht.
   final DateTime? lastMessageTime;
+
+  /// UID des Absenders der letzten Nachricht.
   final String? lastMessageSenderId;
+
+  /// Nachrichtentyp der letzten Nachricht (`TEXT`, `ACTIVITY_SHARE`, `WORKOUT_SHARE`, ...).
   final String? lastMessageType;
+
+  /// Anzahl ungelesener Nachrichten je Teilnehmer-UID.
   final Map<String, int> unreadCounts;
+
+  /// Zeitpunkt der letzten Aktivität im Chat.
   final DateTime updatedAt;
 
-  // UI Helper
+  /// Aufgelöster Anzeigename des jeweiligen Gesprächspartners.
   final String? otherUserName;
+
+  /// Optionale Rolle des Gesprächspartners (`TRAINER` oder `ATHLETE`).
   final String? otherUserRole;
 
+  /// Erstellt eine [ChatConversation]-Instanz.
   const ChatConversation({
     required this.id,
     required this.athleteId,

@@ -119,7 +119,9 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
       if (uid == null && Firebase.apps.isNotEmpty) {
         uid = FirebaseAuth.instance.currentUser?.uid;
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[V2AdvancedProfile] Auth-UID beim Laden nicht verfügbar: $e');
+    }
     if (uid == null) return;
 
     if (mounted) setState(() => _isLoading = true);
@@ -217,7 +219,9 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
       if (uid == null && Firebase.apps.isNotEmpty) {
         uid = FirebaseAuth.instance.currentUser?.uid;
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[V2AdvancedProfile] Auth-UID beim Laden nicht verfügbar: $e');
+    }
     if (uid == null && widget.onSaveOverride == null) return;
 
     setState(() => _isSaving = true);
@@ -266,6 +270,7 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
       }
     } catch (e) {
       if (mounted) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -273,7 +278,7 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                   ? 'Error saving advanced profile: $e'
                   : 'Fehler beim Speichern: $e',
             ),
-            backgroundColor: AppColors.coral,
+            backgroundColor: AppColors.statusError(isDark: isDark),
           ),
         );
       }
@@ -373,9 +378,8 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                       controller: _restingHrCtrl,
                                       readOnly: widget.readOnly,
                                       keyboardType: TextInputType.number,
-                                      validator: (v) =>
-                                          AdvancedProfileValidator
-                                              .validateRestingHr(
+                                      validator: (v) => AdvancedProfileValidator
+                                          .validateRestingHr(
                                         v,
                                         isEn: isEn,
                                       ),
@@ -390,14 +394,12 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: TextFormField(
-                                      key:
-                                          const Key('v2_profile_max_hr_field'),
+                                      key: const Key('v2_profile_max_hr_field'),
                                       controller: _maxHrCtrl,
                                       readOnly: widget.readOnly,
                                       keyboardType: TextInputType.number,
-                                      validator: (v) =>
-                                          AdvancedProfileValidator
-                                              .validateMaxHr(
+                                      validator: (v) => AdvancedProfileValidator
+                                          .validateMaxHr(
                                         v,
                                         restingHrRaw: _restingHrCtrl.text,
                                         isEn: isEn,
@@ -642,7 +644,8 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
 
                           // 4. Direktzugang zu Leistungsdiagnostik & Zonen (Phase 2.2)
                           OutlinedButton.icon(
-                            key: const Key('v2_profile_open_diagnostics_button'),
+                            key:
+                                const Key('v2_profile_open_diagnostics_button'),
                             onPressed: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
@@ -746,7 +749,9 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Server-Region: ${AppInfo.region}',
+                                  isEn
+                                      ? 'Server region: ${AppInfo.region}'
+                                      : 'Server-Region: ${AppInfo.region}',
                                   style: AppTypography.bodySmall.copyWith(
                                     color: secondaryText,
                                     fontSize: 11,
@@ -1152,7 +1157,9 @@ class _PrEditDialogState extends State<_PrEditDialog> {
                         _achievedAt!,
                         countryCode: widget.countryCode,
                       )
-                    : (isEn ? 'Select date (optional)' : 'Datum wählen (optional)'),
+                    : (isEn
+                        ? 'Select date (optional)'
+                        : 'Datum wählen (optional)'),
               ),
             ),
             const SizedBox(height: 12),

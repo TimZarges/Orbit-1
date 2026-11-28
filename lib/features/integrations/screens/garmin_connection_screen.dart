@@ -585,7 +585,7 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
       setState(() => _isLoading = true);
       try {
         await ref.read(garminServiceProvider).disconnectGarmin();

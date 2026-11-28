@@ -75,6 +75,8 @@ class _WorkoutTemplateLibraryScreenState
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   late List<WorkoutTemplate> _localTestTemplates;
+  Future<List<WorkoutTemplate>>? _templatesFuture;
+  String? _loadedOwnerUid;
 
   @override
   void initState() {
@@ -85,6 +87,26 @@ class _WorkoutTemplateLibraryScreenState
     _localTestTemplates = List<WorkoutTemplate>.from(
       widget.templatesOverride ?? const <WorkoutTemplate>[],
     );
+  }
+
+  /// Lädt die Vorlagen einmalig aus Firestore (verhindert wiederholte Queries bei jedem Tastendruck).
+  void _reloadTemplates(String ownerUid) {
+    if (_repository == null) return;
+    _loadedOwnerUid = ownerUid;
+    _templatesFuture = _repository!.getTemplates(
+      userId: ownerUid,
+      coachId: widget.coachId,
+    );
+  }
+
+  /// Formatiert ein ISO-Datum (`yyyy-MM-dd`) ins verbindliche ORBIT-Format `dd.mm.yy`.
+  String _formatIsoToDdMmYy(String isoDate) {
+    final parsed = DateTime.tryParse(isoDate);
+    if (parsed == null) return isoDate;
+    final d = parsed.day.toString().padLeft(2, '0');
+    final m = parsed.month.toString().padLeft(2, '0');
+    final y = (parsed.year % 100).toString().padLeft(2, '0');
+    return '$d.$m.$y';
   }
 
   @override
@@ -156,8 +178,7 @@ class _WorkoutTemplateLibraryScreenState
             IconButton(
               key: const Key('library_seed_templates_btn'),
               icon: const Icon(Icons.download_outlined),
-              tooltip:
-                  isEn ? 'Load starter templates' : 'Startvorlagen laden',
+              tooltip: isEn ? 'Load starter templates' : 'Startvorlagen laden',
               onPressed: () => _seedInitialTemplates(ownerUid, isEn: isEn),
             ),
         ],
@@ -273,7 +294,7 @@ class _WorkoutTemplateLibraryScreenState
           ),
           Divider(height: 1, color: borderColor),
 
-          // Vorlagen-Liste (entweder Test-Override oder Firestore-Stream/Future)
+          // Vorlagen-Liste (entweder Test-Override oder gecachter Firestore-Abruf + In-Memory-Filter)
           Expanded(
             child: widget.templatesOverride != null
                 ? _buildTemplateList(
@@ -282,26 +303,29 @@ class _WorkoutTemplateLibraryScreenState
                     isDark: isDark,
                     isEn: isEn,
                   )
-                : FutureBuilder<List<WorkoutTemplate>>(
-                    future: _repository!.getTemplates(
-                      userId: ownerUid,
-                      coachId: widget.coachId,
-                      sport: _selectedSport,
-                      searchQuery: _searchQuery,
-                      onlyFavorites: _onlyFavorites,
-                    ),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return Center(
-                          child: CircularProgressIndicator(color: accent),
-                        );
+                : Builder(
+                    builder: (context) {
+                      if (_templatesFuture == null ||
+                          _loadedOwnerUid != ownerUid) {
+                        _reloadTemplates(ownerUid);
                       }
-                      final templates = snapshot.data ?? const [];
-                      return _buildTemplateList(
-                        templates,
-                        ownerUid: ownerUid,
-                        isDark: isDark,
-                        isEn: isEn,
+                      return FutureBuilder<List<WorkoutTemplate>>(
+                        future: _templatesFuture,
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState ==
+                              ConnectionState.waiting) {
+                            return Center(
+                              child: CircularProgressIndicator(color: accent),
+                            );
+                          }
+                          final allTemplates = snapshot.data ?? const [];
+                          return _buildTemplateList(
+                            _applyFilters(allTemplates),
+                            ownerUid: ownerUid,
+                            isDark: isDark,
+                            isEn: isEn,
+                          );
+                        },
                       );
                     },
                   ),
@@ -317,14 +341,17 @@ class _WorkoutTemplateLibraryScreenState
         onPressed: () {
           Navigator.of(context)
               .push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => WorkoutBuilderScreen(
-                    athleteId: widget.athleteId,
-                    targetLocalDate: widget.targetLocalDate,
-                  ),
-                ),
-              )
-              .then((_) => setState(() {}));
+            MaterialPageRoute<void>(
+              builder: (_) => WorkoutBuilderScreen(
+                athleteId: widget.athleteId,
+                targetLocalDate: widget.targetLocalDate,
+              ),
+            ),
+          )
+              .then((_) {
+            if (!mounted) return;
+            setState(() => _reloadTemplates(ownerUid));
+          });
         },
       ),
     );
@@ -421,9 +448,7 @@ class _WorkoutTemplateLibraryScreenState
         label: Text(
           label,
           style: TextStyle(
-            color: isSelected
-                ? accent
-                : AppColors.primaryText(isDark: isDark),
+            color: isSelected ? accent : AppColors.primaryText(isDark: isDark),
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.normal,
           ),
         ),
@@ -432,9 +457,7 @@ class _WorkoutTemplateLibraryScreenState
         selectedColor: accent.withValues(alpha: isDark ? 0.22 : 0.12),
         checkmarkColor: accent,
         side: BorderSide(
-          color: isSelected
-              ? accent
-              : AppColors.cardBorderFor(isDark: isDark),
+          color: isSelected ? accent : AppColors.cardBorderFor(isDark: isDark),
         ),
         onSelected: (val) {
           if (val) setState(() => _selectedSport = sportCode);
@@ -670,17 +693,20 @@ class _WorkoutTemplateLibraryScreenState
                 onPressed: () {
                   Navigator.of(context)
                       .push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => WorkoutBuilderScreen(
-                            sport: template.sport,
-                            initialStructure: template.structure,
-                            initialTemplate: template,
-                            athleteId: widget.athleteId,
-                            targetLocalDate: widget.targetLocalDate,
-                          ),
-                        ),
-                      )
-                      .then((_) => setState(() {}));
+                    MaterialPageRoute<void>(
+                      builder: (_) => WorkoutBuilderScreen(
+                        sport: template.sport,
+                        initialStructure: template.structure,
+                        initialTemplate: template,
+                        athleteId: widget.athleteId,
+                        targetLocalDate: widget.targetLocalDate,
+                      ),
+                    ),
+                  )
+                      .then((_) {
+                    if (!mounted) return;
+                    setState(() => _reloadTemplates(ownerUid));
+                  });
                 },
               ),
               ElevatedButton.icon(
@@ -710,7 +736,10 @@ class _WorkoutTemplateLibraryScreenState
   }
 
   /// Lädt die Startvorlagen in Firestore, falls der Coach noch keine Vorlagen hat.
-  Future<void> _seedInitialTemplates(String userId, {required bool isEn}) async {
+  Future<void> _seedInitialTemplates(
+    String userId, {
+    required bool isEn,
+  }) async {
     final count = await _repository!.seedInitialTemplatesIfEmpty(userId);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -726,7 +755,7 @@ class _WorkoutTemplateLibraryScreenState
           ),
         ),
       );
-      setState(() {});
+      setState(() => _reloadTemplates(userId));
     }
   }
 
@@ -766,7 +795,7 @@ class _WorkoutTemplateLibraryScreenState
           ),
         ),
       );
-      setState(() {});
+      setState(() => _reloadTemplates(ownerUid));
     }
   }
 
@@ -818,7 +847,7 @@ class _WorkoutTemplateLibraryScreenState
           ),
         ),
       );
-      setState(() {});
+      setState(() => _reloadTemplates(_resolveOwnerUid()));
     }
   }
 
@@ -852,12 +881,13 @@ class _WorkoutTemplateLibraryScreenState
       ref.invalidate(athleteCurrentMonthWorkoutsProvider(result.athleteId));
       ref.invalidate(weekSummaryProvider(result.athleteId));
 
+      final formattedDate = _formatIsoToDdMmYy(result.localDate);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             isEn
-                ? '"${template.title}" scheduled for ${result.athleteName} (${result.localDate}).'
-                : '„${template.title}“ für ${result.athleteName} eingeplant (${result.localDate}).',
+                ? '"${template.title}" scheduled for ${result.athleteName} ($formattedDate).'
+                : '„${template.title}“ für ${result.athleteName} eingeplant ($formattedDate).',
           ),
         ),
       );

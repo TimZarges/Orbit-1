@@ -277,7 +277,7 @@ export async function deregisterGarminUserIfConnected(
  * @throws {HttpsError} unauthenticated - Wenn die Anfrage nicht authentifiziert ist.
  */
 export const deleteAccount = onCall(
-  { secrets: [garminConsumerKey, garminConsumerSecret] },
+  { secrets: [garminConsumerKey, garminConsumerSecret], timeoutSeconds: 300 },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
@@ -376,6 +376,7 @@ export const deleteAccount = onCall(
     deleteQueryInBatches(db.collection("workoutTemplates").where("ownerId", "==", uid)),
     deleteQueryInBatches(db.collection("garminUsers").where("uid", "==", uid)),
     deleteQueryInBatches(db.collection("betaFeedback").where("userId", "==", uid)),
+    deleteQueryInBatches(db.collection("beta_feedback").where("userId", "==", uid)),
   ]);
 
   // Eigene Kommentare an fremden Einheiten (z. B. Coach-Kommentare) DSGVO-konform entfernen (Art. 17)
@@ -391,19 +392,28 @@ export const deleteAccount = onCall(
     db.collection("chats").where("athleteId", "==", uid).get(),
     db.collection("chats").where("coachId", "==", uid).get(),
   ]);
+  const deletedChatIds: string[] = [];
   for (const chatDoc of [...chatsAsAthlete.docs, ...chatsAsCoach.docs]) {
-    await db.recursiveDelete(chatDoc.ref);
+    if (!deletedChatIds.includes(chatDoc.id)) {
+      deletedChatIds.push(chatDoc.id);
+      await db.recursiveDelete(chatDoc.ref);
+    }
   }
 
   // 4. Nutzerdokument inklusive aller Subcollections rekursiv löschen
   await db.recursiveDelete(userRef);
 
-  // 5. Sämtliche Storage-Dateien unter users/{uid}/ rückstandslos löschen
+  // 5. Sämtliche Storage-Dateien unter users/{uid}/, betaFeedback/{uid}/ & zugehörigen chats/{chatId}/ löschen
   try {
-    await admin.storage().bucket().deleteFiles({
-      prefix: `users/${uid}/`,
-      force: true,
-    });
+    const bucket = admin.storage().bucket();
+    const prefixes = [
+      `users/${uid}/`,
+      `betaFeedback/${uid}/`,
+      ...deletedChatIds.map((cId) => `chats/${cId}/`),
+    ];
+    await Promise.allSettled(
+      prefixes.map((prefix) => bucket.deleteFiles({ prefix, force: true }))
+    );
   } catch (storageErr) {
     // Protokollieren ohne die Auth-Löschung zu blockieren, falls Bucket-Ordner leer ist
     console.warn(`Storage cleanup warning for users/${uid}/:`, storageErr);
@@ -588,26 +598,25 @@ export const exportAccount = onCall(async (request) => {
     })
   );
 
-  // 1:1-Chats inklusive Nachrichten des Nutzers (Phase 2.6, Art. 20 DSGVO)
+  // 1:1-Chats inklusive Nachrichten des Nutzers parallel laden (Phase 2.6, Art. 20 DSGVO)
   const chatMap = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
   for (const chatDoc of [...athleteChatsSnapshot.docs, ...coachChatsSnapshot.docs]) {
     chatMap.set(chatDoc.id, chatDoc);
   }
-  const chats: unknown[] = [];
-  for (const chatDoc of chatMap.values()) {
-    const messagesSnap = await chatDoc.ref
-      .collection("messages")
-      .orderBy("createdAt", "desc")
-      .limit(200)
-      .get();
-    chats.push(
-      sanitizeExportValue({
+  const chats = await Promise.all(
+    Array.from(chatMap.values()).map(async (chatDoc) => {
+      const messagesSnap = await chatDoc.ref
+        .collection("messages")
+        .orderBy("createdAt", "desc")
+        .limit(200)
+        .get();
+      return sanitizeExportValue({
         id: chatDoc.id,
         ...chatDoc.data(),
         messages: messagesSnap.docs.map((m) => ({ id: m.id, ...m.data() })),
-      })
-    );
-  }
+      });
+    })
+  );
 
   // Eigene Trainings-Kommentare (Phase 2.6, Art. 20 DSGVO)
   let comments: unknown[] = [];

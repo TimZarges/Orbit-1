@@ -1,11 +1,20 @@
+/// Datei-Header: `lib/features/notifications/services/notification_service.dart`
+/// Zweck: Verwaltung von kontextbezogenen Push-Berechtigungen (mit farbsystemkonformem
+/// Light-/Dark-Dialog nach `docs/design/COLOR_SYSTEM_V1.md`) und Deep-Link-Routing
+/// beim Tippen auf Benachrichtigungen.
+/// Architektur-Einordnung: Service-Schicht (`lib/features/notifications/services/`).
+library;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/design/app_colors.dart';
 import '../repositories/notification_repository.dart';
 
 /// Service zur Verwaltung von Push-Berechtigungen im Kontext, Notification Channels und Deep Linking.
 class NotificationService {
   final NotificationRepository _repository;
 
+  /// Erstellt den [NotificationService].
   NotificationService({NotificationRepository? repository})
       : _repository = repository ?? NotificationRepository();
 
@@ -13,87 +22,111 @@ class NotificationService {
   NotificationRepository get repository => _repository;
 
   /// Fragt die Push-Berechtigung im Kontext an (z. B. nach Trainer-Verknüpfung oder beim ersten Chat).
-  /// Zeigt vorher eine verständliche Erklärung gemäß DESIGN.md §8.
+  /// Zeigt vorher eine verständliche Erklärung gemäß `COLOR_SYSTEM_V1.md` (Light = Navy, Dark = Volt).
   static Future<bool> requestPermissionInContext(
     BuildContext context, {
     required String contextReason,
   }) async {
     final granted = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(
-              Icons.notifications_active_outlined,
-              color: Color(0xFF0F172A),
-              size: 24,
-            ),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Benachrichtigungen',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final accent = AppColors.primaryAccent(isDark: isDark);
+        final onAccent = isDark ? AppColors.navy : AppColors.white;
+        final primaryText = AppColors.primaryText(isDark: isDark);
+        final secondaryText = AppColors.secondaryText(isDark: isDark);
+        final subtleBg = AppColors.subtleSurface(isDark: isDark);
+        return AlertDialog(
+          backgroundColor: AppColors.cardBg(isDark: isDark),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Row(
+            children: [
+              Icon(
+                Icons.notifications_active_outlined,
+                color: accent,
+                size: 24,
               ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              contextReason,
-              style: const TextStyle(fontSize: 14, height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.bedtime_outlined, size: 16, color: Colors.grey),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Pushes beachten deine Ruhezeiten und enthalten keine sensiblen Gesundheitsdaten.',
-                      style: TextStyle(fontSize: 11, color: Colors.grey),
-                    ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Benachrichtigungen',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                    color: primaryText,
                   ),
-                ],
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                contextReason,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.4,
+                  color: primaryText,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.bedtime_outlined,
+                      size: 16,
+                      color: secondaryText,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Pushes beachten deine Ruhezeiten und enthalten keine sensiblen Gesundheitsdaten.',
+                        style: TextStyle(fontSize: 11, color: secondaryText),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(
+                'Nicht jetzt',
+                style: TextStyle(color: secondaryText),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: onAccent,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(
+                'Aktivieren',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: onAccent,
+                ),
               ),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child:
-                const Text('Nicht jetzt', style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFCDFB17), // Volt
-              foregroundColor: const Color(0xFF0F172A), // Navy
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Text(
-              'Aktivieren',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     return granted ?? false;

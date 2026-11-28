@@ -216,8 +216,8 @@ class BulkFitUploadEngine {
       activityId: (map['activityId'] as String?) ?? '',
       isDuplicate: map['isDuplicate'] == true,
       hasHrDropoutWarning: dq?['hasHrDropoutWarning'] == true,
-      isWithoutHeartRate: dq != null &&
-          (dq['hasHeartRate'] == false || hrStatus == 'NO_HR'),
+      isWithoutHeartRate:
+          dq != null && (dq['hasHeartRate'] == false || hrStatus == 'NO_HR'),
     );
   }
 
@@ -352,8 +352,7 @@ class BulkFitUploadEngine {
       );
     }
 
-    final validationErr =
-        validateMagicBytes(bytes, file.fileName, isEn: isEn);
+    final validationErr = validateMagicBytes(bytes, file.fileName, isEn: isEn);
     if (validationErr != null) {
       return BulkImportFileOutcome(
         fileName: file.fileName,
@@ -362,7 +361,8 @@ class BulkFitUploadEngine {
       );
     }
 
-    // In-Batch-Duplikat-Schutz über Inhalts-Fingerprint (spart unnötige Uploads)
+    // In-Batch-Duplikat-Schutz über Inhalts-Fingerprint (synchron reservieren für parallele Chunks,
+    // bei Abbruch/Fehlschlag wieder freigeben, damit eine Kopie nicht blockiert wird)
     final fingerprint = computeContentFingerprint(bytes);
     if (!seenHashes.add(fingerprint)) {
       return BulkImportFileOutcome(
@@ -375,6 +375,7 @@ class BulkFitUploadEngine {
     Object? lastError;
     for (int attempt = 0; attempt <= maxRetries; attempt++) {
       if (cancelToken?.isCancelled == true) {
+        seenHashes.remove(fingerprint);
         return BulkImportFileOutcome(
           fileName: file.fileName,
           status: BulkImportFileStatus.failed,
@@ -400,8 +401,8 @@ class BulkFitUploadEngine {
         );
       } catch (err) {
         lastError = err;
-        final isPermanentInvalid = err is FirebaseFunctionsException &&
-            err.code == 'invalid-argument';
+        final isPermanentInvalid =
+            err is FirebaseFunctionsException && err.code == 'invalid-argument';
         if (isPermanentInvalid || attempt == maxRetries) {
           break;
         }
@@ -412,6 +413,7 @@ class BulkFitUploadEngine {
       }
     }
 
+    seenHashes.remove(fingerprint);
     return BulkImportFileOutcome(
       fileName: file.fileName,
       status: BulkImportFileStatus.failed,

@@ -165,10 +165,16 @@ class NotificationCenterSheet extends ConsumerWidget {
                     const SizedBox(width: 4),
                     TextButton(
                       key: const Key('mark_all_notifications_read_button'),
-                      onPressed: () {
-                        ref
-                            .read(notificationsControllerProvider)
-                            .markAllAsRead();
+                      onPressed: () async {
+                        try {
+                          await ref
+                              .read(notificationsControllerProvider)
+                              .markAllAsRead();
+                        } catch (e) {
+                          debugPrint(
+                            '[NotificationCenter] Alle-gelesen fehlgeschlagen: $e',
+                          );
+                        }
                       },
                       child: Text(
                         isEn ? 'Mark all read' : 'Alle gelesen',
@@ -242,18 +248,24 @@ class NotificationCenterSheet extends ConsumerWidget {
 
                     return InkWell(
                       key: Key('notification_item_${item.id}'),
-                      onTap: () {
-                        ref
-                            .read(notificationsControllerProvider)
-                            .markAsRead(item.id);
+                      onTap: () async {
+                        try {
+                          await ref
+                              .read(notificationsControllerProvider)
+                              .markAsRead(item.id);
+                        } catch (e) {
+                          debugPrint(
+                            '[NotificationCenter] Als-gelesen fehlgeschlagen: $e',
+                          );
+                        }
                         final targetRoute = item.route;
-                        if (Navigator.of(context).canPop()) {
+                        if (context.mounted && Navigator.of(context).canPop()) {
                           Navigator.of(context).pop();
                         }
                         if (targetRoute != null && targetRoute.isNotEmpty) {
                           final rootCtx = rootNavigatorKey.currentContext;
-                          if (rootCtx != null) {
-                            rootCtx.push(targetRoute);
+                          if (rootCtx != null && rootCtx.mounted) {
+                            await rootCtx.push(targetRoute);
                           }
                         }
                       },

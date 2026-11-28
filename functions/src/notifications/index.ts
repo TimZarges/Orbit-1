@@ -1,11 +1,25 @@
+/**
+ * @file notifications/index.ts
+ * @description Zentrale In-App- & Push-Benachrichtigungs-Cloud-Functions für ORBIT
+ * (`europe-west3`). Beachtet Ruhezeiten (Europe/Berlin), Nutzer-Opt-ins, ORBIT-Markenreinheit
+ * (keine geschützten Fremdbegriffe) sowie strikte Datensparsamkeit nach Art. 9 DSGVO.
+ */
+
 import * as admin from "firebase-admin";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 
+/**
+ * Konfiguration der täglichen Ruhezeiten eines Nutzers.
+ */
 export interface QuietHoursConfig {
-  start?: string; // z. B. "22:00"
-  end?: string;   // z. B. "07:00"
-  timezone?: string; // Standard: "Europe/Berlin"
+  /** Beginn der Ruhezeit im 24h-Format (z. B. `"22:00"`). */
+  start?: string;
+  /** Ende der Ruhezeit im 24h-Format (z. B. `"07:00"`). */
+  end?: string;
+  /** IANA-Zeitzone (Standard: `"Europe/Berlin"`). */
+  timezone?: string;
+  /** Aktiviert oder deaktiviert die Ruhezeit-Prüfung. */
   enabled?: boolean;
 }
 
@@ -228,7 +242,7 @@ export async function sendSystemNotification({
 }
 
 /**
- * Push bei abgeschlossener Aktivitäts-Analyse.
+ * Push bei abgeschlossener Aktivitäts-Analyse (ohne Fremdmarken wie TSS® und ohne falsche `0` bei NO_HR).
  */
 export async function sendActivityAnalyzedPush({
   recipientId,
@@ -241,14 +255,18 @@ export async function sendActivityAnalyzedPush({
   recipientId: string;
   activityId: string;
   sport: string;
-  tss: number;
+  tss?: number | null;
   bestWatt?: number;
   bypassQuietTime?: boolean;
 }): Promise<void> {
   const sportLabel = sport === "BIKE" ? "Radtraining" : sport === "RUN" ? "Lauftraining" : "Training";
   const bestText = bestWatt ? ` Neue 5-Min-Bestleistung: ${bestWatt} W!` : "";
+  const loadText =
+    typeof tss === "number" && tss > 0
+      ? `Einheit (ORBIT Belastung ${Math.round(tss)}) verarbeitet.`
+      : "Einheit erfolgreich verarbeitet.";
   const title = `Dein ${sportLabel} ist analysiert`;
-  const body = `Einheit (${Math.round(tss)} TSS) verarbeitet.${bestText} Tippe hier für das Analyse-Cockpit.`;
+  const body = `${loadText}${bestText} Tippe hier für das Analyse-Cockpit.`;
 
   await sendSystemNotification({
     recipientId,
@@ -392,7 +410,7 @@ export const sendWeeklySummaryNotification = onSchedule(
       await sendSystemNotification({
         recipientId: uid,
         title: "Dein ORBIT Wochenrückblick",
-        body: "Die Trainingswoche ist abgeschlossen! Überprüfe deine TSS, Belastungszonen und deine Formkurve.",
+        body: "Die Trainingswoche ist abgeschlossen! Überprüfe deine ORBIT Belastung, Zonen und Formkurve.",
         category: "summary",
         dataPayload: {
           type: "SUMMARY",

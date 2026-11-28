@@ -1,3 +1,11 @@
+/**
+ * @file import/activityParser.ts
+ * @description Zentraler Multi-Format-Aktivitäten-Parser (`.fit`, `.tcx`, `.gpx` inkl. `.gz`)
+ * für ORBIT (`europe-west3`). Extrahiert 1-Hz-Telemetrie-Streams, Laps, Datenqualitäts-Flags
+ * (`movingTimeSec` vs. `elapsedTimeSec`, Puls-Lücken > 5 %, `NO_HR`), TRIMPexp, Minetti-GAP
+ * und Sliding-Window-Bestleistungen und speichert Streams GZIP-komprimiert in Cloud Storage.
+ */
+
 import * as admin from "firebase-admin";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
@@ -191,7 +199,7 @@ async function parseFitFile(buffer: Buffer): Promise<ParsedActivityData> {
     const t = Math.round(r.timestamp as number) + FIT_EPOCH_S;
     const offset = t - startTimeUtcSec;
 
-    if (offset >= 0 && offset < Math.max(durationSec * 2, 1)) {
+    if (offset >= 0 && offset < Math.max(elapsedTimeSec + 60, durationSec * 2, 1)) {
       expandStreamsTo(streams, offset);
 
       const hrVal = (r.heartRate as number) ?? null;
@@ -944,6 +952,9 @@ export async function parseActivityAndSave(
     parsed.sport === "RUN"
       ? detectSlidingWindowPrs({
           speedStreamMps: parsed.streams?.speed || [],
+          timeStreamSec: parsed.streams?.time
+            ? parsed.streams.time.map((t, idx) => (typeof t === "number" ? t : idx))
+            : undefined,
           sampleRateSec: parsed.streams?.sampleRateSec || 1,
         })
       : [];

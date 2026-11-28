@@ -41,13 +41,20 @@ export const onMessageCreated = onDocumentCreated(
     const recipientId = senderId === athleteId ? coachId : athleteId;
 
     const rawText = typeof msgData.text === "string" ? msgData.text.trim() : "";
-    const fallbackShareLabel =
+    const fallbackShareLabelDe =
       msgData.type === "WORKOUT_SHARE"
         ? "Geteilte geplante Einheit"
         : msgData.type === "ACTIVITY_SHARE"
           ? "Geteilte Trainingseinheit"
           : "Anhang";
-    const previewText = rawText.length > 0 ? rawText : fallbackShareLabel;
+    const fallbackShareLabelEn =
+      msgData.type === "WORKOUT_SHARE"
+        ? "Shared planned workout"
+        : msgData.type === "ACTIVITY_SHARE"
+          ? "Shared activity"
+          : "Attachment";
+    const previewText = rawText.length > 0 ? rawText : fallbackShareLabelDe;
+    const previewTextEn = rawText.length > 0 ? rawText : fallbackShareLabelEn;
 
     const lastMsgSummary = {
       text: previewText,
@@ -85,7 +92,7 @@ export const onMessageCreated = onDocumentCreated(
         title: `Neue Nachricht von ${senderName}`,
         titleEn: `New message from ${senderName}`,
         body: previewText.slice(0, 160),
-        bodyEn: previewText.slice(0, 160),
+        bodyEn: previewTextEn.slice(0, 160),
         route: `/chat/${chatId}?athleteId=${athleteId}&name=${encodeURIComponent(senderName)}`,
         targetId: chatId,
         targetType: "CHAT",
@@ -284,9 +291,11 @@ export async function sendChatPushNotification(
     return; // Chat-Benachrichtigungen vom Nutzer deaktiviert
   }
 
-  // Ruhezeiten prüfen
+  // Ruhezeiten prüfen (unterstützt sowohl V2 `start`/`end` als auch Legacy `from`/`to`)
   const quietHours = recipientData.settings?.quietHours;
-  if (quietHours && isQuietTime(quietHours.from, quietHours.to)) {
+  const quietFrom = quietHours?.start ?? quietHours?.from;
+  const quietTo = quietHours?.end ?? quietHours?.to;
+  if (quietHours && quietHours.enabled !== false && isQuietTime(quietFrom, quietTo)) {
     return; // Aktuell in Ruhezeit -> Push unterdrücken (Nachricht bleibt im Chat)
   }
 

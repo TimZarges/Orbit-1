@@ -146,7 +146,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     widget.athleteId,
                     languageCode: widget.languageCode,
                   );
-                  if (selection == null) return;
+                  if (!mounted || selection == null) return;
                   if (selection.activity != null) {
                     widget.onShareActivity(selection.activity!);
                   } else if (selection.plannedWorkout != null) {

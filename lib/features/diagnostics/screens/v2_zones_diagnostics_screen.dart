@@ -136,7 +136,9 @@ class _V2ZonesDiagnosticsScreenState
       if (Firebase.apps.isNotEmpty) {
         return FirebaseAuth.instance.currentUser?.uid;
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[V2ZonesDiagnostics] Auth-UID nicht verfügbar: $e');
+    }
     return null;
   }
 
@@ -149,11 +151,15 @@ class _V2ZonesDiagnosticsScreenState
       if (Firebase.apps.isNotEmpty) {
         final currentUid = FirebaseAuth.instance.currentUser?.uid;
         final targetUid = _resolveTargetUid();
-        if (currentUid != null && targetUid != null && currentUid != targetUid) {
+        if (currentUid != null &&
+            targetUid != null &&
+            currentUid != targetUid) {
           return true;
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[V2ZonesDiagnostics] Coach-Rollenprüfung fehlgeschlagen: $e');
+    }
     return false;
   }
 
@@ -176,7 +182,9 @@ class _V2ZonesDiagnosticsScreenState
       ]);
 
       if (!mounted) return;
-      final userDoc = results[0].exists ? (results[0].data() ?? const {}) : const <String, dynamic>{};
+      final userDoc = results[0].exists
+          ? (results[0].data() ?? const {})
+          : const <String, dynamic>{};
       final diagDoc = results[1].exists ? results[1].data() : null;
       _applyLoadedDocs(userDoc: userDoc, diagDoc: diagDoc);
     } catch (_) {
@@ -199,8 +207,8 @@ class _V2ZonesDiagnosticsScreenState
 
     _restingHrBpm = (diagThresholds['restingHrBpm'] as num?)?.toInt() ??
         profileData.restingHrBpm;
-    _profileMaxHrBpm = (diagThresholds['maxHrBpm'] as num?)?.toInt() ??
-        profileData.maxHrBpm;
+    _profileMaxHrBpm =
+        (diagThresholds['maxHrBpm'] as num?)?.toInt() ?? profileData.maxHrBpm;
     _measured10sMaxHrBpm =
         (diagThresholds['measured10sMaxHrBpm'] as num?)?.toInt() ??
             (userThresholds['measured10sMaxHrBpm'] as num?)?.toInt();
@@ -401,7 +409,9 @@ class _V2ZonesDiagnosticsScreenState
       if (Firebase.apps.isNotEmpty) {
         actorUid = FirebaseAuth.instance.currentUser?.uid;
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[V2ZonesDiagnostics] Bearbeiter-UID nicht verfügbar: $e');
+    }
 
     if (targetUid == null && widget.onSaveOverride == null) return;
     final effectiveActorUid = actorUid ?? targetUid ?? 'test_actor';
@@ -473,12 +483,13 @@ class _V2ZonesDiagnosticsScreenState
       }
     } catch (e) {
       if (mounted) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               isEn ? 'Save failed: $e' : 'Fehler beim Speichern: $e',
             ),
-            backgroundColor: AppColors.coral,
+            backgroundColor: AppColors.statusError(isDark: isDark),
           ),
         );
       }
@@ -508,12 +519,12 @@ class _V2ZonesDiagnosticsScreenState
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
 
-    final screenTitle = widget.athleteName != null &&
-            widget.athleteName!.trim().isNotEmpty
-        ? (isEn
-            ? '${widget.athleteName} • Zones & Diagnostics'
-            : '${widget.athleteName} • Leistungsdiagnostik & Zonen')
-        : (isEn ? 'Diagnostics & Zones' : 'Leistungsdiagnostik & Zonen');
+    final screenTitle =
+        widget.athleteName != null && widget.athleteName!.trim().isNotEmpty
+            ? (isEn
+                ? '${widget.athleteName} • Zones & Diagnostics'
+                : '${widget.athleteName} • Leistungsdiagnostik & Zonen')
+            : (isEn ? 'Diagnostics & Zones' : 'Leistungsdiagnostik & Zonen');
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -522,7 +533,9 @@ class _V2ZonesDiagnosticsScreenState
         actions: [
           IconButton(
             key: const Key('v2_zones_recalculate_button'),
-            tooltip: isEn ? 'Edit thresholds & recalculate' : 'Schwellenwerte & neu berechnen',
+            tooltip: isEn
+                ? 'Edit thresholds & recalculate'
+                : 'Schwellenwerte & neu berechnen',
             icon: const Icon(Icons.tune_rounded),
             onPressed: () => _openRecalculateDialog(isEn),
           ),
@@ -592,8 +605,9 @@ class _V2ZonesDiagnosticsScreenState
                           ),
                           TextButton(
                             key: const Key('v2_zones_reset_auto_button'),
-                            onPressed: () =>
-                                setState(() => _recomputeZones(markManual: false)),
+                            onPressed: () => setState(
+                              () => _recomputeZones(markManual: false),
+                            ),
                             child: Text(
                               isEn ? 'Recalculate' : 'Neu berechnen',
                               style: TextStyle(
@@ -718,9 +732,8 @@ class _V2ZonesDiagnosticsScreenState
             countryCode: countryCode,
           )
         : '';
-    final roleSuffix = _updatedByRole == 'TRAINER'
-        ? (isEn ? ' (Coach)' : ' (Coach)')
-        : '';
+    final roleSuffix =
+        _updatedByRole == 'TRAINER' ? (isEn ? ' (Coach)' : ' (Coach)') : '';
     if (isEn) {
       return dateStr.isNotEmpty
           ? 'Manually adjusted • $dateStr$roleSuffix'
@@ -758,10 +771,10 @@ class _V2ZonesDiagnosticsScreenState
           key: const Key('v2_hr_anchor_card'),
           title: isEn ? 'Heart Rate Anchor' : 'Herzfrequenz-Anker',
           badgeLabel: _hrResult.anchorSource.label(isEn: isEn),
-          badgeColor: _hrResult.anchorSource ==
-                  HrZoneAnchorSource.measuredThreshold
-              ? AppColors.statusSuccess(isDark: isDark)
-              : AppColors.statusWarning(isDark: isDark),
+          badgeColor:
+              _hrResult.anchorSource == HrZoneAnchorSource.measuredThreshold
+                  ? AppColors.statusSuccess(isDark: isDark)
+                  : AppColors.statusWarning(isDark: isDark),
           subtitle: _hrResult.anchorValueBpm != null
               ? (isEn
                   ? 'Basis: ${_hrResult.anchorValueBpm} bpm${anchorDate != null ? ' • Test date: $anchorDate' : ''}'
@@ -777,7 +790,8 @@ class _V2ZonesDiagnosticsScreenState
         const SizedBox(height: 12),
 
         // Plausibilitätsabgleich Profil-HFmax vs. gemessenes 10s-Maximum
-        if (plausibility.status != MaxHrPlausibilityStatus.insufficientData) ...[
+        if (plausibility.status !=
+            MaxHrPlausibilityStatus.insufficientData) ...[
           _PlausibilityCard(
             key: const Key('v2_hr_plausibility_card'),
             report: plausibility,
@@ -852,7 +866,10 @@ class _V2ZonesDiagnosticsScreenState
       subtitleParts.add('VDOT ${_runResult.vdot!.toStringAsFixed(1)}');
     }
     if (_runResult.bestDistanceKey != null) {
-      subtitleParts.add('PR ${_runResult.bestDistanceKey}');
+      final prLabel =
+          PrDistance.fromKey(_runResult.bestDistanceKey!)?.label(isEn: isEn) ??
+              _runResult.bestDistanceKey!;
+      subtitleParts.add('PR $prLabel');
     }
     if (prDate != null) {
       subtitleParts.add(prDate);
@@ -979,7 +996,9 @@ class _V2ZonesDiagnosticsScreenState
       children: [
         _DiagnosticsHeaderCard(
           key: const Key('v2_power_ftp_card'),
-          title: isEn ? 'Cycling Power (Coggan Z1–Z7)' : 'Rad-Leistung (Coggan Z1–Z7)',
+          title: isEn
+              ? 'Cycling Power (Coggan Z1–Z7)'
+              : 'Rad-Leistung (Coggan Z1–Z7)',
           badgeLabel: _powerResult.available
               ? 'FTP ${_powerResult.ftpWatts} W'
               : (isEn ? 'No FTP set' : 'Keine FTP hinterlegt'),
@@ -1257,7 +1276,8 @@ class _DiagnosticsHeaderCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: badgeColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
@@ -1620,7 +1640,8 @@ class _ThresholdsRecalculateDialogState
                 validator: (v) =>
                     AdvancedProfileValidator.validateMaxHr(v, isEn: isEn),
                 decoration: InputDecoration(
-                  labelText: isEn ? 'Profile HRmax (bpm)' : 'Profil-HFmax (bpm)',
+                  labelText:
+                      isEn ? 'Profile HRmax (bpm)' : 'Profil-HFmax (bpm)',
                 ),
               ),
               const SizedBox(height: 10),
@@ -1760,7 +1781,9 @@ class _ManualZoneEditDialogState extends State<_ManualZoneEditDialog> {
                   _isPace ? TextInputType.datetime : TextInputType.number,
               decoration: InputDecoration(
                 labelText: _isPace
-                    ? (isEn ? 'Faster Pace (mm:ss)' : 'Schnelleres Ende (mm:ss)')
+                    ? (isEn
+                        ? 'Faster Pace (mm:ss)'
+                        : 'Schnelleres Ende (mm:ss)')
                     : (isEn
                         ? 'Lower Bound (${widget.band.unit})'
                         : 'Untergrenze (${widget.band.unit})'),
@@ -1783,7 +1806,9 @@ class _ManualZoneEditDialogState extends State<_ManualZoneEditDialog> {
                   _isPace ? TextInputType.datetime : TextInputType.number,
               decoration: InputDecoration(
                 labelText: _isPace
-                    ? (isEn ? 'Slower Pace (mm:ss)' : 'Langsameres Ende (mm:ss)')
+                    ? (isEn
+                        ? 'Slower Pace (mm:ss)'
+                        : 'Langsameres Ende (mm:ss)')
                     : (isEn
                         ? 'Upper Bound (optional, ${widget.band.unit})'
                         : 'Obergrenze (optional, ${widget.band.unit})'),
@@ -1796,6 +1821,14 @@ class _ManualZoneEditDialogState extends State<_ManualZoneEditDialog> {
                     : int.tryParse(trimmed);
                 if (parsed == null || parsed < 0) {
                   return isEn ? 'Enter valid value' : 'Gültigen Wert eingeben';
+                }
+                final minParsed = _isPace
+                    ? AdvancedProfileValidator.parsePaceToSeconds(_minCtrl.text)
+                    : int.tryParse(_minCtrl.text.trim());
+                if (minParsed != null && parsed < minParsed) {
+                  return isEn
+                      ? 'Must be >= lower bound'
+                      : 'Muss ≥ Untergrenze sein';
                 }
                 return null;
               },

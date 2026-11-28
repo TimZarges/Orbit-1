@@ -26,6 +26,27 @@
 
 ## Einträge
 
+### [V2.0.0 Pre-Test Audit (Phasen 2.1–2.6)] Vollständigkeits-, Effizienz-, Design-, DSGVO- & Kommentar-Audit + Testleitfaden · RISIKO-HOCH
+- **Branch / Basis:** `main` (V1.0.3-Release-Branch `release/v1.0.0` unverändert auf `e30bc84`; **kein** `firebase deploy` auf `orbit-app-mvp`)
+- **Erstellte Dokumente:**
+  - Audit-Bericht: `docs/audit/AUDIT_V2_0_0_PRE_TEST_REPORT.md`
+  - Manuelle Schritt-für-Schritt-Testliste (Handy & Safari): `docs/beta/V2_0_0_MANUAL_TEST_CHECKLIST.md`
+- **Direkt behobene Mängel (32 Dateien in `lib/` & `functions/src/`):**
+  1. **Performance, State & Lifecycle:** 1-Hz-Analytics-Memoisierung & `NO_HR`-Fix im `V2ActivityDetailCockpitScreen`; exaktes Stream-Index-Mapping (`_timeSecToStreamIndex`) & Spot-Caching in `V2OneHzChartsWidget`; `_gpsPoints`-Caching in `V2GpxTrackCard`; In-Memory-Suche + `.limit(100)` + `dd.mm.yy` in `WorkoutTemplateLibraryScreen`/`Repository`; Stream-Caching in `V2TrainingCommentsSection` & `ActivitySharePickerSheet`; `seenHashes`-Freigabe bei Fehler/Abbruch in `BulkFitUploadEngine`; 400er-Batch-Chunking in `markAllAsRead()`; `RepaintBoundary` in `ThresholdHistoryChart`; fehlende `mounted`-Guards & reaktiver `garminStatusStreamProvider`; leere `catch (_) {}`-Blöcke durch `debugPrint` ersetzt.
+  2. **`COLOR_SYSTEM_V1` & Markenreinheit (Regel 8):** Volt-auf-Hell-Verstöße in `_BlockEditorBottomSheet` (`workout_builder_screen.dart`), `create_workout_dialog.dart`, `notification_service.dart` und `recompute_confirmation_dialog.dart` sowie `AppColors.coral` auf Light-SnackBars behoben; geschütztes `TSS`-Branding in Push-Texten und Dialogen durch `ORBIT Belastung` ersetzt.
+  3. **Backend, DSGVO & Sportwissenschaft:** `NO_HR` liefert in Push-Texten niemals Belastung `0`; `BULK_UPLOAD` unterdrückt Push-/Notification-Sturm in `activityTrigger.ts`; `ACTIVE`-Coach-Link-Check & `dd.mm.yy`-Datum in `calendar/index.ts`; englisches Attachment-Fallback & `quietHours`-Kompatibilität in `chat/index.ts`; `deleteAccount` (`timeoutSeconds: 300`, Bereinigung von `beta_feedback` sowie `betaFeedback/`- & `chats/`-Storage) & paralleler Chat-Export in `exportAccount` (`auth.ts`); Pausen-Guard & `timeStreamSec`-Übergabe in `activityParser.ts`.
+  4. **100 % deutsche Kommentare:** Fehlende Datei-Header und Dartdoc-/JSDoc-Kommentare in V2-Dateien vervollständigt.
+- **Vier-Perspektiven-Prüfung (`AGENTS.md` 8.3):**
+  - **Sportwissenschaft & Daten-Integrität:** Kein `220 − Alter`, `NO_HR` niemals Belastung `0`, GAP-Index-Bug & Pausen-Record-Abbruch behoben, Rechenwege transparent aufklappbar.
+  - **Senior Developer / Architektur:** `0 Errors / 0 Warnings / 0 Infos`, 100 % deutsche Kommentare, Memoisierung & Stream-Caching an kritischen V2-Screens.
+  - **Athlet & Coach UX:** Striktes `COLOR_SYSTEM_V1` (Light=Navy `#001F47`, Dark=Volt `#CDFB17`, GPX-Spur `#CDFB17`), DE/EN & `dd.mm.yy`/`24h`.
+  - **DSGVO & Recht:** `ACTIVE`-Check auch im Kalender-Trigger, vollständige Art.-17-Löschung & paralleler Art.-20-Export ohne OAuth-Secrets; alle Rules-Tests grün.
+- **Ehrlich offengelegte V2.1-Follow-ups (siehe Abschnitt 4 im Audit-Bericht):** Schwellenwert-Speicherpfad-Synchronisation, Avatar-/Verbindungs-Zugang im V2-Profil, automatische 10s-Max-HF-Extraktion im FIT-Parser, Signed-URL-Bulk-Upload für Dateien > 7,3 MB, 90-Tage-TRIMP-Anker aus `dailyMetrics`, Trennung von Auto-Pause-Nullen in HR-Ausfallquote sowie Legacy-V1-EN/Router-/Storage-Härtungen.
+- **Nachweise (Evidence-Only gemäß Regel 2 & 4):**
+  - `bash scripts/check_phase_ready.sh`: Flutter Analyze `0 Errors / 0 Warnings / 0 Infos` · TS-Build & ESLint `0 Errors` · `100 %` deutsche Kommentare · **`330/330` Flutter-Tests bestanden** · `EXPORTS_COUNT=43`.
+  - `npx -y firebase-tools emulators:exec --only firestore,storage --project orbit-app-mvp "npm --prefix functions test"`: **`16/16` Suiten (`160/160` Tests) bestanden** (`code 0`, 25,1s).
+  - Lokale Live-Testumgebung frisch gebaut & geseedet: Firebase Emulatoren (`auth:9099`, `firestore:8081`, `storage:9199`, `functions:5001`), `ORBIT Dev` (`app.orbit.training.dev`) auf Pixel 10 Pro (`58251FDCR00EQ2`) und Flutter Web auf `http://localhost:8085/` im bestehenden Safari-Browser.
+
 ### [Patch v1.0.3] Garmin Connect OAuth-Flow End-to-End-Fix („Warte auf Bestätigung...“) · RISIKO-HOCH
 - **Branch / Tag / Release-Branch:** `main` · `v1.0.3` · `release/v1.0.0` · **Android Version:** `1.0.0+3` (`versionCode = 3`, `versionName = 1.0.0`)
 - **Identifizierte Root Causes für das Hängenbleiben bei „Warte auf Bestätigung...“:**

@@ -1,3 +1,9 @@
+/// Datei-Header: `lib/features/chat/providers/chat_providers.dart`
+/// Zweck: Riverpod-Provider für 1:1-Chat-Streams (Konversationen & Nachrichten) sowie
+/// Zugriff auf das [ChatRepository].
+/// Architektur-Einordnung: Geschäftslogik / Provider-Schicht (`lib/features/chat/providers/`).
+library;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chat_message.dart';
 import '../models/chat_conversation.dart';
