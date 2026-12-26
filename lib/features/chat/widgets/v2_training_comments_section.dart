@@ -192,12 +192,12 @@ class _V2TrainingCommentsSectionState
         final String snackText;
         if (actuallySharedToChat) {
           snackText = isEn
-              ? 'Comment saved & shared in 1:1 chat.'
-              : 'Kommentar gespeichert & im 1:1-Chat geteilt.';
+              ? 'Comment saved & shared in chat.'
+              : 'Kommentar gespeichert & im Chat geteilt.';
         } else if (requestedShare) {
           snackText = isEn
-              ? 'Comment saved (no active 1:1 chat linked).'
-              : 'Kommentar gespeichert (kein aktiver 1:1-Chat verbunden).';
+              ? 'Comment saved (no active chat linked).'
+              : 'Kommentar gespeichert (kein aktiver Chat verbunden).';
         } else {
           snackText = isEn ? 'Comment saved.' : 'Kommentar gespeichert.';
         }
@@ -504,7 +504,7 @@ class _V2TrainingCommentsSectionState
                     Icon(Icons.chat_outlined, size: 12, color: accent),
                     const SizedBox(width: 4),
                     Text(
-                      isEn ? 'Shared in 1:1 chat' : 'Im 1:1-Chat geteilt',
+                      isEn ? 'Shared in chat' : 'Im Chat geteilt',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,

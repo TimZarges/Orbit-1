@@ -340,7 +340,7 @@ void main() {
         find.text('Sehr konstante Wattwerte im letzten Block!'),
         findsOneWidget,
       );
-      expect(find.text('Im 1:1-Chat geteilt'), findsOneWidget);
+      expect(find.text('Im Chat geteilt'), findsOneWidget);
       expect(find.text('27.11.26 • 11:20'), findsOneWidget);
 
       await tester.enterText(

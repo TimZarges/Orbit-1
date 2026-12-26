@@ -412,7 +412,7 @@ class _V1SimpleProfileViewState extends ConsumerState<V1SimpleProfileView> {
           padding: const EdgeInsets.all(16),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
+              constraints: const BoxConstraints(maxWidth: double.infinity),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

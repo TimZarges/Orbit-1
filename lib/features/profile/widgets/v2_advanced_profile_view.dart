@@ -332,7 +332,7 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                 padding: const EdgeInsets.all(16),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
+                    constraints: const BoxConstraints(maxWidth: double.infinity),
                     child: Form(
                       key: _formKey,
                       child: Column(

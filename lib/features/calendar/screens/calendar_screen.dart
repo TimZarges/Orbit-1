@@ -272,8 +272,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             icon: const Icon(Icons.chevron_right),
             onPressed: () => _navigateDate(viewMode, 1),
           ),
-          // Desktop: Seitenleiste für Workout-Datenbank ein-/ausblenden
-          if (isV2Enabled && isDesktop && viewMode == CalendarViewMode.week)
+          // Desktop: Seitenleiste für Workout-Datenbank in Woche, Monat & Liste ein-/ausblenden
+          if (isV2Enabled && isDesktop)
             IconButton(
               key: const Key('calendar_toggle_template_sidebar_button'),
               icon: Icon(
@@ -307,7 +307,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             IconButton(
               key: const Key('calendar_chat_icon_button'),
               icon: const Icon(Icons.chat_bubble_outline_rounded),
-              tooltip: isEn ? '1:1 Chat' : '1:1 Nachrichten',
+              tooltip: 'Chat',
               onPressed: () => context.push('/chats'),
             ),
           if (isV2Enabled) const NotificationBellIconButton(),
@@ -373,20 +373,36 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       countryCode: countryCode,
                       isV2Enabled: isV2Enabled,
                     ),
-              CalendarViewMode.month => _buildMonthView(
-                  context,
-                  activeAthleteId,
-                  selectedDate,
-                  lang: lang,
-                  countryCode: countryCode,
-                  isV2Enabled: isV2Enabled,
-                ),
-              CalendarViewMode.list => _buildListView(
-                  context,
-                  activeAthleteId,
-                  lang: lang,
-                  isV2Enabled: isV2Enabled,
-                ),
+              CalendarViewMode.month => isDesktop && isV2Enabled
+                  ? _buildDesktopMonthBoard(
+                      context,
+                      activeAthleteId,
+                      selectedDate,
+                      lang: lang,
+                      isDark: isDark,
+                    )
+                  : _buildMonthView(
+                      context,
+                      activeAthleteId,
+                      selectedDate,
+                      lang: lang,
+                      countryCode: countryCode,
+                      isV2Enabled: isV2Enabled,
+                    ),
+              CalendarViewMode.list => isDesktop && isV2Enabled
+                  ? _buildDesktopListBoard(
+                      context,
+                      activeAthleteId,
+                      selectedDate,
+                      lang: lang,
+                      isDark: isDark,
+                    )
+                  : _buildListView(
+                      context,
+                      activeAthleteId,
+                      lang: lang,
+                      isV2Enabled: isV2Enabled,
+                    ),
             },
           ),
         ],
@@ -1188,6 +1204,675 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Desktop-Monatsboard (`>= 980px`): 7-Spalten-Monatskalender im Stil der
+  /// Wochenplanung mit Drag & Drop pro Tag sowie ein-/ausklappbarer Workout-Datenbank-Seitenleiste.
+  Widget _buildDesktopMonthBoard(
+    BuildContext context,
+    String activeAthleteId,
+    DateTime selectedDate, {
+    required String lang,
+    required bool isDark,
+  }) {
+    final isEn = lang == 'en';
+    final workouts = ref
+            .watch(athleteCurrentMonthWorkoutsProvider(activeAthleteId))
+            .valueOrNull ??
+        const <PlannedWorkout>[];
+    final activities = ref.watch(
+      activitiesProvider.select((a) => a.valueOrNull ?? const <Activity>[]),
+    );
+
+    final firstDayOfMonth = DateTime(selectedDate.year, selectedDate.month, 1);
+    final lastDayOfMonth =
+        DateTime(selectedDate.year, selectedDate.month + 1, 0);
+    final leadingEmpty = firstDayOfMonth.weekday - 1;
+    final totalCells = leadingEmpty + lastDayOfMonth.day;
+    final weekRows = (totalCells / 7).ceil();
+
+    final todayIso = _toIsoDateKey(DateTime.now());
+    final selectedIso = _toIsoDateKey(selectedDate);
+    final weekdayLabels = AppStrings.weekdayShortLabels(lang: lang);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+
+    return Row(
+      key: const Key('calendar_desktop_month_board'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
+            child: Column(
+              children: [
+                // Wochentags-Kopfzeile (Mo–So) identisch zur Wochenplanung
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      for (final label in weekdayLabels)
+                        Expanded(
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: subtleBg,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: primaryText,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+
+                // Scrollbare Monatswochen im 7-Spalten-Board-Look mit Drag & Drop
+                Expanded(
+                  child: SingleChildScrollView(
+                    key: const Key('calendar_month_grid'),
+                    child: Column(
+                      children: [
+                        for (int row = 0; row < weekRows; row++)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (int col = 0; col < 7; col++)
+                                    Expanded(
+                                      child: _buildDesktopMonthDayCell(
+                                        context,
+                                        cellIndex: row * 7 + col,
+                                        leadingEmpty: leadingEmpty,
+                                        daysInMonth: lastDayOfMonth.day,
+                                        year: selectedDate.year,
+                                        month: selectedDate.month,
+                                        workouts: workouts,
+                                        activities: activities,
+                                        todayIso: todayIso,
+                                        selectedIso: selectedIso,
+                                        activeAthleteId: activeAthleteId,
+                                        isDark: isDark,
+                                        isEn: isEn,
+                                        accent: accent,
+                                        cardBg: cardBg,
+                                        subtleBg: subtleBg,
+                                        borderColor: borderColor,
+                                        primaryText: primaryText,
+                                        secondaryText: secondaryText,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_showTemplateSidebar) ...[
+          VerticalDivider(width: 1, color: borderColor),
+          SizedBox(
+            width: 320,
+            child: _buildTemplateSidebar(
+              activeAthleteId: activeAthleteId,
+              selectedDate: selectedDate,
+              isDark: isDark,
+              isEn: isEn,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Einzelne Tageszelle im Desktop-Monatsboard mit `DragTarget<Object>`,
+  /// `+`-Schnellaktion und kompakten Trainingskarten analog zur Wochenansicht.
+  Widget _buildDesktopMonthDayCell(
+    BuildContext context, {
+    required int cellIndex,
+    required int leadingEmpty,
+    required int daysInMonth,
+    required int year,
+    required int month,
+    required List<PlannedWorkout> workouts,
+    required List<Activity> activities,
+    required String todayIso,
+    required String selectedIso,
+    required String activeAthleteId,
+    required bool isDark,
+    required bool isEn,
+    required Color accent,
+    required Color cardBg,
+    required Color subtleBg,
+    required Color borderColor,
+    required Color primaryText,
+    required Color secondaryText,
+  }) {
+    final dayNum = cellIndex - leadingEmpty + 1;
+    if (dayNum < 1 || dayNum > daysInMonth) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        constraints: const BoxConstraints(minHeight: 122),
+        decoration: BoxDecoration(
+          color: subtleBg.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: borderColor.withValues(alpha: 0.45)),
+        ),
+      );
+    }
+
+    final day = DateTime(year, month, dayNum);
+    final dayIso = _toIsoDateKey(day);
+    final isToday = dayIso == todayIso;
+    final isSelected = dayIso == selectedIso;
+    final dayWorkouts = workouts.where((w) => w.localDate == dayIso).toList();
+    final dayActivities =
+        activities.where((a) => a.localDate == dayIso).toList();
+
+    return DragTarget<Object>(
+      key: Key('calendar_month_day_$dayIso'),
+      onWillAcceptWithDetails: (details) =>
+          details.data is PlannedWorkout || details.data is WorkoutTemplate,
+      onAcceptWithDetails: (details) {
+        final payload = details.data;
+        if (payload is PlannedWorkout) {
+          _handleRescheduleWorkout(
+            workout: payload,
+            targetDay: day,
+            activeAthleteId: activeAthleteId,
+            isEn: isEn,
+          );
+        } else if (payload is WorkoutTemplate) {
+          _handleAssignTemplateToDay(
+            template: payload,
+            targetDay: day,
+            activeAthleteId: activeAthleteId,
+            isEn: isEn,
+          );
+        }
+      },
+      builder: (context, candidateData, rejectedData) {
+        final isHovered = candidateData.isNotEmpty;
+        return Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          constraints: const BoxConstraints(minHeight: 126),
+          decoration: BoxDecoration(
+            color: isHovered
+                ? accent.withValues(alpha: isDark ? 0.16 : 0.08)
+                : cardBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isHovered
+                  ? accent
+                  : (isToday || isSelected
+                      ? accent.withValues(alpha: 0.75)
+                      : borderColor),
+              width: (isHovered || isToday) ? 1.6 : 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Zellen-Kopfzeile mit Datum & + Button
+              InkWell(
+                onTap: () => ref
+                    .read(selectedCalendarDateProvider.notifier)
+                    .state = day,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(9)),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isToday
+                        ? accent.withValues(alpha: isDark ? 0.22 : 0.10)
+                        : subtleBg,
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(9)),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        _formatDdMmYy(day),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: (isToday || isSelected)
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: isToday ? accent : primaryText,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        icon: Icon(Icons.add, size: 15, color: accent),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        tooltip: isEn ? 'Add workout' : 'Einheit planen',
+                        onPressed: () => showCreateWorkoutDialog(
+                          context,
+                          athleteId: activeAthleteId,
+                          initialDate: day,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Divider(height: 1, color: borderColor),
+              Padding(
+                padding: const EdgeInsets.all(6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final act in dayActivities)
+                      _buildCompactDesktopActivityCard(
+                        act,
+                        isDark: isDark,
+                        primaryText: primaryText,
+                        secondaryText: secondaryText,
+                        borderColor: borderColor,
+                      ),
+                    for (final w in dayWorkouts)
+                      Draggable<PlannedWorkout>(
+                        data: w,
+                        feedback: Material(
+                          elevation: 6,
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox(
+                            width: 190,
+                            child: _buildCompactDesktopWorkoutCard(
+                              w,
+                              isDark: isDark,
+                              accent: accent,
+                              primaryText: primaryText,
+                              secondaryText: secondaryText,
+                              borderColor: borderColor,
+                            ),
+                          ),
+                        ),
+                        childWhenDragging: Opacity(
+                          opacity: 0.35,
+                          child: _buildCompactDesktopWorkoutCard(
+                            w,
+                            isDark: isDark,
+                            accent: accent,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            borderColor: borderColor,
+                          ),
+                        ),
+                        child: InkWell(
+                          onTap: () => showWorkoutDetailSheet(context, w),
+                          borderRadius: BorderRadius.circular(9),
+                          child: _buildCompactDesktopWorkoutCard(
+                            w,
+                            isDark: isDark,
+                            accent: accent,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            borderColor: borderColor,
+                          ),
+                        ),
+                      ),
+                    if (dayWorkouts.isEmpty && dayActivities.isEmpty && isHovered)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          isEn ? 'Drop here' : 'Hier ablegen',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Desktop-Listenboard (`>= 980px`): Chronologische Tageszeilen im einheitlichen
+  /// Wochenplanungs-Stil mit Drag & Drop pro Tag und klappbarer Workout-Datenbank-Seitenleiste.
+  Widget _buildDesktopListBoard(
+    BuildContext context,
+    String activeAthleteId,
+    DateTime selectedDate, {
+    required String lang,
+    required bool isDark,
+  }) {
+    final isEn = lang == 'en';
+    final workouts = ref
+            .watch(athleteCurrentMonthWorkoutsProvider(activeAthleteId))
+            .valueOrNull ??
+        const <PlannedWorkout>[];
+    final activities = ref.watch(
+      activitiesProvider.select((a) => a.valueOrNull ?? const <Activity>[]),
+    );
+
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final todayIso = _toIsoDateKey(DateTime.now());
+    final selectedIso = _toIsoDateKey(selectedDate);
+    final weekdayLabels = AppStrings.weekdayShortLabels(lang: lang);
+
+    // Alle 7 Tage der aktiven Woche + alle Tage des gewählten Monats mit Einheiten/Aktivitäten
+    final monday =
+        selectedDate.subtract(Duration(days: selectedDate.weekday - 1));
+    final dayMap = <String, DateTime>{};
+    for (int i = 0; i < 7; i++) {
+      final d = monday.add(Duration(days: i));
+      dayMap[_toIsoDateKey(d)] = d;
+    }
+    for (final w in workouts) {
+      final parsed = DateTime.tryParse(w.localDate);
+      if (parsed != null) dayMap[w.localDate] = parsed;
+    }
+    for (final a in activities) {
+      final parsed = DateTime.tryParse(a.localDate);
+      if (parsed != null &&
+          parsed.year == selectedDate.year &&
+          parsed.month == selectedDate.month) {
+        dayMap[a.localDate] = parsed;
+      }
+    }
+    final sortedDays = dayMap.values.toList()..sort((a, b) => a.compareTo(b));
+
+    return Row(
+      key: const Key('calendar_desktop_list_board'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView.builder(
+            key: const Key('calendar_chronological_list'),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+            itemCount: sortedDays.length,
+            itemBuilder: (context, index) {
+              final day = sortedDays[index];
+              final dayIso = _toIsoDateKey(day);
+              final isToday = dayIso == todayIso;
+              final isSelected = dayIso == selectedIso;
+              final weekdayShort =
+                  weekdayLabels[(day.weekday - 1).clamp(0, 6)];
+              final dayWorkouts =
+                  workouts.where((w) => w.localDate == dayIso).toList();
+              final dayActivities =
+                  activities.where((a) => a.localDate == dayIso).toList();
+
+              return DragTarget<Object>(
+                key: Key('calendar_desktop_list_day_$dayIso'),
+                onWillAcceptWithDetails: (details) =>
+                    details.data is PlannedWorkout ||
+                    details.data is WorkoutTemplate,
+                onAcceptWithDetails: (details) {
+                  final payload = details.data;
+                  if (payload is PlannedWorkout) {
+                    _handleRescheduleWorkout(
+                      workout: payload,
+                      targetDay: day,
+                      activeAthleteId: activeAthleteId,
+                      isEn: isEn,
+                    );
+                  } else if (payload is WorkoutTemplate) {
+                    _handleAssignTemplateToDay(
+                      template: payload,
+                      targetDay: day,
+                      activeAthleteId: activeAthleteId,
+                      isEn: isEn,
+                    );
+                  }
+                },
+                builder: (context, candidateData, rejectedData) {
+                  final isHovered = candidateData.isNotEmpty;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      color: isHovered
+                          ? accent.withValues(alpha: isDark ? 0.16 : 0.08)
+                          : cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isHovered
+                            ? accent
+                            : (isToday || isSelected
+                                ? accent.withValues(alpha: 0.7)
+                                : borderColor),
+                        width: (isHovered || isToday) ? 1.6 : 1.0,
+                      ),
+                    ),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Linke Tagesspalte im Wochenplanungs-Header-Look
+                          InkWell(
+                            onTap: () => ref
+                                .read(selectedCalendarDateProvider.notifier)
+                                .state = day,
+                            borderRadius: const BorderRadius.horizontal(
+                              left: Radius.circular(11),
+                            ),
+                            child: Container(
+                              width: 156,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isToday
+                                    ? accent.withValues(
+                                        alpha: isDark ? 0.22 : 0.10,
+                                      )
+                                    : subtleBg,
+                                borderRadius: const BorderRadius.horizontal(
+                                  left: Radius.circular(11),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          weekdayShort,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: isToday
+                                                ? accent
+                                                : primaryText,
+                                          ),
+                                        ),
+                                        Text(
+                                          _formatDdMmYy(day),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: secondaryText,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.add,
+                                      size: 18,
+                                      color: accent,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    tooltip: isEn
+                                        ? 'Add workout'
+                                        : 'Einheit planen',
+                                    onPressed: () => showCreateWorkoutDialog(
+                                      context,
+                                      athleteId: activeAthleteId,
+                                      initialDate: day,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          VerticalDivider(width: 1, color: borderColor),
+                          // Rechte Kartenfläche im selben kompakten Board-Stil
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: (dayWorkouts.isEmpty &&
+                                      dayActivities.isEmpty)
+                                  ? Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        isHovered
+                                            ? (isEn
+                                                ? 'Drop here'
+                                                : 'Hier ablegen')
+                                            : (isEn
+                                                ? 'Rest day — drag workout here or click +'
+                                                : 'Ruhetag — Einheit hierher ziehen oder + klicken'),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: isHovered
+                                              ? accent
+                                              : secondaryText,
+                                          fontWeight: isHovered
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                        ),
+                                      ),
+                                    )
+                                  : Wrap(
+                                      spacing: 10,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final act in dayActivities)
+                                          SizedBox(
+                                            width: 240,
+                                            child:
+                                                _buildCompactDesktopActivityCard(
+                                              act,
+                                              isDark: isDark,
+                                              primaryText: primaryText,
+                                              secondaryText: secondaryText,
+                                              borderColor: borderColor,
+                                            ),
+                                          ),
+                                        for (final w in dayWorkouts)
+                                          SizedBox(
+                                            width: 240,
+                                            child: Draggable<PlannedWorkout>(
+                                              data: w,
+                                              feedback: Material(
+                                                elevation: 6,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                                child: SizedBox(
+                                                  width: 220,
+                                                  child:
+                                                      _buildCompactDesktopWorkoutCard(
+                                                    w,
+                                                    isDark: isDark,
+                                                    accent: accent,
+                                                    primaryText: primaryText,
+                                                    secondaryText:
+                                                        secondaryText,
+                                                    borderColor: borderColor,
+                                                  ),
+                                                ),
+                                              ),
+                                              childWhenDragging: Opacity(
+                                                opacity: 0.35,
+                                                child:
+                                                    _buildCompactDesktopWorkoutCard(
+                                                  w,
+                                                  isDark: isDark,
+                                                  accent: accent,
+                                                  primaryText: primaryText,
+                                                  secondaryText: secondaryText,
+                                                  borderColor: borderColor,
+                                                ),
+                                              ),
+                                              child: InkWell(
+                                                onTap: () =>
+                                                    showWorkoutDetailSheet(
+                                                  context,
+                                                  w,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(9),
+                                                child:
+                                                    _buildCompactDesktopWorkoutCard(
+                                                  w,
+                                                  isDark: isDark,
+                                                  accent: accent,
+                                                  primaryText: primaryText,
+                                                  secondaryText: secondaryText,
+                                                  borderColor: borderColor,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        if (_showTemplateSidebar) ...[
+          VerticalDivider(width: 1, color: borderColor),
+          SizedBox(
+            width: 320,
+            child: _buildTemplateSidebar(
+              activeAthleteId: activeAthleteId,
+              selectedDate: selectedDate,
+              isDark: isDark,
+              isEn: isEn,
+            ),
+          ),
+        ],
+      ],
     );
   }
 

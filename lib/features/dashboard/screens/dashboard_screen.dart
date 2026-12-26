@@ -261,9 +261,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       }
     }
 
-    // Aktiver Inhaltsbereich mit zentrierter Maximalbreite für Web/Desktop
+    // Aktiver Inhaltsbereich passt sich fluid an die volle Bildschirmbreite an
     final Widget contentArea = ResponsiveContentFrame(
-      maxWidth: 1080.0,
       child: Column(
         children: [
           const EmailVerificationBanner(),
@@ -290,7 +289,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       IconButton(
                         key: const Key('dashboard_chat_icon_button'),
                         icon: const Icon(Icons.chat_bubble_outline_rounded),
-                        tooltip: lang == 'en' ? '1:1 Chat' : '1:1 Nachrichten',
+                        tooltip: 'Chat',
                         onPressed: () => context.push('/chats'),
                       ),
                       if (unreadChatCount > 0)

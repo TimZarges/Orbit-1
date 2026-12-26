@@ -1,20 +1,20 @@
 /// Datei-Header: `lib/core/widgets/responsive_content_frame.dart`
-/// Zweck: Responsive Breitenbegrenzung und zentrierte Inhaltsdarstellung für
-/// große Bildschirme (Web, Desktop, Tablet ab `900px` Breite) bei voller Breite
-/// auf mobilen Smartphones.
+/// Zweck: Fluider Inhaltsrahmen für Web, Desktop, Tablet und Mobilgeräte ohne
+/// künstliche Mittelspalten-Begrenzung, sodass sich der Inhalt nahtlos an jede
+/// Bildschirmbreite anpasst.
 /// Architektur-Einordnung: Core-UI-Baustein (`lib/core/widgets/`), nutzt
 /// `const`-Konstruktoren und verursacht keinen Rebuild-Overhead (`AGENTS.md` Regel 10).
 library;
 
 import 'package:flutter/material.dart';
 
-/// Responsive Inhaltsrahmen für Web, Tablet und Desktop.
+/// Fluider Inhaltsrahmen für Web, Tablet, Desktop und Mobile.
 ///
-/// Was: Begrenzt auf breiten Viewports (`width >= 900px`) die maximale Breite
-/// des Inhalts auf [maxWidth] (Standard `1040.0`) und zentriert ihn horizontal,
-/// während auf schmalen Mobilgeräten die gesamte Breite genutzt wird.
-/// Warum: Verhindert überbreite Karten und Formulare im Web-Browser und sorgt
-/// für ein ruhiges, professionelles Sport-Layout auf großen Monitoren.
+/// Was: Nutzt standardmäßig (`maxWidth = double.infinity`) die gesamte verfügbare
+/// Bildschirmbreite ohne künstlich sichtbare Mittelspalten-Ränder. Eine optionale
+/// Maximalbreite wird nur angewendet, wenn sie explizit endlich gesetzt wird.
+/// Warum: Auf großen Desktop-Monitoren passt sich ORBIT nahtlos an die gesamte
+/// Fensterbreite an, statt einen starren schmalen Mittelbereich anzuzeigen.
 class ResponsiveContentFrame extends StatelessWidget {
   /// Schwellenwert für das Umschalten auf das Web-/Desktop-Layout.
   static const double desktopBreakpoint = 900.0;
@@ -25,18 +25,21 @@ class ResponsiveContentFrame extends StatelessWidget {
   /// Das einzubettende Child-Widget.
   final Widget child;
 
-  /// Maximale Breite auf großen Bildschirmen in logischen Pixeln.
+  /// Optionale maximale Breite in logischen Pixeln (Standard: `double.infinity` = volle Breite).
   final double maxWidth;
 
   /// Erstellt einen [ResponsiveContentFrame].
   const ResponsiveContentFrame({
     super.key,
     required this.child,
-    this.maxWidth = 1040.0,
+    this.maxWidth = double.infinity,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (!maxWidth.isFinite) {
+      return SizedBox(width: double.infinity, child: child);
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < desktopBreakpoint) {

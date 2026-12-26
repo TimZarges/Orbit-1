@@ -390,10 +390,7 @@ class TodayTabScreen extends ConsumerWidget {
             horizontal: isWide ? AppSpacing.p24 : AppSpacing.mobilePageMargin,
             vertical: AppSpacing.p16,
           ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 960),
-              child: Column(
+          child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Phase 2.5: Geplantes heutiges Training des Coaches im V2-Modus (klar getrennt von absolvierten Einheiten)
@@ -465,8 +462,6 @@ class TodayTabScreen extends ConsumerWidget {
                     ),
                 ],
               ),
-            ),
-          ),
         );
       },
     );
@@ -771,10 +766,7 @@ class TodayTabScreen extends ConsumerWidget {
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.p16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: Column(
+      child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
@@ -801,8 +793,6 @@ class TodayTabScreen extends ConsumerWidget {
               ),
             ],
           ),
-        ),
-      ),
     );
   }
 

@@ -165,7 +165,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
       backgroundColor: AppColors.scaffoldBg(isDark: isDark),
       appBar: AppBar(
         title: Text(
-          isEn ? '1:1 Messages' : '1:1 Nachrichten',
+          'Chat',
           style: AppTypography.headline.copyWith(
             fontSize: 18,
             color: primaryText,
