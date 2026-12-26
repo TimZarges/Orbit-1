@@ -591,6 +591,41 @@ class WorkoutParser {
       return PctLthrIntensity(low: low, high: high);
     }
 
+    // 4b. % vVO2max: `90%vVO2max`, `85-90% vVO2max`, `100% vVo2max`
+    final vvo2Match = RegExp(
+      r'^(\d+)(?:-(\d+))?%\s*V?VO2MAX$',
+      caseSensitive: false,
+    ).firstMatch(upper);
+    if (vvo2Match != null) {
+      if (sport.toUpperCase() != 'RUN' && sport.toUpperCase() != 'TRIATHLON') {
+        errors.add(
+          WorkoutParseError(
+            startIndex: start,
+            endIndex: end,
+            code: 'VVO2MAX_NOT_ALLOWED',
+            messageDe: '% vVO2max ist nur beim Laufen zulässig.',
+            messageEn: '% vVO2max is only allowed for running.',
+          ),
+        );
+      }
+      final low = int.parse(vvo2Match.group(1)!);
+      final high =
+          vvo2Match.group(2) != null ? int.parse(vvo2Match.group(2)!) : low;
+      return PctVvo2maxIntensity(low: low, high: high);
+    }
+
+    // 4c. % HRmax: `75%HRmax`, `85-95% HRmax`
+    final hrmaxMatch = RegExp(
+      r'^(\d+)(?:-(\d+))?%\s*(?:HRMAX|HFMAX)$',
+      caseSensitive: false,
+    ).firstMatch(upper);
+    if (hrmaxMatch != null) {
+      final low = int.parse(hrmaxMatch.group(1)!);
+      final high =
+          hrmaxMatch.group(2) != null ? int.parse(hrmaxMatch.group(2)!) : low;
+      return PctHrMaxIntensity(low: low, high: high.clamp(low, 100));
+    }
+
     // 5. CSS / CSS Offset: `CSS`, `CSS+5"`, `CSS-3"`
     if (upper.startsWith('CSS')) {
       if (sport.toUpperCase() != 'SWIM') {

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ORBIT - Garmin Autorisierung</title>
+    <title>ORBIT - Garmin OAuth 2.0 Autorisierung</title>
     <style>
         /* Farben verbindlich gemäß docs/design/COLOR_SYSTEM_V1.md (Dark Surfaces + Volt/Navy/Status) */
         :root {
@@ -73,10 +73,10 @@
         }
         .code-value {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 1.65rem;
+            font-size: 1.4rem;
             font-weight: 700;
             color: var(--volt);
-            letter-spacing: 2px;
+            letter-spacing: 1.5px;
             word-break: break-all;
             user-select: all;
         }
@@ -148,14 +148,14 @@
     <div class="box">
         <img src="/logo.png" alt="ORBIT Logo" class="logo">
 
-        <!-- Ansicht 1: Gültiger Bestätigungscode vorhanden -->
+        <!-- Ansicht 1: Gültiger OAuth-2.0-Code (bzw. Legacy-Verifier) vorhanden -->
         <div id="success-view" style="display: none;">
-            <div class="status-pill status-success">Autorisierung bestätigt</div>
+            <div class="status-pill status-success">OAuth 2.0 Autorisierung bestätigt</div>
             <h2>Garmin Connect bestätigt</h2>
-            <p id="success-subtitle">Die Bestätigung wird jetzt automatisch an ORBIT übergeben.</p>
+            <p id="success-subtitle">Die Bestätigung wird jetzt automatisch und verschlüsselt (PKCE) an ORBIT übergeben.</p>
 
             <div class="code-container">
-                <div class="code-label">Bestätigungscode (falls manuell benötigt)</div>
+                <div class="code-label">Autorisierungscode (falls manuell benötigt)</div>
                 <div id="verifier-display" class="code-value">------</div>
             </div>
 
@@ -184,7 +184,7 @@
         <!-- Ansicht 3: Aufruf ohne Query-Parameter -->
         <div id="no-code-view">
             <h2>Fast fertig</h2>
-            <p>Es wurde kein Bestätigungscode übergeben. Kehre zu ORBIT zurück, um die Verbindung neu zu starten oder den Code manuell einzugeben.</p>
+            <p>Es wurde kein Autorisierungscode übergeben. Kehre zu ORBIT zurück, um die Garmin-Verbindung neu zu starten.</p>
             <div class="btn-group">
                 <a id="orbit-web-fallback-btn" class="btn btn-primary" href="/app/#/settings/garmin">Zurück zu ORBIT Web</a>
                 <a id="orbit-app-fallback-btn" class="btn btn-secondary" href="orbit://oauth/garmin">Zurück zur ORBIT App</a>
@@ -195,22 +195,34 @@
     <script>
         (function () {
             const urlParams = new URLSearchParams(window.location.search);
+            // Offizielle Garmin OAuth 2.0 PKCE Parameter
+            const rawCode = (urlParams.get('code') || '').trim();
+            const rawState = (urlParams.get('state') || '').trim();
+            // Abwärtskompatible Legacy OAuth 1.0a Parameter
             const rawVerifier = (urlParams.get('oauth_verifier') || '').trim();
             const token = (urlParams.get('oauth_token') || '').trim();
             const denied = (urlParams.get('denied') || '').trim();
             const errorParam = (urlParams.get('error') || '').trim();
 
-            // Prüfen, ob Garmin `oauth_verifier=null` (Abbruch) oder einen Fehler gesendet hat
-            const normalizedVerifier = rawVerifier.toLowerCase();
-            const isValidVerifier =
-                normalizedVerifier.length > 0 &&
-                normalizedVerifier !== 'null' &&
-                normalizedVerifier !== 'undefined' &&
-                normalizedVerifier !== 'denied';
+            function isValidSecretString(val) {
+                const lower = (val || '').toLowerCase();
+                return lower.length > 0 &&
+                    lower !== 'null' &&
+                    lower !== 'undefined' &&
+                    lower !== 'denied' &&
+                    lower !== 'access_denied';
+            }
+
+            const isValidOAuth2Code = isValidSecretString(rawCode);
+            const isValidLegacyVerifier = isValidSecretString(rawVerifier);
+            const hasValidGrant = isValidOAuth2Code || isValidLegacyVerifier;
+            const displayCode = isValidOAuth2Code ? rawCode : rawVerifier;
+
             const isExplicitCancel =
                 denied.length > 0 ||
                 errorParam.length > 0 ||
-                (rawVerifier.length > 0 && !isValidVerifier);
+                (rawCode.length > 0 && !isValidOAuth2Code) ||
+                (rawVerifier.length > 0 && !isValidLegacyVerifier);
 
             const isAndroid = /Android/i.test(navigator.userAgent || '');
             let startedPlatform = '';
@@ -234,7 +246,13 @@
                     : window.location.origin;
 
             const callbackQueryParts = [];
-            if (isValidVerifier) {
+            if (isValidOAuth2Code) {
+                callbackQueryParts.push('code=' + encodeURIComponent(rawCode));
+            }
+            if (rawState) {
+                callbackQueryParts.push('state=' + encodeURIComponent(rawState));
+            }
+            if (isValidLegacyVerifier) {
                 callbackQueryParts.push('oauth_verifier=' + encodeURIComponent(rawVerifier));
             }
             if (token) {
@@ -249,7 +267,6 @@
             const appDeepLink = 'orbit://oauth/garmin' + safeSearch;
 
             function broadcastPayload(payload) {
-                // 1. Direkte Kommunikation zum öffnenden Web-Tab (falls vorhanden)
                 try {
                     if (window.opener && !window.opener.closed) {
                         window.opener.postMessage(payload, returnOrigin);
@@ -259,7 +276,6 @@
                     }
                 } catch (e) {}
 
-                // 2. BroadcastChannel (gleiche Origin, z. B. Safari/Chrome Tab-Wechsel ohne opener)
                 try {
                     if ('BroadcastChannel' in window) {
                         const bc = new BroadcastChannel('orbit_garmin_auth');
@@ -268,24 +284,23 @@
                     }
                 } catch (e) {}
 
-                // 3. localStorage-Fallback (triggert `storage`-Event und `resumed`/Focus-Prüfung)
                 try {
                     localStorage.setItem('orbit_garmin_oauth_callback', JSON.stringify(payload));
                 } catch (e) {}
             }
 
             window.copyVerifier = function () {
-                if (!isValidVerifier) return;
+                if (!hasValidGrant) return;
                 if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(rawVerifier).then(function () {
+                    navigator.clipboard.writeText(displayCode).then(function () {
                         const status = document.getElementById('copy-status');
                         status.style.display = 'block';
                         setTimeout(function () { status.style.display = 'none'; }, 3000);
                     }).catch(function () {
-                        alert('Bestätigungscode: ' + rawVerifier);
+                        alert('Autorisierungscode: ' + displayCode);
                     });
                 } else {
-                    alert('Bestätigungscode: ' + rawVerifier);
+                    alert('Autorisierungscode: ' + displayCode);
                 }
             };
 
@@ -304,14 +319,16 @@
                 window.location.href = webCallbackUrl;
             };
 
-            if (isValidVerifier) {
+            if (hasValidGrant) {
                 document.getElementById('no-code-view').style.display = 'none';
                 document.getElementById('success-view').style.display = 'block';
-                document.getElementById('verifier-display').innerText = rawVerifier;
+                document.getElementById('verifier-display').innerText = displayCode;
 
                 const payload = {
                     type: 'GARMIN_AUTH_CALLBACK',
-                    oauthVerifier: rawVerifier,
+                    code: isValidOAuth2Code ? rawCode : null,
+                    state: rawState || null,
+                    oauthVerifier: isValidLegacyVerifier ? rawVerifier : null,
                     oauthToken: token || null,
                     timestamp: Date.now()
                 };
@@ -322,14 +339,13 @@
                 const subtitle = document.getElementById('success-subtitle');
                 const hint = document.getElementById('redirect-hint');
 
-                // Auf Android (wenn nicht aus ORBIT Web gestartet): Deep-Link in die Android-App
                 if (isAndroid && startedPlatform !== 'web') {
                     primaryBtn.href = appDeepLink;
                     primaryBtn.innerText = 'In ORBIT App öffnen';
                     secondaryAppBtn.style.display = 'block';
                     secondaryAppBtn.href = webCallbackUrl;
                     secondaryAppBtn.innerText = 'Stattdessen in ORBIT Web fortfahren';
-                    subtitle.innerText = 'Öffne jetzt wieder ORBIT, um die Verknüpfung abzuschließen.';
+                    subtitle.innerText = 'Öffne jetzt wieder ORBIT, um die OAuth-2.0-Verknüpfung abzuschließen.';
                     hint.innerText = 'Falls sich die App nicht automatisch öffnet, tippe oben auf „In ORBIT App öffnen“ oder kopiere den Code.';
 
                     setTimeout(function () {
@@ -338,7 +354,6 @@
                         } catch (e) {}
                     }, 250);
                 } else {
-                    // Safari / Desktop / ORBIT Web: Niemals automatisches orbit:// (führt in Safari zu Fehler!)
                     primaryBtn.href = webCallbackUrl;
                     primaryBtn.innerText = 'Zurück zu ORBIT Web';
                     if (isAndroid) {
@@ -348,9 +363,8 @@
 
                     const hasOpener = !!(window.opener && !window.opener.closed);
                     if (hasOpener) {
-                        subtitle.innerText = 'Die Bestätigung wurde an deinen geöffneten ORBIT-Tab übertragen.';
+                        subtitle.innerText = 'Die Bestätigung wurde sicher an deinen geöffneten ORBIT-Tab übertragen.';
                         hint.innerText = 'Du kannst dieses Fenster jetzt schließen oder unten auf „Zurück zu ORBIT Web“ tippen.';
-                        // Erst wenn Übertragung raus ist, sanftes Schließen versuchen
                         setTimeout(function () {
                             try {
                                 window.opener.focus();
@@ -379,6 +393,7 @@
 
                 broadcastPayload({
                     type: 'GARMIN_AUTH_CANCELLED',
+                    state: rawState || null,
                     oauthToken: token || null,
                     reason: errorParam || denied || 'cancelled',
                     timestamp: Date.now()

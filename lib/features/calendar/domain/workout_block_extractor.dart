@@ -1,8 +1,13 @@
+/// Datei-Header: `lib/features/calendar/domain/workout_block_extractor.dart`
+/// Zweck: Extrahiert und berechnet strukturierte Trainingsblöcke (Zeit- UND Distanzblöcke,
+/// verschachtelte Serien bis Tiefe 3, `% FTP`, `% vVO2max`, `% HRmax`, Kadenz & Notizen)
+/// aus [PlannedWorkout]-Dokumenten für Kalender-Karten und Detailansichten.
+library;
+
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../workout_builder/domain/workout_calculator.dart';
 import '../../workout_builder/domain/workout_parser.dart';
-import '../../workout_builder/models/workout_builder_models.dart';
 import '../models/planned_workout.dart';
 
 /// Repräsentiert einen einzelnen visualisierbaren Trainingsblock für Profile und Detailansichten.
@@ -10,48 +15,73 @@ class ExtractedWorkoutStep {
   /// Index des Blocks (1-basiert).
   final int stepIndex;
 
-  /// Fachliche Bezeichnung des Blocks (z. B. "Warmup", "Intervall 1/4", "Pause 1/4", "Ausrollen").
+  /// Fachliche Bezeichnung des Blocks (z. B. `"Aufwärmen"`, `"Intervall 1/4"`, `"Erholung 1/4"`).
   final String label;
 
-  /// Dauer in Sekunden.
+  /// Dauer in Sekunden (bei Distanzblöcken die sportartgerecht geschätzte Dauer für Chart-Breiten).
   final int durationSec;
 
-  /// Optionale Distanz in Metern.
+  /// Optionale Distanzvorgabe in Metern (z. B. `200`, `400`, `1000`, `4000`).
   final int? distanceM;
 
-  /// Trainingszone (1 bis 7).
+  /// Trainingszone (`1` bis `7`).
   final int zone;
+
+  /// Kontinuierliche relative Intensität in Prozent (z. B. `65` für GA1, `100` für Schwelle, `150`–`200` für Sprints).
+  final double intensityPct;
 
   /// Semantische Akzentfarbe der Zone.
   final Color color;
 
-  /// Prozentbereich des Schwellenwerts (z. B. 95–105 % FTP).
+  /// Prozentbereich des Schwellenwerts (z. B. `"88–94 % FTP"` oder `"85–90 % vVO2max"`).
   final String intensityPercentLabel;
 
-  /// Konkreter Zielwert in Watt (für Radsport, z. B. "320–355 W").
+  /// Konkreter Zielwert in Watt (für Radsport, z. B. `"250–265 W"`).
   final String? targetWattsLabel;
 
-  /// Konkreter Zielwert als Pace (für Laufsport, z. B. "4:15–4:30 min/km").
+  /// Konkreter Zielwert als Pace (für Laufsport, z. B. `"4:05–4:15 min/km"`).
   final String? targetPaceLabel;
 
-  /// Konkreter Zielwert als Herzfrequenz (z. B. "160–172 bpm").
+  /// Konkreter Zielwert als Herzfrequenz (physiologisch stets `<= 100 % HFmax`).
   final String? targetHrLabel;
 
+  /// Optionale Tritt- oder Schrittfrequenzvorgabe (z. B. `"90–100 rpm"`).
+  final String? cadenceLabel;
+
+  /// Optionale Trainingsanweisung / Notiz des Schritts.
+  final String? note;
+
+  /// Erstellt einen [ExtractedWorkoutStep].
   const ExtractedWorkoutStep({
     required this.stepIndex,
     required this.label,
     required this.durationSec,
     this.distanceM,
     required this.zone,
+    this.intensityPct = 75.0,
     required this.color,
     required this.intensityPercentLabel,
     this.targetWattsLabel,
     this.targetPaceLabel,
     this.targetHrLabel,
+    this.cadenceLabel,
+    this.note,
   });
 
-  /// Formatierte Dauer (z. B. "04:00 min" oder "10:00 min").
+  /// Formatierte Zielvorgabe: Zeigt bei Distanzblöcken exakt Meter/Kilometer (z. B. `"400 m"`, `"1.6 km"`),
+  /// bei Zeitblöcken Minuten/Sekunden (`"04:00 min"` oder `"30 s"`).
   String get formattedDuration {
+    if (distanceM != null && distanceM! > 0) {
+      final m = distanceM!;
+      if (m >= 1000 && m % 100 == 0) {
+        final km = m / 1000.0;
+        return km % 1 == 0 ? '${km.toInt()} km' : '${km.toStringAsFixed(1)} km';
+      }
+      return '$m m';
+    }
+    if (durationSec < 60) {
+      return '$durationSec s';
+    }
     final m = durationSec ~/ 60;
     final s = durationSec % 60;
     final mStr = m.toString().padLeft(2, '0');
@@ -60,10 +90,7 @@ class ExtractedWorkoutStep {
   }
 }
 
-/// Extrahiert und berechnet strukturierte Workout-Blöcke aus beliebigen [PlannedWorkout]-Dokumenten (Phase 37.2).
-///
-/// Garantiert 1:1 Konsistenz zwischen Titel/Beschreibung und visueller Block-Darstellung
-/// (z. B. "4x4min Intervalle" erzeugt exakt 10 Blöcke: Warmup + 4x [Belastung + Erholung] + Cooldown).
+/// Extrahiert strukturierte Workout-Blöcke aus [PlannedWorkout]-Dokumenten.
 class WorkoutBlockExtractor {
   const WorkoutBlockExtractor._();
 
@@ -73,218 +100,339 @@ class WorkoutBlockExtractor {
     AthleteThresholds thresholds = AthleteThresholds.empty,
     int? maxHr,
   }) {
-    // 1. Auswertung vorhandener Firestore-Struktur
+    final sport = workout.sport.toUpperCase();
+
+    // 1. Auswertung vorhandener Firestore-Struktur (rekursiv inkl. Distanzblöcke & Serien)
     if (workout.structure != null &&
         workout.structure!.containsKey('blocks') &&
         (workout.structure!['blocks'] as List).isNotEmpty) {
-      final steps = _fromStructure(workout.structure!, thresholds, maxHr);
+      final steps = _fromStructure(workout.structure!, sport, thresholds, maxHr);
       if (steps.isNotEmpty) return steps;
     }
 
     // 2. Syntax-Parsing aus der Beschreibung falls vorhanden
     if (workout.description != null && workout.description!.trim().isNotEmpty) {
       try {
-        final parser = WorkoutParser(sport: workout.sport);
+        final parser = WorkoutParser(sport: sport);
         final parseRes = parser.parse(workout.description!.trim());
         if (parseRes.isSuccess && parseRes.structure != null) {
-          final steps =
-              _fromWorkoutStructure(parseRes.structure!, thresholds, maxHr);
+          final steps = _fromStructure(
+            parseRes.structure!.toJson(),
+            sport,
+            thresholds,
+            maxHr,
+          );
           if (steps.isNotEmpty) return steps;
         }
       } catch (_) {}
     }
 
-    // 3. Intelligente Erkennung von Wiederholungsmustern im Titel (z. B. "4x4min", "5x3 min", "30/30")
+    // 3. Intelligente Erkennung von Wiederholungsmustern im Titel (z. B. "4x4min", "5x1000m")
     final repeatSteps = _inferFromTitle(
-        workout.title, workout.plannedDurationSec, thresholds, maxHr,);
+      workout.title,
+      sport,
+      workout.plannedDurationSec,
+      thresholds,
+      maxHr,
+    );
     if (repeatSteps != null && repeatSteps.isNotEmpty) {
       return repeatSteps;
     }
 
-    // 4. Fallback auf dreiteiliges Standard-Profil (Warmup 15 %, GA1 70 %, Cooldown 15 %)
+    // 4. Fallback auf dreiteiliges Standard-Profil
     return _buildDefaultThreePart(
-        workout.plannedDurationSec, thresholds, maxHr,);
+      sport,
+      workout.plannedDurationSec,
+      thresholds,
+      maxHr,
+    );
   }
 
-  /// Wandelt eine rohe Firestore-Map-Struktur in [ExtractedWorkoutStep]s um.
+  /// Entfaltet eine rohe Firestore-Struktur rekursiv (inkl. verschachtelter `REPEAT`-Blöcke bis Tiefe 3).
   static List<ExtractedWorkoutStep> _fromStructure(
     Map<String, dynamic> raw,
+    String sport,
     AthleteThresholds thresholds,
     int? maxHr,
   ) {
     final rawBlocks = raw['blocks'] as List<dynamic>? ?? [];
     final steps = <ExtractedWorkoutStep>[];
-    int stepCounter = 1;
+    var stepCounter = 1;
 
-    for (final b in rawBlocks) {
-      if (b is! Map<String, dynamic>) continue;
-      final type = b['type']?.toString().toUpperCase();
+    void expandBlocks(
+      List<dynamic> blockList, {
+      int? repeatIndex,
+      int? repeatTotal,
+    }) {
+      for (final b in blockList) {
+        if (b is! Map<String, dynamic>) continue;
+        final type = b['type']?.toString().toUpperCase();
 
-      if (type == 'STEP' || type == null) {
-        int dur = (b['durationSec'] as num?)?.toInt() ?? 300;
+        if (type == 'REPEAT') {
+          final count = ((b['count'] as num?)?.toInt() ?? 2).clamp(1, 99);
+          final inner = b['blocks'] as List<dynamic>? ?? [];
+          for (var i = 0; i < count; i++) {
+            expandBlocks(
+              inner,
+              repeatIndex: i + 1,
+              repeatTotal: count,
+            );
+          }
+          continue;
+        }
+
+        // STEP-Block: Dauer ODER Distanz extrahieren
+        int? distM = (b['distanceM'] as num?)?.toInt();
+        int? durSec = (b['durationSec'] as num?)?.toInt();
         if (b['target'] is Map<String, dynamic>) {
-          dur = (b['target']['durationSec'] as num?)?.toInt() ?? dur;
+          final targetMap = b['target'] as Map<String, dynamic>;
+          durSec = (targetMap['durationSec'] as num?)?.toInt() ?? durSec;
+          distM = (targetMap['distanceM'] as num?)?.toInt() ?? distM;
         }
 
+        // Intensität auflösen
         int zone = (b['zone'] as num?)?.toInt() ?? 2;
+        double intensityPct = _zoneDefaultPct(zone);
+        String? customPctLabel;
+        int? pctFtpLow;
+        int? pctFtpHigh;
+        int? pctVvo2Low;
+        int? pctVvo2High;
+        int? pctHrMaxLow;
+        int? pctHrMaxHigh;
+        int? explicitPaceSecPerKm;
+
         if (b['intensity'] is Map<String, dynamic>) {
-          final intensityMap = b['intensity'] as Map<String, dynamic>;
-          final kind = intensityMap['kind']?.toString().toUpperCase();
-          if (kind == 'ZONE') {
-            zone = (intensityMap['low'] as num?)?.toInt() ?? zone;
-          } else if (kind == 'PCT_FTP') {
-            final pct = (intensityMap['low'] as num?)?.toInt() ?? 100;
-            if (pct < 55) {
-              zone = 1;
-            } else if (pct < 75) {
-              zone = 2;
-            } else if (pct < 90) {
-              zone = 3;
-            } else if (pct < 105) {
-              zone = 4;
-            } else if (pct < 120) {
-              zone = 5;
-            } else {
-              zone = 6;
-            }
+          final iMap = b['intensity'] as Map<String, dynamic>;
+          final kind = iMap['kind']?.toString().toUpperCase();
+          final low = (iMap['low'] as num?)?.toInt();
+          final high = (iMap['high'] as num?)?.toInt() ?? low;
+
+          if (kind == 'ZONE' && low != null) {
+            zone = low.clamp(1, 7);
+            intensityPct = _zoneDefaultPct(zone);
+            customPctLabel =
+                (high != null && high != low) ? 'Z$low–Z$high' : null;
+          } else if (kind == 'PCT_FTP' && low != null) {
+            final hi = high ?? low;
+            pctFtpLow = low;
+            pctFtpHigh = hi;
+            final avg = (low + hi) / 2.0;
+            intensityPct = avg;
+            zone = _pctFtpToZone(avg);
+            customPctLabel =
+                low == hi ? '$low % FTP' : '$low–$hi % FTP';
+          } else if (kind == 'PCT_VVO2MAX' && low != null) {
+            final hi = high ?? low;
+            pctVvo2Low = low;
+            pctVvo2High = hi;
+            final avg = (low + hi) / 2.0;
+            intensityPct = avg;
+            zone = _pctVvo2ToZone(avg);
+            customPctLabel =
+                low == hi ? '$low % vVO2max' : '$low–$hi % vVO2max';
+          } else if (kind == 'PCT_HRMAX' && low != null) {
+            final hi = (high ?? low).clamp(low, 100);
+            pctHrMaxLow = low;
+            pctHrMaxHigh = hi;
+            final avg = (low + hi) / 2.0;
+            intensityPct = (avg / 88.0) * 100.0;
+            zone = _pctHrMaxToZone(avg);
+            customPctLabel =
+                low == hi ? '$low % HFmax' : '$low–$hi % HFmax';
+          } else if (kind == 'PCT_LTHR' && low != null) {
+            final hi = high ?? low;
+            final avg = (low + hi) / 2.0;
+            intensityPct = avg;
+            zone = avg < 68
+                ? 1
+                : avg <= 83
+                    ? 2
+                    : avg <= 94
+                        ? 3
+                        : avg <= 105
+                            ? 4
+                            : 5;
+            customPctLabel =
+                low == hi ? '$low % LTHR' : '$low–$hi % LTHR';
+          } else if (kind == 'PACE') {
+            explicitPaceSecPerKm = (iMap['secPerKm'] as num?)?.toInt();
+            zone = 4;
+            intensityPct = 95.0;
+          } else if (kind == 'CSS_OFFSET') {
+            final off = (iMap['offsetSecPer100m'] as num?)?.toInt() ?? 0;
+            zone = off > 5
+                ? 2
+                : off > 0
+                    ? 3
+                    : off == 0
+                        ? 4
+                        : 5;
+            intensityPct = (100.0 - off * 3.0).clamp(55.0, 130.0);
+            customPctLabel = off == 0
+                ? 'CSS'
+                : (off > 0 ? 'CSS +$off"' : 'CSS $off"');
+          } else if (kind == 'FREE') {
+            zone = 1;
+            intensityPct = 55.0;
+            customPctLabel = 'Frei';
           }
         }
 
-        final role = b['role']?.toString().toLowerCase();
-
-        String label = 'Belastung';
-        if (role == 'warmup') label = 'Aufwärmen';
-        if (role == 'cooldown') label = 'Ausrollen';
-        if (role == 'rest') label = 'Erholung';
-
-        steps.add(_buildStep(
-          stepIndex: stepCounter++,
-          label: label,
-          durationSec: dur,
-          zone: zone,
-          thresholds: thresholds,
-          maxHr: maxHr,
-        ),);
-      } else if (type == 'REPEAT') {
-        final count = (b['count'] as num?)?.toInt() ?? 3;
-        final inner = b['blocks'] as List<dynamic>? ?? [];
-
-        for (int i = 0; i < count; i++) {
-          for (final sub in inner) {
-            if (sub is! Map<String, dynamic>) continue;
-            int dur = (sub['durationSec'] as num?)?.toInt() ?? 180;
-            if (sub['target'] is Map<String, dynamic>) {
-              dur = (sub['target']['durationSec'] as num?)?.toInt() ?? dur;
-            }
-
-            int zone = (sub['zone'] as num?)?.toInt() ?? 4;
-            if (sub['intensity'] is Map<String, dynamic>) {
-              final intensityMap = sub['intensity'] as Map<String, dynamic>;
-              final kind = intensityMap['kind']?.toString().toUpperCase();
-              if (kind == 'ZONE') {
-                zone = (intensityMap['low'] as num?)?.toInt() ?? zone;
-              } else if (kind == 'PCT_FTP') {
-                final pct = (intensityMap['low'] as num?)?.toInt() ?? 100;
-                if (pct < 55) {
-                  zone = 1;
-                } else if (pct < 75) {
-                  zone = 2;
-                } else if (pct < 90) {
-                  zone = 3;
-                } else if (pct < 105) {
-                  zone = 4;
-                } else if (pct < 120) {
-                  zone = 5;
-                } else {
-                  zone = 6;
-                }
-              }
-            }
-
-            final isRest =
-                (sub['role']?.toString().toLowerCase() == 'rest') || zone <= 2;
-
-            steps.add(_buildStep(
-              stepIndex: stepCounter++,
-              label: isRest
-                  ? 'Erholung ${i + 1}/$count'
-                  : 'Intervall ${i + 1}/$count',
-              durationSec: dur,
-              zone: zone,
-              thresholds: thresholds,
-              maxHr: maxHr,
-            ),);
-          }
-        }
-      }
-    }
-
-    return steps;
-  }
-
-  /// Wandelt eine typisierte [WorkoutStructure] in [ExtractedWorkoutStep]s um.
-  static List<ExtractedWorkoutStep> _fromWorkoutStructure(
-    WorkoutStructure structure,
-    AthleteThresholds thresholds,
-    int? maxHr,
-  ) {
-    final steps = <ExtractedWorkoutStep>[];
-    int stepCounter = 1;
-
-    for (final b in structure.blocks) {
-      if (b is StepBlock) {
-        final dur = b.target.durationSec ?? 300;
-        int zone = 2;
-        if (b.intensity is ZoneIntensity) {
-          zone = (b.intensity as ZoneIntensity).low;
-        }
-
-        String label = 'Belastung';
-        if (b.role == WorkoutRole.warmup) label = 'Aufwärmen';
-        if (b.role == WorkoutRole.cooldown) label = 'Ausrollen';
-        if (b.role == WorkoutRole.rest) label = 'Erholung';
-
-        steps.add(_buildStep(
-          stepIndex: stepCounter++,
-          label: label,
-          durationSec: dur,
-          zone: zone,
-          thresholds: thresholds,
-          maxHr: maxHr,
-        ),);
-      } else if (b is RepeatBlock) {
-        for (int i = 0; i < b.count; i++) {
-          for (final sub in b.blocks) {
-            if (sub is StepBlock) {
-              final dur = sub.target.durationSec ?? 180;
-              int zone = 4;
-              if (sub.intensity is ZoneIntensity) {
-                zone = (sub.intensity as ZoneIntensity).low;
-              }
-              final isRest = sub.role == WorkoutRole.rest || zone <= 2;
-
-              steps.add(_buildStep(
-                stepIndex: stepCounter++,
-                label: isRest
-                    ? 'Erholung ${i + 1}/${b.count}'
-                    : 'Intervall ${i + 1}/${b.count}',
-                durationSec: dur,
-                zone: zone,
+        // Geschätzte Dauer berechnen, falls nur Distanz angegeben wurde (für Chart-Breiten)
+        final effectiveDur = (durSec != null && durSec > 0)
+            ? durSec
+            : _estimateDurationFromDistance(
+                distanceM: distM ?? 400,
+                sport: sport,
                 thresholds: thresholds,
-                maxHr: maxHr,
-              ),);
-            }
+                pctVvo2Avg: pctVvo2Low != null
+                    ? (pctVvo2Low + (pctVvo2High ?? pctVvo2Low)) / 2.0
+                    : null,
+                explicitPaceSecPerKm: explicitPaceSecPerKm,
+              );
+
+        // Kadenz & Notiz auslesen
+        String? cadenceLabel;
+        if (b['cadence'] is Map<String, dynamic>) {
+          final cMap = b['cadence'] as Map<String, dynamic>;
+          final cLow = (cMap['low'] as num?)?.toInt();
+          final cHigh = (cMap['high'] as num?)?.toInt();
+          final unit = sport == 'RUN' ? 'spm' : 'rpm';
+          if (cLow != null && cHigh != null) {
+            cadenceLabel =
+                cLow == cHigh ? '$cLow $unit' : '$cLow–$cHigh $unit';
           }
         }
+        final note = (b['note'] as String?)?.trim();
+
+        final role = b['role']?.toString().toLowerCase() ?? 'work';
+        final isRest = role == 'rest';
+        String label;
+        if (repeatIndex != null && repeatTotal != null) {
+          label = isRest
+              ? 'Erholung $repeatIndex/$repeatTotal'
+              : 'Intervall $repeatIndex/$repeatTotal';
+        } else if (role == 'warmup') {
+          label = 'Aufwärmen';
+        } else if (role == 'cooldown') {
+          label = 'Ausrollen / Auslaufen';
+        } else if (isRest) {
+          label = 'Erholung';
+        } else if (role == 'main') {
+          label = 'Hauptteil';
+        } else {
+          label = 'Belastung';
+        }
+
+        steps.add(
+          _buildStep(
+            stepIndex: stepCounter++,
+            label: label,
+            sport: sport,
+            durationSec: effectiveDur,
+            distanceM: (distM != null && distM > 0) ? distM : null,
+            zone: zone,
+            intensityPct: intensityPct,
+            thresholds: thresholds,
+            maxHr: maxHr,
+            customPctLabel: customPctLabel,
+            pctFtpLow: pctFtpLow,
+            pctFtpHigh: pctFtpHigh,
+            pctVvo2Low: pctVvo2Low,
+            pctVvo2High: pctVvo2High,
+            pctHrMaxLow: pctHrMaxLow,
+            pctHrMaxHigh: pctHrMaxHigh,
+            explicitPaceSecPerKm: explicitPaceSecPerKm,
+            cadenceLabel: cadenceLabel,
+            note: (note != null && note.isNotEmpty) ? note : null,
+          ),
+        );
       }
     }
 
+    expandBlocks(rawBlocks);
     return steps;
   }
 
-  /// Erkennt Wiederholungsmuster im Titel wie "4x4min", "5x1000m", "6x3min".
+  static int _estimateDurationFromDistance({
+    required int distanceM,
+    required String sport,
+    required AthleteThresholds thresholds,
+    double? pctVvo2Avg,
+    int? explicitPaceSecPerKm,
+  }) {
+    if (sport == 'SWIM') {
+      final css = thresholds.cssSecPer100m ?? 105;
+      return ((distanceM / 100.0) * css).round().clamp(10, 14400);
+    }
+    if (explicitPaceSecPerKm != null && explicitPaceSecPerKm > 0) {
+      return ((distanceM / 1000.0) * explicitPaceSecPerKm)
+          .round()
+          .clamp(5, 14400);
+    }
+    if (sport == 'RUN') {
+      final tPace = thresholds.runThresholdPaceSecPerKm ?? 270;
+      final scale = pctVvo2Avg != null
+          ? (88.0 / pctVvo2Avg.clamp(45.0, 140.0)).clamp(0.65, 1.55)
+          : 1.05;
+      return ((distanceM / 1000.0) * tPace * scale).round().clamp(5, 14400);
+    }
+    return ((distanceM / 1000.0) * 120).round().clamp(5, 14400);
+  }
+
+  static double _zoneDefaultPct(int zone) {
+    switch (zone) {
+      case 1:
+        return 50.0;
+      case 2:
+        return 68.0;
+      case 3:
+        return 83.0;
+      case 4:
+        return 98.0;
+      case 5:
+        return 112.0;
+      case 6:
+        return 135.0;
+      case 7:
+        return 180.0;
+      default:
+        return 70.0;
+    }
+  }
+
+  static int _pctFtpToZone(double pct) {
+    if (pct < 55) return 1;
+    if (pct <= 75) return 2;
+    if (pct <= 90) return 3;
+    if (pct <= 105) return 4;
+    if (pct <= 120) return 5;
+    if (pct <= 150) return 6;
+    return 7;
+  }
+
+  static int _pctVvo2ToZone(double pct) {
+    if (pct <= 60) return 2;
+    if (pct <= 78) return 3;
+    if (pct <= 90) return 4;
+    if (pct <= 102) return 5;
+    if (pct <= 115) return 6;
+    return 7;
+  }
+
+  static int _pctHrMaxToZone(double pct) {
+    if (pct < 65) return 1;
+    if (pct <= 75) return 2;
+    if (pct <= 84) return 3;
+    if (pct <= 92) return 4;
+    return 5;
+  }
+
+  /// Erkennt Wiederholungsmuster im Titel wie `"4x4min"`, `"5x1000m"`, `"6x3min"`.
   static List<ExtractedWorkoutStep>? _inferFromTitle(
     String title,
+    String sport,
     int totalPlannedSec,
     AthleteThresholds thresholds,
     int? maxHr,
@@ -298,76 +446,86 @@ class WorkoutBlockExtractor {
     final amount = int.tryParse(match.group(2) ?? '');
     if (count == null || amount == null || count < 2 || count > 30) return null;
 
-    // Ermittle Intervall-Dauer in Sekunden
     final unit = match.group(3) ?? 'min';
-    int intervalSec = 240; // Default 4 min
+    int intervalSec = 240;
+    int? intervalDistM;
     if (unit.startsWith('s')) {
       intervalSec = amount;
-    } else if (unit.startsWith('m') &&
-        !unit.startsWith('min') &&
-        amount >= 100) {
-      // Distanzangabe in Metern (z. B. 5x1000m) -> Pace-basierte Schätzung
-      final paceSec = thresholds.runThresholdPaceSecPerKm ?? 300;
-      intervalSec = ((amount / 1000.0) * paceSec).round();
+    } else if (unit == 'm' && amount >= 50) {
+      intervalDistM = amount;
+      final paceSec = thresholds.runThresholdPaceSecPerKm ?? 270;
+      intervalSec = ((amount / 1000.0) * paceSec).round().clamp(10, 3600);
     } else {
       intervalSec = amount * 60;
     }
 
-    // Passende Erholungsdauer
     final restSec = intervalSec >= 180 ? 120 : (intervalSec ~/ 2).clamp(30, 90);
-
-    // Warmup & Cooldown ermitteln
-    const warmupSec = 600; // 10 min
-    const cooldownSec = 600; // 10 min
+    const warmupSec = 600;
+    const cooldownSec = 600;
 
     final steps = <ExtractedWorkoutStep>[];
-    int counter = 1;
+    var counter = 1;
 
-    // 1. Warmup
-    steps.add(_buildStep(
-      stepIndex: counter++,
-      label: 'Aufwärmen',
-      durationSec: warmupSec,
-      zone: 2,
-      thresholds: thresholds,
-      maxHr: maxHr,
-    ),);
-
-    // 2. Wiederholungsschleife
-    for (int i = 0; i < count; i++) {
-      steps.add(_buildStep(
+    steps.add(
+      _buildStep(
         stepIndex: counter++,
-        label: 'Intervall ${i + 1}/$count',
-        durationSec: intervalSec,
-        zone: 5,
+        label: 'Aufwärmen',
+        sport: sport,
+        durationSec: warmupSec,
+        zone: 2,
+        intensityPct: 65.0,
         thresholds: thresholds,
         maxHr: maxHr,
-      ),);
-      steps.add(_buildStep(
-        stepIndex: counter++,
-        label: 'Erholung ${i + 1}/$count',
-        durationSec: restSec,
-        zone: 1,
-        thresholds: thresholds,
-        maxHr: maxHr,
-      ),);
+      ),
+    );
+
+    for (var i = 0; i < count; i++) {
+      steps.add(
+        _buildStep(
+          stepIndex: counter++,
+          label: 'Intervall ${i + 1}/$count',
+          sport: sport,
+          durationSec: intervalSec,
+          distanceM: intervalDistM,
+          zone: 5,
+          intensityPct: 110.0,
+          thresholds: thresholds,
+          maxHr: maxHr,
+        ),
+      );
+      steps.add(
+        _buildStep(
+          stepIndex: counter++,
+          label: 'Erholung ${i + 1}/$count',
+          sport: sport,
+          durationSec: restSec,
+          zone: 1,
+          intensityPct: 55.0,
+          thresholds: thresholds,
+          maxHr: maxHr,
+        ),
+      );
     }
 
-    // 3. Cooldown
-    steps.add(_buildStep(
-      stepIndex: counter++,
-      label: 'Ausrollen / Auslaufen',
-      durationSec: cooldownSec,
-      zone: 1,
-      thresholds: thresholds,
-      maxHr: maxHr,
-    ),);
+    steps.add(
+      _buildStep(
+        stepIndex: counter++,
+        label: 'Ausrollen / Auslaufen',
+        sport: sport,
+        durationSec: cooldownSec,
+        zone: 1,
+        intensityPct: 55.0,
+        thresholds: thresholds,
+        maxHr: maxHr,
+      ),
+    );
 
     return steps;
   }
 
   /// Dreiteiliges Standardprofil (Warmup, Hauptteil, Cooldown).
   static List<ExtractedWorkoutStep> _buildDefaultThreePart(
+    String sport,
     int totalPlannedSec,
     AthleteThresholds thresholds,
     int? maxHr,
@@ -381,153 +539,165 @@ class WorkoutBlockExtractor {
       _buildStep(
         stepIndex: 1,
         label: 'Aufwärmen',
+        sport: sport,
         durationSec: warmup,
         zone: 2,
+        intensityPct: 65.0,
         thresholds: thresholds,
         maxHr: maxHr,
       ),
       _buildStep(
         stepIndex: 2,
         label: 'Grundlagenausdauer (GA1)',
+        sport: sport,
         durationSec: main,
         zone: 2,
+        intensityPct: 70.0,
         thresholds: thresholds,
         maxHr: maxHr,
       ),
       _buildStep(
         stepIndex: 3,
         label: 'Ausrollen / Nachbereitung',
+        sport: sport,
         durationSec: cooldown,
         zone: 1,
+        intensityPct: 55.0,
         thresholds: thresholds,
         maxHr: maxHr,
       ),
     ];
   }
 
-  /// Hilfsmethode zur Erzeugung eines einzelnen visualisierbaren Blocks mit berechneten Zielwerten.
+  /// Erzeugt einen einzelnen visualisierbaren Block mit sportwissenschaftlich validen Zielwerten.
   static ExtractedWorkoutStep _buildStep({
     required int stepIndex,
     required String label,
+    required String sport,
     required int durationSec,
+    int? distanceM,
     required int zone,
+    double intensityPct = 75.0,
     required AthleteThresholds thresholds,
     int? maxHr,
+    String? customPctLabel,
+    int? pctFtpLow,
+    int? pctFtpHigh,
+    int? pctVvo2Low,
+    int? pctVvo2High,
+    int? pctHrMaxLow,
+    int? pctHrMaxHigh,
+    int? explicitPaceSecPerKm,
+    String? cadenceLabel,
+    String? note,
   }) {
     final color = AppColors.zoneColor(zone);
-    String percentLabel;
+    final percentLabel = customPctLabel ?? _defaultZonePercentLabel(zone);
     String? wattsLabel;
     String? paceLabel;
     String? hrLabel;
 
-    // Prozentbereiche je Zone
-    switch (zone) {
-      case 1:
-        percentLabel = '< 55 %';
-        break;
-      case 2:
-        percentLabel = '55–75 %';
-        break;
-      case 3:
-        percentLabel = '76–90 %';
-        break;
-      case 4:
-        percentLabel = '91–105 %';
-        break;
-      case 5:
-        percentLabel = '106–120 %';
-        break;
-      case 6:
-      case 7:
-        percentLabel = '> 120 %';
-        break;
-      default:
-        percentLabel = '65–75 %';
-    }
-
-    // Wattwerte (Rad)
-    if (thresholds.ftp != null && thresholds.ftp! > 0) {
+    // 1. Wattwerte (Rad)
+    if ((sport == 'BIKE' || sport == 'TRIATHLON') &&
+        thresholds.ftp != null &&
+        thresholds.ftp! > 0) {
       final ftp = thresholds.ftp!;
-      switch (zone) {
-        case 1:
-          wattsLabel = '< ${(ftp * 0.55).round()} W';
-          break;
-        case 2:
-          wattsLabel = '${(ftp * 0.55).round()}–${(ftp * 0.75).round()} W';
-          break;
-        case 3:
-          wattsLabel = '${(ftp * 0.76).round()}–${(ftp * 0.90).round()} W';
-          break;
-        case 4:
-          wattsLabel = '${(ftp * 0.91).round()}–${(ftp * 1.05).round()} W';
-          break;
-        case 5:
-          wattsLabel = '${(ftp * 1.06).round()}–${(ftp * 1.20).round()} W';
-          break;
-        case 6:
-        case 7:
-          wattsLabel = '> ${(ftp * 1.20).round()} W';
-          break;
+      if (pctFtpLow != null) {
+        final hi = pctFtpHigh ?? pctFtpLow;
+        final wLow = (ftp * pctFtpLow / 100.0).round();
+        final wHigh = (ftp * hi / 100.0).round();
+        wattsLabel = wLow == wHigh ? '$wLow W' : '$wLow–$wHigh W';
+      } else {
+        switch (zone) {
+          case 1:
+            wattsLabel = '< ${(ftp * 0.55).round()} W';
+          case 2:
+            wattsLabel = '${(ftp * 0.55).round()}–${(ftp * 0.75).round()} W';
+          case 3:
+            wattsLabel = '${(ftp * 0.76).round()}–${(ftp * 0.90).round()} W';
+          case 4:
+            wattsLabel = '${(ftp * 0.91).round()}–${(ftp * 1.05).round()} W';
+          case 5:
+            wattsLabel = '${(ftp * 1.06).round()}–${(ftp * 1.20).round()} W';
+          default:
+            wattsLabel = '> ${(ftp * 1.20).round()} W';
+        }
       }
     }
 
-    // Pace (Lauf)
-    if (thresholds.runThresholdPaceSecPerKm != null &&
+    // 2. Pace (Lauf)
+    if ((sport == 'RUN' || sport == 'TRIATHLON') &&
+        thresholds.runThresholdPaceSecPerKm != null &&
         thresholds.runThresholdPaceSecPerKm! > 0) {
       final tPace = thresholds.runThresholdPaceSecPerKm!;
-      // Je höher die Zone, desto schneller (weniger Sekunden)
-      int lowPace;
-      int highPace;
-      switch (zone) {
-        case 1:
-          lowPace = (tPace * 1.25).round();
-          highPace = (tPace * 1.40).round();
-          break;
-        case 2:
-          lowPace = (tPace * 1.15).round();
-          highPace = (tPace * 1.24).round();
-          break;
-        case 3:
-          lowPace = (tPace * 1.05).round();
-          highPace = (tPace * 1.14).round();
-          break;
-        case 4:
-          lowPace = (tPace * 0.98).round();
-          highPace = (tPace * 1.04).round();
-          break;
-        case 5:
-        case 6:
-        case 7:
-          lowPace = (tPace * 0.88).round();
-          highPace = (tPace * 0.97).round();
-          break;
-        default:
-          lowPace = tPace;
-          highPace = (tPace * 1.1).round();
+      if (explicitPaceSecPerKm != null && explicitPaceSecPerKm > 0) {
+        paceLabel = '${_formatPace(explicitPaceSecPerKm)} min/km';
+      } else if (pctVvo2Low != null) {
+        final hi = pctVvo2High ?? pctVvo2Low;
+        // Schwellenpace entspricht ~88 % vVO2max -> schnellere Pace bei höherem % vVO2max
+        final fastPace = (tPace * (88.0 / hi)).round();
+        final slowPace = (tPace * (88.0 / pctVvo2Low)).round();
+        paceLabel = fastPace == slowPace
+            ? '${_formatPace(fastPace)} min/km'
+            : '${_formatPace(fastPace)}–${_formatPace(slowPace)} min/km';
+      } else {
+        int fastPace;
+        int slowPace;
+        switch (zone) {
+          case 1:
+            fastPace = (tPace * 1.25).round();
+            slowPace = (tPace * 1.40).round();
+          case 2:
+            fastPace = (tPace * 1.15).round();
+            slowPace = (tPace * 1.24).round();
+          case 3:
+            fastPace = (tPace * 1.05).round();
+            slowPace = (tPace * 1.14).round();
+          case 4:
+            fastPace = (tPace * 0.98).round();
+            slowPace = (tPace * 1.04).round();
+          default:
+            fastPace = (tPace * 0.88).round();
+            slowPace = (tPace * 0.97).round();
+        }
+        paceLabel = '${_formatPace(fastPace)}–${_formatPace(slowPace)} min/km';
       }
-      paceLabel = '${_formatPace(lowPace)}–${_formatPace(highPace)} min/km';
     }
 
-    // HF (Herzfrequenz)
-    if (maxHr != null && maxHr > 100) {
+    // 3. Herzfrequenz (sportwissenschaftlich korrekt: LTHR-Anker bevorzugt, HFmax NIEMALS > 100 %!)
+    if (pctHrMaxLow != null && maxHr != null && maxHr > 100) {
+      final hi = (pctHrMaxHigh ?? pctHrMaxLow).clamp(pctHrMaxLow, 100);
+      final bpmLow = (maxHr * pctHrMaxLow / 100.0).round();
+      final bpmHigh = (maxHr * hi / 100.0).round();
+      hrLabel = bpmLow == bpmHigh ? '$bpmLow bpm' : '$bpmLow–$bpmHigh bpm';
+    } else if (thresholds.lthr != null && thresholds.lthr! > 100) {
+      final lthr = thresholds.lthr!;
+      final capMax = (maxHr != null && maxHr > lthr) ? maxHr : (lthr * 1.12).round();
       switch (zone) {
         case 1:
-          hrLabel = '< ${(maxHr * 0.68).round()} bpm';
-          break;
+          hrLabel = '< ${(lthr * 0.81).round()} bpm';
         case 2:
-          hrLabel = '${(maxHr * 0.68).round()}–${(maxHr * 0.83).round()} bpm';
-          break;
+          hrLabel = '${(lthr * 0.81).round()}–${(lthr * 0.89).round()} bpm';
         case 3:
-          hrLabel = '${(maxHr * 0.84).round()}–${(maxHr * 0.94).round()} bpm';
-          break;
+          hrLabel = '${(lthr * 0.90).round()}–${(lthr * 0.95).round()} bpm';
         case 4:
-          hrLabel = '${(maxHr * 0.95).round()}–${(maxHr * 1.02).round()} bpm';
-          break;
-        case 5:
-        case 6:
-        case 7:
-          hrLabel = '> ${(maxHr * 1.03).round()} bpm';
-          break;
+          hrLabel = '${(lthr * 0.96).round()}–${(lthr * 1.00).round()} bpm';
+        default:
+          hrLabel = '${(lthr * 1.01).round()}–$capMax bpm';
+      }
+    } else if (maxHr != null && maxHr > 100) {
+      // Korrekte % HFmax-Zonen (niemals > 100 % HFmax!)
+      switch (zone) {
+        case 1:
+          hrLabel = '< ${(maxHr * 0.65).round()} bpm';
+        case 2:
+          hrLabel = '${(maxHr * 0.65).round()}–${(maxHr * 0.75).round()} bpm';
+        case 3:
+          hrLabel = '${(maxHr * 0.76).round()}–${(maxHr * 0.84).round()} bpm';
+        case 4:
+          hrLabel = '${(maxHr * 0.85).round()}–${(maxHr * 0.92).round()} bpm';
+        default:
+          hrLabel = '${(maxHr * 0.93).round()}–$maxHr bpm';
       }
     }
 
@@ -535,13 +705,34 @@ class WorkoutBlockExtractor {
       stepIndex: stepIndex,
       label: label,
       durationSec: durationSec,
+      distanceM: distanceM,
       zone: zone,
+      intensityPct: intensityPct,
       color: color,
       intensityPercentLabel: percentLabel,
       targetWattsLabel: wattsLabel,
       targetPaceLabel: paceLabel,
       targetHrLabel: hrLabel,
+      cadenceLabel: cadenceLabel,
+      note: note,
     );
+  }
+
+  static String _defaultZonePercentLabel(int zone) {
+    switch (zone) {
+      case 1:
+        return '< 55 %';
+      case 2:
+        return '55–75 %';
+      case 3:
+        return '76–90 %';
+      case 4:
+        return '91–105 %';
+      case 5:
+        return '106–120 %';
+      default:
+        return '> 120 %';
+    }
   }
 
   static String _formatPace(int sec) {

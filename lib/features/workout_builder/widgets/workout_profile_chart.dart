@@ -1,8 +1,8 @@
 /// Datei-Header: `lib/features/workout_builder/widgets/workout_profile_chart.dart`
-/// Zweck: Grafische Live-Profilansicht eines strukturierten Workouts mit proportionalen
-/// Zonen-Blöcken (`Z1–Z7`) strikt in markenunabhängigen Zonenfarben gemäß
-/// `docs/design/COLOR_SYSTEM_V1.md` (Light & Dark Mode) und `RepaintBoundary`.
-/// Architektur-Einordnung: Präsentationsschicht (`lib/features/workout_builder/widgets/`).
+/// Zweck: Grafische Live-Profilansicht eines strukturierten Workouts mit kontinuierlicher
+/// Intensitäts-Höhenskalierung (bis 220 % FTP / vVO2max für Sprints), Trapez-Rampen und
+/// garantierter 100-%-Breitenanpassung ohne Rechts-Abschneiden bei 50+ Mikro-Intervallen.
+/// Farben strikt gemäß `docs/design/COLOR_SYSTEM_V1.md` (Zonenfarben `Z1–Z7`, keine Markenfarben).
 library;
 
 import 'dart:math' as math;
@@ -11,48 +11,42 @@ import '../../../core/design/app_colors.dart';
 import '../domain/workout_calculator.dart';
 import '../models/workout_builder_models.dart';
 
-/// Flaches Segment für die proportionale grafische Zonen-Balken-Darstellung.
+/// Flaches Segment für die kontinuierliche und proportionale Balken-/Trapez-Darstellung.
 class _VisualSegment {
   /// Geschätzte oder exakte Dauer des Blocks in Sekunden.
   final int durationSec;
 
-  /// Zugeordnete Trainingszone (`1` bis `7`).
+  /// Zugeordnete Trainingszone (`1` bis `7`) für die semantische Zonenfarbe.
   final int zone;
 
-  /// Kompaktes Intensitätslabel (z. B. `Z2`, `Z4`, `95%`).
+  /// Untere relative Intensität in Prozent (z. B. `55` bei `55–75 % FTP`).
+  final double pctLow;
+
+  /// Obere relative Intensität in Prozent (z. B. `200` bei Allout-Sprints).
+  final double pctHigh;
+
+  /// Kompaktes Intensitätslabel (z. B. `Z2`, `88-94%`, `110%`, `CSS`).
   final String label;
 
   /// Blockrolle (Warmup, Belastung, Pause, Cooldown).
   final WorkoutRole role;
 
-  /// Optionale Wiederholungsanzahl einer Serie.
-  final int? repeatCount;
-
-  /// Interne Gruppen-ID für Wiederholungsblöcke.
-  final int? repeatGroupId;
-
   const _VisualSegment({
     required this.durationSec,
     required this.zone,
+    required this.pctLow,
+    required this.pctHigh,
     required this.label,
     required this.role,
-    this.repeatCount,
-    this.repeatGroupId,
   });
 }
 
-/// Grafische Live-Profilansicht eines strukturierten Workouts (Balken in Zonenfarben `Z1–Z7`).
-///
-/// Was: Stellt jeden Block proportional zu seiner Dauer/Distanz (Breite) und Zielzone
-/// `Z1–Z7` (Höhe & exakte Zonenfarbe aus [AppColors.zoneColor]) dar.
-/// Warum: Bewusst frei von Markenfarben (`#001F47` / `#CDFB17`), ruhig auf der
-/// jeweiligen Theme-Subtilfläche (`#EEF2F7` Light / `#222B3A` Dark) und in
-/// `RepaintBoundary` gekapselt für flüssiges Rendering in Web & Mobile.
+/// Grafische Live-Profilansicht eines strukturierten Workouts (Balken & Rampen in Zonenfarben `Z1–Z7`).
 class WorkoutProfileChart extends StatelessWidget {
   /// Strukturierte Workout-Blöcke (bei `null` oder leer wird ein ruhiger Hinweis gezeigt).
   final WorkoutStructure? structure;
 
-  /// Optionale Athleten-Schwellenwerte für spätere Intensitätsauflösung.
+  /// Optionale Athleten-Schwellenwerte für Distanz-zu-Zeit-Projektionen.
   final AthleteThresholds thresholds;
 
   /// Gesamthöhe des Profil-Charts in logischen Pixeln.
@@ -61,6 +55,9 @@ class WorkoutProfileChart extends StatelessWidget {
   /// Innenabstand der Zeichenfläche.
   final EdgeInsetsGeometry padding;
 
+  /// Blendet bei kompakten Mini-Karten Textlabels in den Balken aus.
+  final bool showLabels;
+
   /// Erstellt ein [WorkoutProfileChart].
   const WorkoutProfileChart({
     super.key,
@@ -68,6 +65,7 @@ class WorkoutProfileChart extends StatelessWidget {
     this.thresholds = AthleteThresholds.empty,
     this.height = 130.0,
     this.padding = const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+    this.showLabels = true,
   });
 
   @override
@@ -94,7 +92,7 @@ class WorkoutProfileChart extends StatelessWidget {
       );
     }
 
-    final segments = _buildVisualSegments(structure!);
+    final segments = _buildVisualSegments(structure!, thresholds);
     final totalDuration =
         segments.fold<int>(0, (sum, s) => sum + s.durationSec);
 
@@ -118,6 +116,7 @@ class WorkoutProfileChart extends StatelessWidget {
               totalDuration: math.max(1, totalDuration),
               isDark: isDark,
               gridColor: borderColor,
+              showLabels: showLabels && height >= 64,
             ),
           ),
         ),
@@ -126,120 +125,229 @@ class WorkoutProfileChart extends StatelessWidget {
   }
 
   /// Entfaltet verschachtelte Blöcke & Wiederholungen linear für das Balkenprofil.
-  List<_VisualSegment> _buildVisualSegments(WorkoutStructure s) {
+  static List<_VisualSegment> _buildVisualSegments(
+    WorkoutStructure s,
+    AthleteThresholds thresholds,
+  ) {
     final list = <_VisualSegment>[];
-    var groupCounter = 0;
+    final upperSport = s.sport.toUpperCase();
 
-    void expand(WorkoutBlock b, int? repeatCount, int? groupId) {
+    void expand(WorkoutBlock b) {
       if (b is StepBlock) {
         var duration = b.target.durationSec ?? 0;
         if (duration <= 0 && b.target.isDistance) {
-          // Realistische Distanz-zu-Dauer-Projektion für proportionale Breite
           final distM = b.target.distanceM ?? 100;
-          duration = s.sport.toUpperCase() == 'SWIM'
-              ? (distM / 100.0 * 100).round()
-              : (distM / 1000.0 * 300).round();
+          if (upperSport == 'SWIM') {
+            final css = thresholds.cssSecPer100m ?? 105;
+            duration = ((distM / 100.0) * css).round();
+          } else if (upperSport == 'RUN') {
+            final basePace = thresholds.runThresholdPaceSecPerKm ?? 270;
+            double scale = 1.05;
+            if (b.intensity is PctVvo2maxIntensity) {
+              final v = b.intensity as PctVvo2maxIntensity;
+              final avg = ((v.low + v.high) / 2.0).clamp(45.0, 140.0);
+              scale = (88.0 / avg).clamp(0.65, 1.55);
+            }
+            duration = ((distM / 1000.0) * basePace * scale).round();
+          } else {
+            duration = ((distM / 1000.0) * 120).round();
+          }
         }
-        if (duration <= 0) duration = 60;
+        if (duration <= 0) duration = 30;
 
-        final zone = _resolveZone(b.intensity);
-        final label = _resolveLabel(b.intensity);
-
+        final resolved = _resolveVisualIntensity(b.intensity, b.role);
         list.add(
           _VisualSegment(
             durationSec: duration,
-            zone: zone,
-            label: label,
+            zone: resolved.zone,
+            pctLow: resolved.pctLow,
+            pctHigh: resolved.pctHigh,
+            label: resolved.label,
             role: b.role,
-            repeatCount: repeatCount,
-            repeatGroupId: groupId,
           ),
         );
       } else if (b is RepeatBlock) {
-        final currentGroup = ++groupCounter;
         for (var i = 0; i < b.count; i++) {
           for (final child in b.blocks) {
-            expand(child, b.count, currentGroup);
+            expand(child);
           }
         }
       }
     }
 
     for (final block in s.blocks) {
-      expand(block, null, null);
+      expand(block);
     }
 
     return list;
   }
 
-  /// Ordnet jede Intensitätsvorgabe eindeutig einer Zone `1..7` zu.
-  int _resolveZone(WorkoutIntensity intensity) {
+  /// Ermittelt Zone, kontinuierliche Prozent-Höhen (`pctLow`..`pctHigh`) und Kurzlabel.
+  static ({int zone, double pctLow, double pctHigh, String label})
+      _resolveVisualIntensity(WorkoutIntensity intensity, WorkoutRole role) {
     switch (intensity) {
       case final ZoneIntensity z:
-        return z.low.clamp(1, 7);
+        final lowPct = _zoneToPct(z.low);
+        final highPct = _zoneToPct(z.high);
+        final lbl = z.low == z.high ? 'Z${z.low}' : 'Z${z.low}-Z${z.high}';
+        return (
+          zone: z.high.clamp(1, 7),
+          pctLow: lowPct,
+          pctHigh: highPct,
+          label: lbl,
+        );
       case final PctFtpIntensity f:
         final avg = (f.low + f.high) / 2.0;
-        if (avg < 55) return 1;
-        if (avg <= 75) return 2;
-        if (avg <= 90) return 3;
-        if (avg <= 105) return 4;
-        if (avg <= 120) return 5;
-        if (avg <= 150) return 6;
-        return 7;
+        final z = avg < 55
+            ? 1
+            : avg <= 75
+                ? 2
+                : avg <= 90
+                    ? 3
+                    : avg <= 105
+                        ? 4
+                        : avg <= 120
+                            ? 5
+                            : avg <= 150
+                                ? 6
+                                : 7;
+        final lbl = f.low == f.high ? '${f.low}%' : '${f.low}-${f.high}%';
+        return (
+          zone: z,
+          pctLow: f.low.toDouble(),
+          pctHigh: f.high.toDouble(),
+          label: lbl,
+        );
+      case final PctVvo2maxIntensity v:
+        final avg = (v.low + v.high) / 2.0;
+        final z = avg <= 60
+            ? 2
+            : avg <= 78
+                ? 3
+                : avg <= 90
+                    ? 4
+                    : avg <= 102
+                        ? 5
+                        : avg <= 115
+                            ? 6
+                            : 7;
+        final lbl = v.low == v.high ? '${v.low}%' : '${v.low}-${v.high}%';
+        return (
+          zone: z,
+          pctLow: v.low.toDouble(),
+          pctHigh: v.high.toDouble(),
+          label: lbl,
+        );
+      case final PctHrMaxIntensity h:
+        final avg = (h.low + h.high) / 2.0;
+        final z = avg < 65
+            ? 1
+            : avg <= 75
+                ? 2
+                : avg <= 84
+                    ? 3
+                    : avg <= 92
+                        ? 4
+                        : 5;
+        final lbl = h.low == h.high ? '${h.low}%' : '${h.low}-${h.high}%';
+        return (
+          zone: z,
+          pctLow: (h.low / 88.0) * 100.0,
+          pctHigh: (h.high / 88.0) * 100.0,
+          label: lbl,
+        );
       case final PctLthrIntensity l:
         final avg = (l.low + l.high) / 2.0;
-        if (avg < 68) return 1;
-        if (avg <= 83) return 2;
-        if (avg <= 94) return 3;
-        if (avg <= 105) return 4;
-        return 5;
+        final z = avg < 68
+            ? 1
+            : avg <= 83
+                ? 2
+                : avg <= 94
+                    ? 3
+                    : avg <= 105
+                        ? 4
+                        : 5;
+        final lbl = l.low == l.high ? '${l.low}%' : '${l.low}-${l.high}%';
+        return (
+          zone: z,
+          pctLow: l.low.toDouble(),
+          pctHigh: l.high.toDouble(),
+          label: lbl,
+        );
       case final CssOffsetIntensity c:
-        if (c.offsetSecPer100m > 5) return 2;
-        if (c.offsetSecPer100m > 0) return 3;
-        if (c.offsetSecPer100m == 0) return 4;
-        if (c.offsetSecPer100m >= -3) return 5;
-        return 6;
-      case final PaceIntensity _:
-      case final SwimPaceIntensity _:
-        return 4;
+        final z = c.offsetSecPer100m > 5
+            ? 2
+            : c.offsetSecPer100m > 0
+                ? 3
+                : c.offsetSecPer100m == 0
+                    ? 4
+                    : c.offsetSecPer100m >= -3
+                        ? 5
+                        : 6;
+        final pct = (100.0 - c.offsetSecPer100m * 3.5).clamp(55.0, 135.0);
+        final lbl = c.offsetSecPer100m == 0
+            ? 'CSS'
+            : (c.offsetSecPer100m > 0
+                ? '+${c.offsetSecPer100m}"'
+                : '${c.offsetSecPer100m}"');
+        return (zone: z, pctLow: pct, pctHigh: pct, label: lbl);
+      case final PaceIntensity p:
+        return (
+          zone: 4,
+          pctLow: 95.0,
+          pctHigh: 95.0,
+          label:
+              '${p.secPerKm ~/ 60}:${(p.secPerKm % 60).toString().padLeft(2, '0')}',
+        );
+      case final SwimPaceIntensity s:
+        return (
+          zone: 4,
+          pctLow: 95.0,
+          pctHigh: 95.0,
+          label: '${s.secPer100m}s',
+        );
       case final FreeIntensity _:
-        return 1;
+        final pct = role == WorkoutRole.rest ? 45.0 : 58.0;
+        return (zone: 1, pctLow: pct, pctHigh: pct, label: 'Frei');
     }
   }
 
-  /// Erzeugt das kompakte Block-Label für ausreichend breite Balken.
-  String _resolveLabel(WorkoutIntensity intensity) {
-    switch (intensity) {
-      case final ZoneIntensity z:
-        return 'Z${z.low}';
-      case final PctFtpIntensity f:
-        return '${f.low}%';
-      case final PctLthrIntensity l:
-        return '${l.low}%';
-      case final CssOffsetIntensity c:
-        return c.offsetSecPer100m == 0 ? 'CSS' : '${c.offsetSecPer100m}s';
-      case final PaceIntensity p:
-        return '${p.secPerKm ~/ 60}:${(p.secPerKm % 60).toString().padLeft(2, '0')}';
-      case final SwimPaceIntensity s:
-        return '${s.secPer100m}s';
-      case final FreeIntensity _:
-        return 'Frei';
+  static double _zoneToPct(int zone) {
+    switch (zone) {
+      case 1:
+        return 50.0;
+      case 2:
+        return 68.0;
+      case 3:
+        return 83.0;
+      case 4:
+        return 98.0;
+      case 5:
+        return 112.0;
+      case 6:
+        return 135.0;
+      case 7:
+        return 175.0;
+      default:
+        return 68.0;
     }
   }
 }
 
-/// CustomPainter für die Z1–Z7 Balkendarstellung im jeweiligen Light-/Dark-Theme.
+/// CustomPainter für die kontinuierliche Z1–Z7 Balken- und Rampendarstellung ohne Rechts-Overflow.
 class _WorkoutProfilePainter extends CustomPainter {
   final List<_VisualSegment> segments;
   final int totalDuration;
   final bool isDark;
   final Color gridColor;
+  final bool showLabels;
 
   const _WorkoutProfilePainter({
     required this.segments,
     required this.totalDuration,
     required this.isDark,
     required this.gridColor,
+    required this.showLabels,
   });
 
   @override
@@ -249,7 +357,7 @@ class _WorkoutProfilePainter extends CustomPainter {
     final basePaint = Paint()..style = PaintingStyle.fill;
     final strokePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8
+      ..strokeWidth = 0.7
       ..color = isDark
           ? Colors.white.withValues(alpha: 0.14)
           : Colors.black.withValues(alpha: 0.08);
@@ -257,71 +365,122 @@ class _WorkoutProfilePainter extends CustomPainter {
     final baselineY = size.height - 2.0;
     final availableHeight = math.max(8.0, size.height - 8.0);
 
-    // Dezente horizontale Orientierungslinien für die Zonenstufen
+    // Dynamische Obergrenze: mindestens 125 % (damit 100 %-Schwelle bei ~80 % Höhe liegt),
+    // wächst bei VO2max-/Allout-Sprints (150 % vs. 200+ %) proportional bis 225 % mit!
+    double maxObservedPct = 125.0;
+    for (final s in segments) {
+      if (s.pctHigh > maxObservedPct) {
+        maxObservedPct = s.pctHigh;
+      }
+    }
+    final ceilingPct = maxObservedPct.clamp(125.0, 225.0);
+
+    // Dezente horizontale Orientierungslinien bei 75 % (GA1-Obergrenze) und 100 % (Schwelle)
     final gridPaint = Paint()
-      ..color = gridColor.withValues(alpha: isDark ? 0.5 : 0.7)
+      ..color = gridColor.withValues(alpha: isDark ? 0.55 : 0.75)
       ..strokeWidth = 0.8;
-    for (var z = 2; z <= 6; z += 2) {
-      final y = baselineY - (z / 7.0 * availableHeight);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    for (final refPct in [75.0, 100.0]) {
+      if (refPct < ceilingPct) {
+        final y = baselineY - ((refPct / ceilingPct) * availableHeight);
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+      }
     }
 
-    const minBarWidth = 4.0;
+    // Proportionale Breitenverteilung mit Mindest-Sichtbarkeit für kurze Sprints (6"–30"),
+    // normiert auf exakt `size.width`, sodass NIEMALS Blöcke am rechten Rand abgeschnitten werden!
+    final minVisualPx =
+        math.min(2.2, (size.width / math.max(1, segments.length)) * 0.45);
+    final rawWidths = <double>[];
+    var adjustedSum = 0.0;
+    for (final seg in segments) {
+      final w = math.max(
+        minVisualPx,
+        (seg.durationSec / totalDuration) * size.width,
+      );
+      rawWidths.add(w);
+      adjustedSum += w;
+    }
+    final normScale = adjustedSum > 0 ? (size.width / adjustedSum) : 1.0;
+
+    final gapPx = segments.length > 36 ? 0.4 : 1.2;
     var currentX = 0.0;
 
-    for (final seg in segments) {
-      final rawWidth = (seg.durationSec / totalDuration) * size.width;
-      final barWidth = math.max(minBarWidth, rawWidth);
-      final clampedWidth = math.min(barWidth, size.width - currentX);
-      if (clampedWidth <= 0.5) break;
+    for (var i = 0; i < segments.length; i++) {
+      final seg = segments[i];
+      final segWidth = rawWidths[i] * normScale;
+      final drawWidth = math.max(0.8, segWidth - gapPx);
 
-      // Höhe proportional zur Zone Z1–Z7
-      final zoneFraction = (seg.zone / 7.0).clamp(0.24, 1.0);
-      final barHeight = zoneFraction * availableHeight;
-      final topY = baselineY - barHeight;
+      final avgPct = (seg.pctLow + seg.pctHigh) / 2.0;
+      final isRamp = (seg.role == WorkoutRole.warmup ||
+              seg.role == WorkoutRole.cooldown) &&
+          (seg.pctHigh - seg.pctLow >= 15.0);
 
-      // Zonenfarbe strikt markenunabhängig aus AppColors (Light & Dark)
+      final startPct = isRamp
+          ? (seg.role == WorkoutRole.cooldown ? seg.pctHigh : seg.pctLow)
+          : avgPct;
+      final endPct = isRamp
+          ? (seg.role == WorkoutRole.cooldown ? seg.pctLow : seg.pctHigh)
+          : avgPct;
+
+      final hStart =
+          ((startPct / ceilingPct).clamp(0.18, 1.0)) * availableHeight;
+      final hEnd = ((endPct / ceilingPct).clamp(0.18, 1.0)) * availableHeight;
+      final topStart = baselineY - hStart;
+      final topEnd = baselineY - hEnd;
+
       basePaint.color = AppColors.zoneColor(seg.zone, isDark: isDark);
 
-      final rect = Rect.fromLTWH(
-        currentX,
-        topY,
-        math.max(1.0, clampedWidth - 1.5),
-        barHeight,
-      );
-      final rrect = RRect.fromRectAndCorners(
-        rect,
-        topLeft: const Radius.circular(3),
-        topRight: const Radius.circular(3),
-      );
-
-      canvas.drawRRect(rrect, basePaint);
-      canvas.drawRRect(rrect, strokePaint);
-
-      // Gut lesbare Beschriftung bei ausreichend großen Balken
-      if (clampedWidth >= 24.0 && barHeight >= 18.0) {
-        final textPainter = TextPainter(
-          text: TextSpan(
-            text: seg.label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              shadows: [Shadow(color: Colors.black45, blurRadius: 2)],
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: clampedWidth - 2);
-
-        final textX = currentX + (clampedWidth - textPainter.width) / 2.0;
-        final textY = topY + 3.0;
-        if (textY + textPainter.height <= baselineY) {
-          textPainter.paint(canvas, Offset(textX, textY));
+      if ((topStart - topEnd).abs() > 1.5 && drawWidth >= 6.0) {
+        final path = Path()
+          ..moveTo(currentX, baselineY)
+          ..lineTo(currentX, topStart)
+          ..lineTo(currentX + drawWidth, topEnd)
+          ..lineTo(currentX + drawWidth, baselineY)
+          ..close();
+        canvas.drawPath(path, basePaint);
+        canvas.drawPath(path, strokePaint);
+      } else {
+        final topY = math.min(topStart, topEnd);
+        final barHeight = baselineY - topY;
+        final radius = drawWidth >= 4.0 ? const Radius.circular(3) : Radius.zero;
+        final rrect = RRect.fromRectAndCorners(
+          Rect.fromLTWH(currentX, topY, drawWidth, barHeight),
+          topLeft: radius,
+          topRight: radius,
+        );
+        canvas.drawRRect(rrect, basePaint);
+        if (drawWidth >= 2.5) {
+          canvas.drawRRect(rrect, strokePaint);
         }
       }
 
-      currentX += clampedWidth;
-      if (currentX >= size.width) break;
+      if (showLabels && drawWidth >= 28.0) {
+        final topY = math.max(topStart, topEnd);
+        final barHeight = baselineY - topY;
+        if (barHeight >= 18.0) {
+          final textPainter = TextPainter(
+            text: TextSpan(
+              text: seg.label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                shadows: [Shadow(color: Colors.black45, blurRadius: 2)],
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout(maxWidth: drawWidth - 2);
+
+          final textX = currentX + (drawWidth - textPainter.width) / 2.0;
+          final textY = topY + 3.0;
+          if (textY + textPainter.height <= baselineY) {
+            textPainter.paint(canvas, Offset(textX, textY));
+          }
+        }
+      }
+
+      currentX += segWidth;
     }
   }
 
@@ -329,6 +488,7 @@ class _WorkoutProfilePainter extends CustomPainter {
   bool shouldRepaint(covariant _WorkoutProfilePainter oldDelegate) {
     return oldDelegate.segments != segments ||
         oldDelegate.totalDuration != totalDuration ||
-        oldDelegate.isDark != isDark;
+        oldDelegate.isDark != isDark ||
+        oldDelegate.showLabels != showLabels;
   }
 }

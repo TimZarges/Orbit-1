@@ -1,3 +1,9 @@
+/// Datei-Header: `lib/features/analysis/widgets/weekly_load_card.dart`
+/// Zweck: Karte für den Soll-Ist-Abgleich der Wochenbelastung (ORBIT Load)
+/// mit strikter `COLOR_SYSTEM_V1.md`-Konformität für Light & Dark Mode (kein Volt auf Hell).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/analysis/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
@@ -6,18 +12,57 @@ import '../models/weekly_load_summary.dart';
 import 'analysis_info_sheet.dart';
 
 /// Karte für den Soll-Ist-Abgleich der Wochenbelastung.
+///
+/// Was: Stellt erreichten Wochen-Load gegenüber geplantem Load als Wert, Badge und Fortschrittsbalken dar.
+/// Warum: Vermeidet jegliches `AppColors.volt` im Light Mode und nutzt stattdessen
+/// semantische Status- und Akzentfarben passend zum aktiven Theme.
 class WeeklyLoadCard extends StatelessWidget {
+  /// Soll-Ist-Zusammenfassung der aktuellen Trainingswoche.
   final WeeklyLoadSummary summary;
+
+  /// Erfahrungsstufe des Nutzers für verständliche Begriffswahl.
   final ExperienceLevel experienceLevel;
 
+  /// Erstellt eine [WeeklyLoadCard].
   const WeeklyLoadCard({
     super.key,
     required this.summary,
     this.experienceLevel = ExperienceLevel.beginner,
   });
 
+  /// Ermittelt die Theme-konforme Statusfarbe ohne `AppColors.volt` im Light Mode.
+  Color _resolveStatusColor(
+    LoadComparisonStatus status, {
+    required bool isDark,
+  }) {
+    switch (status) {
+      case LoadComparisonStatus.onTrack:
+        return AppColors.statusSuccess(isDark: isDark);
+      case LoadComparisonStatus.overPlan:
+        return AppColors.statusWarning(isDark: isDark);
+      case LoadComparisonStatus.underPlan:
+        return isDark
+            ? AppColors.sportTriathlonDark
+            : AppColors.sportTriathlonLight;
+      case LoadComparisonStatus.noPlan:
+        return AppColors.secondaryText(isDark: isDark);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final statusColor =
+        _resolveStatusColor(summary.status, isDark: isDark);
+    final barColor = summary.status == LoadComparisonStatus.onTrack
+        ? accent
+        : statusColor;
     final termTitle = TermResolver.resolve(MetricTerm.tss, experienceLevel);
 
     return Semantics(
@@ -26,16 +71,9 @@ class WeeklyLoadCard extends StatelessWidget {
           'Wochenbelastung: ${summary.actualLoad.round()} von ${summary.hasPlan ? summary.plannedLoad.round() : 'kein Plan'} Punkten. ${summary.statusTextDe}.',
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: borderColor),
         ),
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -47,13 +85,15 @@ class WeeklyLoadCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.assessment_outlined,
-                        size: 20, color: AppColors.navy,),
+                    Icon(
+                      Icons.assessment_outlined,
+                      size: 20,
+                      color: accent,
+                    ),
                     const SizedBox(width: 8),
                     Text(
                       'Wochenbelastung',
-                      style:
-                          AppTypography.title.copyWith(color: AppColors.navy),
+                      style: AppTypography.title.copyWith(color: primaryText),
                     ),
                   ],
                 ),
@@ -61,8 +101,11 @@ class WeeklyLoadCard extends StatelessWidget {
                   button: true,
                   label: 'Information zur Trainingsbelastung',
                   child: IconButton(
-                    icon: const Icon(Icons.info_outline,
-                        size: 20, color: Colors.grey,),
+                    icon: Icon(
+                      Icons.info_outline,
+                      size: 20,
+                      color: secondaryText,
+                    ),
                     constraints:
                         const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => AnalysisInfoSheet.showTerm(
@@ -92,7 +135,7 @@ class WeeklyLoadCard extends StatelessWidget {
                           summary.actualLoad.round().toString(),
                           style: AppTypography.display.copyWith(
                             fontSize: 32,
-                            color: AppColors.navy,
+                            color: primaryText,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -100,7 +143,7 @@ class WeeklyLoadCard extends StatelessWidget {
                           Text(
                             ' / ${summary.plannedLoad.round()}',
                             style: AppTypography.title.copyWith(
-                              color: Colors.grey.shade600,
+                              color: secondaryText,
                             ),
                           ),
                         ],
@@ -110,7 +153,7 @@ class WeeklyLoadCard extends StatelessWidget {
                               ? 'Load'
                               : 'Punkte',
                           style: AppTypography.bodySmall.copyWith(
-                            color: Colors.grey.shade600,
+                            color: secondaryText,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -119,20 +162,21 @@ class WeeklyLoadCard extends StatelessWidget {
                   ],
                 ),
 
-                // Status Badge
+                // Status-Badge (garantiert ohne Volt im Light Mode)
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: summary.statusColor.withValues(alpha: 0.15),
+                    color: statusColor.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                        color: summary.statusColor.withValues(alpha: 0.4),),
+                      color: statusColor.withValues(alpha: 0.45),
+                    ),
                   ),
                   child: Text(
                     summary.statusTextDe,
                     style: AppTypography.label.copyWith(
-                      color: AppColors.navy,
+                      color: statusColor,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -145,6 +189,14 @@ class WeeklyLoadCard extends StatelessWidget {
             LayoutBuilder(
               builder: (context, constraints) {
                 final maxWidth = constraints.maxWidth;
+                final ratio = (summary.hasPlan && summary.plannedLoad > 0)
+                    ? (summary.actualLoad / (summary.plannedLoad * 1.3))
+                        .clamp(0.0, 1.0)
+                    : (summary.actualLoad > 0 ? 1.0 : 0.0);
+                final fillWidth = summary.actualLoad > 0
+                    ? (maxWidth * ratio).clamp(4.0, maxWidth)
+                    : 0.0;
+
                 return Stack(
                   children: [
                     // Hintergrund
@@ -152,38 +204,31 @@ class WeeklyLoadCard extends StatelessWidget {
                       height: 12,
                       width: maxWidth,
                       decoration: BoxDecoration(
-                        color: AppColors.cardBorder.withValues(alpha: 0.5),
+                        color: subtleBg,
                         borderRadius: BorderRadius.circular(6),
                       ),
                     ),
 
                     // Ist-Balken
-                    Container(
-                      height: 12,
-                      width: (summary.hasPlan
-                              ? (maxWidth *
-                                  (summary.actualLoad /
-                                          (summary.plannedLoad * 1.3))
-                                      .clamp(0.0, 1.0))
-                              : maxWidth)
-                          .clamp(4.0, maxWidth),
-                      decoration: BoxDecoration(
-                        color: summary.statusColor == AppColors.accentVolt
-                            ? AppColors.navy
-                            : summary.statusColor,
-                        borderRadius: BorderRadius.circular(6),
+                    if (fillWidth > 0)
+                      Container(
+                        height: 12,
+                        width: fillWidth,
+                        decoration: BoxDecoration(
+                          color: barColor,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
                       ),
-                    ),
 
-                    // Soll-Markierungslinie (bei 100%) wenn Plan existiert
-                    if (summary.hasPlan)
+                    // Soll-Markierungslinie (bei 100 %), wenn ein Wochenplan existiert
+                    if (summary.hasPlan && summary.plannedLoad > 0)
                       Positioned(
                         left: (maxWidth * (1.0 / 1.3)) - 1,
                         top: 0,
                         bottom: 0,
                         child: Container(
                           width: 2,
-                          color: Colors.black.withValues(alpha: 0.4),
+                          color: primaryText.withValues(alpha: 0.45),
                         ),
                       ),
                   ],
@@ -199,7 +244,7 @@ class WeeklyLoadCard extends StatelessWidget {
                   ? 'Ziel: ${summary.plannedLoad.round()} $termTitle (${summary.completionPercent} % erreicht).'
                   : 'Trage geplante Workouts ein, um einen automatischen Soll-Ist-Vergleich zu sehen.',
               style: AppTypography.label.copyWith(
-                color: Colors.grey.shade600,
+                color: secondaryText,
               ),
             ),
           ],

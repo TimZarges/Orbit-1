@@ -1,16 +1,22 @@
 /// @file garmin_web_callback_bridge.dart
-/// @description Plattformunabhängige Schnittstelle für die Rückmeldung der Garmin-OAuth-Callback-Seite im Web.
+/// @description Plattformunabhängige Schnittstelle für die Rückmeldung der Garmin-OAuth-2.0-Callback-Seite im Web.
 library;
 
 import 'garmin_web_callback_bridge_stub.dart'
     if (dart.library.js_interop) 'garmin_web_callback_bridge_web.dart' as impl;
 
-/// Strukturierte Rückmeldung aus dem Browser-Callback-Tab für Garmin OAuth 1.0a.
+/// Strukturierte Rückmeldung aus dem Browser-Callback-Tab für Garmin OAuth 2.0 PKCE (und Legacy OAuth 1.0a).
 class GarminWebCallbackEvent {
-  /// Empfängt den von Garmin ausgestellten `oauth_verifier` (bei Bestätigung).
+  /// Empfängt den von Garmin ausgestellten OAuth-2.0-Autorisierungscode (`code`).
+  final String? code;
+
+  /// Empfängt den zugehörigen OAuth-2.0-CSRF-`state`.
+  final String? state;
+
+  /// Empfängt den Legacy-`oauth_verifier` (Abwärtskompatibilität).
   final String? oauthVerifier;
 
-  /// Empfängt das zugehörige temporäre `oauth_token`.
+  /// Empfängt das Legacy-`oauth_token` (Abwärtskompatibilität).
   final String? oauthToken;
 
   /// Gibt an, ob der Nutzer den Vorgang im Garmin-Tab abgebrochen/abgelehnt hat.
@@ -21,6 +27,8 @@ class GarminWebCallbackEvent {
 
   /// Erzeugt ein unveränderliches Callback-Ereignis.
   const GarminWebCallbackEvent({
+    this.code,
+    this.state,
     this.oauthVerifier,
     this.oauthToken,
     this.isCancelled = false,
@@ -46,7 +54,7 @@ abstract class GarminWebCallbackBridge {
       impl.consumePendingWebCallback();
 
   /// Abonniert Live-Nachrichten (`BroadcastChannel`, `postMessage`, `storage`, `focus`)
-  /// und liefert eine Bereinigungsfunktion (`VoidCallback` bzw. `void Function()`) für `dispose()`.
+  /// und liefert eine Bereinigungsfunktion für `dispose()`.
   static void Function() listen(GarminWebCallbackListener onEvent) =>
       impl.listenGarminWebCallbacks(onEvent);
 }

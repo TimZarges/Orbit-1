@@ -17,14 +17,16 @@ sealed class WorkoutIntensity {
       case FreeIntensity():
         return true; // Freie Intensität ist immer erlaubt
       case PctFtpIntensity():
-        return s == 'BIKE';
+        return s == 'BIKE' || s == 'TRIATHLON';
       case PctLthrIntensity():
-        return s == 'BIKE' || s == 'RUN';
+      case PctHrMaxIntensity():
+        return s == 'BIKE' || s == 'RUN' || s == 'TRIATHLON';
+      case PctVvo2maxIntensity():
       case PaceIntensity():
-        return s == 'RUN';
+        return s == 'RUN' || s == 'TRIATHLON';
       case SwimPaceIntensity():
       case CssOffsetIntensity():
-        return s == 'SWIM';
+        return s == 'SWIM' || s == 'TRIATHLON';
     }
   }
 
@@ -47,6 +49,16 @@ sealed class WorkoutIntensity {
         );
       case 'PCT_LTHR':
         return PctLthrIntensity(
+          low: (json['low'] as num).toInt(),
+          high: (json['high'] as num).toInt(),
+        );
+      case 'PCT_VVO2MAX':
+        return PctVvo2maxIntensity(
+          low: (json['low'] as num).toInt(),
+          high: (json['high'] as num).toInt(),
+        );
+      case 'PCT_HRMAX':
+        return PctHrMaxIntensity(
           low: (json['low'] as num).toInt(),
           high: (json['high'] as num).toInt(),
         );
@@ -311,6 +323,100 @@ class CssOffsetIntensity extends WorkoutIntensity {
 
   @override
   String toString() => 'CssOffsetIntensity($formattedDisplay)';
+}
+
+/// Prozentuale vVO2max-Intensität (Geschwindigkeit bei maximaler Sauerstoffaufnahme, Lauf).
+class PctVvo2maxIntensity extends WorkoutIntensity {
+  /// Untere Grenze in `% vVO2max`.
+  final int low;
+
+  /// Obere Grenze in `% vVO2max`.
+  final int high;
+
+  /// Erstellt eine `% vVO2max`-Intensitätsvorgabe.
+  const PctVvo2maxIntensity({
+    required this.low,
+    required this.high,
+  })  : assert(low > 0, 'low %vVO2max muss > 0 sein'),
+        assert(high >= low, 'high %vVO2max muss >= low sein');
+
+  /// Convenience-Konstruktor für einen Einzelwert (z. B. `100% vVO2max`).
+  const PctVvo2maxIntensity.single(int pct) : this(low: pct, high: pct);
+
+  @override
+  String get kind => 'PCT_VVO2MAX';
+
+  @override
+  String get formattedDisplay =>
+      low == high ? '$low% vVO2max' : '$low-$high% vVO2max';
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'kind': kind,
+        'low': low,
+        'high': high,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PctVvo2maxIntensity &&
+          runtimeType == other.runtimeType &&
+          low == other.low &&
+          high == other.high;
+
+  @override
+  int get hashCode => low.hashCode ^ high.hashCode;
+
+  @override
+  String toString() => 'PctVvo2maxIntensity($formattedDisplay)';
+}
+
+/// Prozentuale Maximalpuls-Intensität (`% HRmax` für Lauf und Rad).
+class PctHrMaxIntensity extends WorkoutIntensity {
+  /// Untere Grenze in `% HRmax`.
+  final int low;
+
+  /// Obere Grenze in `% HRmax` (physiologisch `<= 100`).
+  final int high;
+
+  /// Erstellt eine `% HRmax`-Intensitätsvorgabe.
+  const PctHrMaxIntensity({
+    required this.low,
+    required this.high,
+  })  : assert(low > 0, 'low %HRmax muss > 0 sein'),
+        assert(high >= low, 'high %HRmax muss >= low sein');
+
+  /// Convenience-Konstruktor für einen Einzelwert (z. B. `75% HRmax`).
+  const PctHrMaxIntensity.single(int pct) : this(low: pct, high: pct);
+
+  @override
+  String get kind => 'PCT_HRMAX';
+
+  @override
+  String get formattedDisplay =>
+      low == high ? '$low% HRmax' : '$low-$high% HRmax';
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'kind': kind,
+        'low': low,
+        'high': high,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PctHrMaxIntensity &&
+          runtimeType == other.runtimeType &&
+          low == other.low &&
+          high == other.high;
+
+  @override
+  int get hashCode => low.hashCode ^ high.hashCode;
+
+  @override
+  String toString() => 'PctHrMaxIntensity($formattedDisplay)';
 }
 
 /// Freie Intensität / keine Vorgabe (z. B. lockere Pause oder Krafttraining).

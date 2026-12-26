@@ -1995,6 +1995,96 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       );
     });
   });
+
+  // ===============================================================
+  // 19. V2-Audit Härtung: invites (get vs. list) & revisionssichere consents
+  // ===============================================================
+  describe("19. V2-Audit Härtung — invites (get vs. list) & users/{uid}/consents (Delete-Sperre)", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db.collection("invites").doc("BOB777").set({
+          coachId: "coachBob",
+          maxUses: 10,
+          usedBy: ["alice"],
+          expiresAt: new Date("2027-01-10T00:00:00Z"),
+        });
+        await db.collection("invites").doc("EVA888").set({
+          coachId: "coachEva",
+          maxUses: 5,
+          usedBy: [],
+          expiresAt: new Date("2027-01-10T00:00:00Z"),
+        });
+      });
+    });
+
+    it("erlaubt authentifiziertes get auf invites/{code}, blockiert aber ungefiltertes/fremdes list", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const coachBobDb = testEnv.authenticatedContext("coachBob").firestore();
+      const adminDb = testEnv.authenticatedContext("adminUid", { admin: true }).firestore();
+      const anonDb = testEnv.unauthenticatedContext().firestore();
+
+      // Gezielter Einzelabruf eines bekannten Einladungscodes ist für eingeloggte Nutzer erlaubt
+      await assertSucceeds(aliceDb.collection("invites").doc("BOB777").get());
+      await assertFails(anonDb.collection("invites").doc("BOB777").get());
+
+      // Ungefiltertes Auflisten aller Einladungscodes sowie Abfragen fremder Trainer werden abgewiesen
+      await assertFails(aliceDb.collection("invites").get());
+      await assertFails(coachBobDb.collection("invites").get());
+      await assertFails(
+        coachBobDb.collection("invites").where("coachId", "==", "coachEva").get()
+      );
+
+      // Der erstellende Trainer darf ausschließlich seine eigenen Einladungen auflisten; Admins dürfen alle listen
+      await assertSucceeds(
+        coachBobDb.collection("invites").where("coachId", "==", "coachBob").get()
+      );
+      await assertSucceeds(adminDb.collection("invites").get());
+
+      // Clientseitige Schreibzugriffe bleiben gesperrt
+      await assertFails(aliceDb.collection("invites").doc("BOB777").delete());
+    });
+
+    it("erlaubt dem Besitzer read/create/update auf consents, verbietet aber clientseitiges delete strikt", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+      const strangerDb = testEnv.authenticatedContext("eve").firestore();
+
+      // Besitzer darf Einwilligung anlegen, lesen und per Upsert aktualisieren
+      await assertSucceeds(
+        aliceDb.collection("users").doc("alice").collection("consents").doc("health_art9").set({
+          type: "HEALTH_DATA_CONSENT",
+          granted: true,
+          version: "v2",
+          createdAt: new Date("2026-12-26T12:00:00Z"),
+        })
+      );
+      await assertSucceeds(
+        aliceDb.collection("users").doc("alice").collection("consents").doc("health_art9").get()
+      );
+      await assertSucceeds(
+        aliceDb.collection("users").doc("alice").collection("consents").doc("health_art9").update({
+          granted: false,
+          version: "v2",
+        })
+      );
+
+      // Revisionssicherheit: Clientseitiges Löschen ist selbst für den Besitzer verboten (nur Admin-SDK in deleteAccount)
+      await assertFails(
+        aliceDb.collection("users").doc("alice").collection("consents").doc("health_art9").delete()
+      );
+
+      // Fremdzugriffe sowie privilegierte Felder werden strikt abgewiesen
+      await assertFails(
+        strangerDb.collection("users").doc("alice").collection("consents").doc("health_art9").get()
+      );
+      await assertFails(
+        aliceDb.collection("users").doc("alice").collection("consents").doc("bad_priv").set({
+          type: "HACK",
+          isAdmin: true,
+        })
+      );
+    });
+  });
 });
 
 

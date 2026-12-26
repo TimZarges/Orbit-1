@@ -19,6 +19,7 @@ import '../../auth/providers/user_provider.dart';
 import '../../auth/widgets/email_verification_banner.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../calendar/screens/calendar_screen.dart';
+import '../../chat/screens/chat_list_screen.dart';
 import '../../coach_link/providers/v1_coach_connection_provider.dart';
 import '../../coach_link/screens/athlete_coach_tab_screen.dart';
 import '../../coach_link/screens/trainer_athletes_tab_screen.dart';
@@ -48,6 +49,7 @@ class DashboardScreen extends ConsumerStatefulWidget {
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
 }
 
+/// Zustandsklasse für das Haupt-Dashboard mit Tab-Navigation.
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   /// Aktuell ausgewählter Tab-Index.
   int _currentIndex = 0;
@@ -76,6 +78,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final bool isExtendedRail =
         screenWidth >= ResponsiveContentFrame.extendedRailBreakpoint;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final int unreadChatCount =
+        isV2Enabled ? ref.watch(totalUnreadMessagesProvider) : 0;
 
     // Offene Coach-E-Mail-Einladungen bei Athleten automatisch übernehmen
     if (!isTrainer) {
@@ -280,11 +284,53 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               actions: [
                 const BetaBugReportIconButton(),
                 if (isV2Enabled)
-                  IconButton(
-                    key: const Key('dashboard_chat_icon_button'),
-                    icon: const Icon(Icons.chat_bubble_outline_rounded),
-                    tooltip: lang == 'en' ? '1:1 Chat' : '1:1 Nachrichten',
-                    onPressed: () => context.push('/chats'),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      IconButton(
+                        key: const Key('dashboard_chat_icon_button'),
+                        icon: const Icon(Icons.chat_bubble_outline_rounded),
+                        tooltip: lang == 'en' ? '1:1 Chat' : '1:1 Nachrichten',
+                        onPressed: () => context.push('/chats'),
+                      ),
+                      if (unreadChatCount > 0)
+                        Positioned(
+                          right: 6,
+                          top: 6,
+                          child: IgnorePointer(
+                            child: Container(
+                              key: const Key('dashboard_chat_unread_badge'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 16,
+                                minHeight: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryAccent(isDark: isDark),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  unreadChatCount > 9
+                                      ? '9+'
+                                      : '$unreadChatCount',
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? AppColors.navy
+                                        : AppColors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 if (isV2Enabled) const NotificationBellIconButton(),
                 Builder(

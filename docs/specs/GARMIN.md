@@ -1,44 +1,37 @@
-# Spec: Garmin-Anbindung (Verifizierte Fakten)
+# Spec: Garmin-Anbindung (Verifizierte OAuth-2.0-PKCE-Spezifikation)
 
-> **Datum:** 2026-10-09
-> **Quelle:** Offizielles Garmin Connect Developer Program & Developer Portal (zusammengefasst)
+> **Stand:** 2026-12-26  
+> **Quelle:** Offizielles Garmin Connect Developer Program (OAuth 2.0 PKCE Migration & Wellness/Activity API)
 
-## Programm-Status & Zugang
-- Der produktive Zugang zur Health und Activity API ist **nicht** rein Self-Service. Er erfordert ein formalisiertes Partnership-Agreement ("Application Approval").
-- Ohne dieses Approval (oder im Rahmen einer Evaluierung) läuft die Anwendung im Development-Modus mit simulierten User-Daten oder beschränkt auf Test-Accounts.
-- **Konsequenz für ORBIT:** Da aktuell keine Freigabe vorliegt, wird die Integration vollständig als Mock/Simulation über interne Test-Webhooks umgesetzt (Phase 06 "Mock-Modus").
+## 1. Authentifizierung (Garmin OAuth 2.0 mit PKCE — S256)
+Garmin verlangt für alle Integrationen **OAuth 2.0 mit PKCE (Proof Key for Code Exchange, RFC 7636 `S256`)**:
 
-## Authentifizierung (OAuth)
-- **Standard:** Garmin nutzt aktuell **OAuth 2.0** (oft mit PKCE für mobile Apps) oder OAuth 1.0a in älteren Legacy-Schnittstellen. Wir implementieren OAuth 2.0.
-- **Tokens:** Access-Tokens und Refresh-Tokens (bei OAuth 2.0) müssen sicher serverseitig gespeichert werden (`users/{uid}/private/integrations/garmin`).
+1. **Autorisierungs-Endpunkt (Browser-Redirect):**
+   - `GET https://connect.garmin.com/oauth2Confirm`
+   - Parameter: `response_type=code`, `client_id`, `redirect_uri` (`https://orbit-app-mvp.web.app/callback/garmin`), `code_challenge`, `code_challenge_method=S256`, `state` (CSRF-Schutz).
+   - Temporäre Sitzungsdaten (`codeVerifier`, `state`, 10 Min. TTL) liegen ausschließlich serverseitig in `users/{uid}/private/garminOAuthTemp` (`allow read, write: if false`).
+2. **Token-Austausch (`grant_type=authorization_code`):**
+   - `POST https://diauth.garmin.com/di-oauth2-service/oauth/token` (`Content-Type: application/x-www-form-urlencoded`)
+   - Felder: `grant_type=authorization_code`, `client_id`, `client_secret`, `code`, `code_verifier`, `redirect_uri`.
+   - Antwort: `{ access_token, token_type: "bearer", expires_in (~86400s), refresh_token, refresh_token_expires_in (~7776000s / 90d), scope }`.
+3. **Token-Refresh & Refresh-Token-Rotation (`grant_type=refresh_token`):**
+   - `POST https://diauth.garmin.com/di-oauth2-service/oauth/token` mit `grant_type=refresh_token`, `client_id`, `client_secret`, `refresh_token`.
+   - **Kritisch:** Garmin rotiert `refresh_token` bei **jedem** Refresh. ORBIT koordiniert Refresh-Läufe transaktional über Firestore (`getValidGarminOAuth2AccessToken` in `functions/src/import/garmin/oauth2Client.ts`) mit 5 Minuten Sicherheitspuffer vor Ablauf.
+4. **Pflicht-Endpunkte mit `Authorization: Bearer <access_token>`:**
+   - **Stabile User-ID:** `GET https://apis.garmin.com/wellness-api/rest/user/id` → `{ userId }` (wird in `garminUsers/{userId}` für O(1)-Webhook-Zuordnung indexiert; keine künstlichen Token-Hashes).
+   - **Erteilte Freigaben:** `GET https://apis.garmin.com/wellness-api/rest/user/permissions` → `string[]` (z. B. `ACTIVITY_EXPORT`, `HEALTH_EXPORT`), sichtbar im öffentlichen Status `users/{uid}/integrationStatus/garmin.permissions`.
+   - **Offizielle Deregistrierung:** `DELETE https://apis.garmin.com/wellness-api/rest/user/registration` (sowohl bei `garminDisconnect` als auch bei `deleteAccount` gemäß Art. 17 DSGVO).
+5. **Abwärtskompatibilität:**
+   - Bestehende V1.0.3-Verbindungen mit `version: "OAUTH1"` bleiben über den Dual-Mode-Adapter (`getGarminRequestHeaders`) ohne Unterbrechung funktionsfähig, bis der Nutzer sich neu per OAuth 2.0 verbindet.
 
-## Webhooks (Push-Architektur)
-- **Architektur:** Push-basiert. Sobald der Nutzer synchronisiert, pusht Garmin JSON-Daten an unsere registrierte Callback-URL.
-- **Antwortzeit:** Unser Webhook muss **sofort mit HTTP 200 (OK)** oder 202 (Accepted) antworten. Längeres Blockieren führt zu Timeouts und Retries seitens Garmin.
-- **Ping/Pong:** Webhook-URL muss auf Validierungsanfragen (Pings) von Garmin reagieren können, um die Endpunkt-Gesundheit zu bestätigen.
-- **Deregistrierung:** De-Authorization Events werden über Webhooks gesendet. Wir müssen daraufhin die lokalen Garmin-Tokens löschen und den Verbindungsstatus auf "Getrennt" setzen.
+## 2. Webhooks (Push- & Ping-Architektur)
+- **Sofortige Quittierung:** `garminWebhook` antwortet unmittelbar mit `HTTP 200 OK` und legt Roh-Payloads in `webhookEvents/{docId}` ab; die Verarbeitung erfolgt asynchron über `processGarminWebhook`.
+- **Unterstützte System-Events:** `deregistrations` (löscht lokale Tokens & setzt `DISCONNECTED`) sowie `userPermissionsChange` (aktualisiert `permissions` live).
+- **Idempotenz:** Aktivitäten werden über `(source, externalId)` bzw. `duplicateHash` dedupliziert; bereits archivierte binäre `.fit`-Dateien (`activityFiles`) werden durch nachfolgende JSON-Summaries nicht überschrieben.
 
-## Backfill
-- **Mechanik:** Abruf historischer Daten ist über einen asynchronen Backfill-Request möglich. Der Endpunkt liefert typischerweise ein `HTTP 202 (Accepted)`. Die eigentlichen historischen Daten kommen dann häppchenweise über den Webhook rein.
-- **Limitationen:** Nicht beliebig weit in die Vergangenheit möglich (oft auf wenige Wochen oder Monate nach Genehmigung beschränkt).
+## 3. Backfill & Aktiver Sync
+- **Backfill (`/wellness-api/rest/backfill/{type}`):** Maximal 30-Tage-Chunks (`HTTP 202 Accepted`), für V2 bis zu 365 Tage mit Rate-Limit-Schutz und lokaler Emulator-Simulation.
+- **Aktiver REST-Pull (`syncGarminActivitiesNow`):** Tagesfenster `<= 86.400s` mit `Authorization: Bearer <access_token>`.
 
-## Health API (Daily Metrics & Wellness)
-- **Garmin Health Push-Payloads:**
-  - `dailies`: Liefert `calendarDate`, `restingHeartRateInBeatsPerMinute`, `averageStressLevel`, `totalSteps`, `timeOffsetInSeconds`.
-  - `sleeps`: Liefert `calendarDate`, `durationInSeconds` (Netto-Schlafdauer), `overallSleepScore.value` (falls vom Gerät unterstützt, sonst `null`).
-  - `hrv`: Liefert `calendarDate`, `lastNightAvg` (nächtlicher rMSSD in ms), `weeklyAvg`.
-  - `bodyBattery`: Kann aus Dailies oder Body Battery Summary bezogen werden (`charged`, `drained`, End-of-day Wert).
-- **ORBIT-Zielschema (`users/{uid}/dailyMetrics/{localDate}`):**
-  - `localDate`: Format `yyyy-MM-dd`, ermittelt anhand `calendarDate` bzw. `timeOffsetInSeconds` des Benutzers.
-  - `sleepSeconds`: `durationInSeconds` aus `sleeps`.
-  - `sleepScore`: 0–100 (optional).
-  - `restingHrBpm`: `restingHeartRateInBeatsPerMinute` aus `dailies`.
-  - `hrvMs`: `lastNightAvg` aus `hrv` (rMSSD in Millisekunden).
-  - `stress`: `averageStressLevel` (0–100, optional).
-  - `steps`: `totalSteps` (optional).
-  - `bodyBattery`: 0–100 (optional).
-  - `source`: `"GARMIN"` | `"DEMO"`.
-  - `updatedAt`: Firestore Timestamp.
-- **Idempotenz & Merge:**
-  - Da Garmin `dailies`, `sleeps` und `hrv` in separaten Webhook-Aufrufen oder Teillieferungen pushen kann, werden Aktualisierungen auf `users/{uid}/dailyMetrics/{localDate}` immer per **Firestore Upsert mit `merge: true`** zusammengeführt. Keine bestehenden Messwerte werden überschrieben, wenn die Folgezustellung das jeweilige Feld nicht enthält.
-
+## 4. Health API (`users/{uid}/dailyMetrics/{localDate}`)
+- Upsert mit `{ merge: true }` über `dailies`, `sleeps`, `hrv`, `allDayRespiration` und `userMetrics`; automatische 30-Tage-Baseline- und Score-Berechnung über die jüngsten 35 Kalendertage (`<= targetDate`).

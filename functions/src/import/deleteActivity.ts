@@ -1,9 +1,17 @@
+/**
+ * @file deleteActivity.ts
+ * @description DSGVO-konforme vollständige Löschung einer Aktivität (Art. 17 DSGVO) in `europe-west3`.
+ *
+ * Entfernt sowohl das Top-Level-Dokument `activities/{activityId}` inklusive sämtlicher
+ * Subcollections (`comments`) als auch etwaige Legacy-Spiegelungen unter `users/{uid}/activities/{id}`
+ * sowie alle zugehörigen Cloud-Storage-Dateien (`fit/`, `streams/`, `rawActivities/`).
+ */
+
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 
 /**
- * Löscht eine Aktivität sowie die zugehörigen Storage-Dateien (.fit und .streams.json.gz).
- * DSGVO-konform in europe-west3 (Frankfurt).
+ * Löscht eine Aktivität des authentifizierten Athleten rückstandslos aus Firestore und Cloud Storage.
  */
 export const deleteActivity = onCall(
   { region: "europe-west3", enforceAppCheck: false },
@@ -18,7 +26,6 @@ export const deleteActivity = onCall(
       throw new HttpsError("invalid-argument", "Missing activityId or athleteId.");
     }
 
-    // Basic authorization: user must be the athlete.
     if (uid !== athleteId) {
       throw new HttpsError("permission-denied", "Only the athlete can delete their activities.");
     }
@@ -33,28 +40,46 @@ export const deleteActivity = onCall(
       throw new HttpsError("not-found", "Activity not found.");
     }
 
-    if (doc.data()?.athleteId !== athleteId) {
+    const docData = doc.data() || {};
+    if (docData.athleteId !== athleteId) {
       throw new HttpsError("permission-denied", "Athlete ID mismatch.");
     }
 
-    // Delete the activity document
-    await activityRef.delete();
-
-    // Delete associated files
-    const fitFile = bucket.file(`users/${athleteId}/fit/${activityId}.fit`);
-    const streamFile = bucket.file(`users/${athleteId}/streams/${activityId}.json.gz`);
-
-    try {
-      await fitFile.delete();
-    } catch (e) {
-      // Ignore if not found
+    // 1. Aktivitätsdokument inkl. Kommentar-Subcollection rekursiv löschen
+    if (typeof db.recursiveDelete === "function") {
+      await db.recursiveDelete(activityRef);
+    } else {
+      await activityRef.delete();
     }
 
-    try {
-      await streamFile.delete();
-    } catch (e) {
-      // Ignore if not found
+    // Legacy-Spiegelpfad unter users/{athleteId}/activities/{activityId} ebenfalls bereinigen
+    await db
+      .collection("users")
+      .doc(athleteId)
+      .collection("activities")
+      .doc(activityId)
+      .delete()
+      .catch(() => undefined);
+
+    // 2. Sämtliche zugehörigen Dateien in Cloud Storage entfernen (fit, streams & rawActivities)
+    const storagePaths = new Set<string>([
+      `users/${athleteId}/fit/${activityId}.fit`,
+      `users/${athleteId}/streams/${activityId}.json.gz`,
+      `users/${athleteId}/rawActivities/${activityId}.fit`,
+      `users/${athleteId}/rawActivities/${activityId}.tcx`,
+      `users/${athleteId}/rawActivities/${activityId}.gpx`,
+      `users/${athleteId}/rawActivities/${activityId}.json`,
+    ]);
+    if (typeof docData.rawFilePath === "string" && docData.rawFilePath.length > 0) {
+      storagePaths.add(docData.rawFilePath);
     }
+    if (typeof docData.streamsPath === "string" && docData.streamsPath.length > 0) {
+      storagePaths.add(docData.streamsPath);
+    }
+
+    await Promise.allSettled(
+      Array.from(storagePaths).map((filePath) => bucket.file(filePath).delete())
+    );
 
     return { success: true };
   }

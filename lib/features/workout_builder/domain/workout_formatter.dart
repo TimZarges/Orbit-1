@@ -119,6 +119,14 @@ class WorkoutFormatter {
         return f.low == f.high ? '${f.low}% FTP' : '${f.low}-${f.high}% FTP';
       case final PctLthrIntensity l:
         return l.low == l.high ? '${l.low}% LTHR' : '${l.low}-${l.high}% LTHR';
+      case final PctVvo2maxIntensity v:
+        return v.low == v.high
+            ? '${v.low}% vVO2max'
+            : '${v.low}-${v.high}% vVO2max';
+      case final PctHrMaxIntensity h:
+        return h.low == h.high
+            ? '${h.low}% HRmax'
+            : '${h.low}-${h.high}% HRmax';
       case final PaceIntensity p:
         final min = p.secPerKm ~/ 60;
         final sec = p.secPerKm % 60;

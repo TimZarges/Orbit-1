@@ -1,3 +1,10 @@
+/// Datei-Header: `lib/features/analysis/widgets/threshold_progress_card.dart`
+/// Zweck: Karte für reale Schwellenwerte & Diagnostik im Analyse-Tab ohne erfundene
+/// Fallback-Zahlen (`260 W`, `168 bpm`, `105 s`) und mit strikter `COLOR_SYSTEM_V1.md`-Treue
+/// für Light & Dark Mode (kein Volt im Light Mode).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/analysis/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,12 +13,25 @@ import '../../../core/design/app_typography.dart';
 import '../../diagnostics/providers/diagnostics_providers.dart';
 
 /// Karte für Schwellenwerte und Diagnostik im Analyse-Tab.
+///
+/// Was: Zeigt die hinterlegten Schwellenwerte (Rad-FTP, Schwellen-HF, Schwimm-CSS)
+/// sowie offene automatische Schwellenwert-Vorschläge und navigiert zur Diagnostik.
+/// Warum: Zeigt gemäß Zero-Fake-Policy (`AGENTS.md` Regel 0 & 8.3) niemals erfundene
+/// Platzhalterwerte an, wenn der Athlet noch keine Schwellenwerte eingetragen hat.
 class ThresholdProgressCard extends ConsumerWidget {
+  /// Optionale UID des betrachteten Athleten.
   final String? athleteId;
+
+  /// Optional direkt übergebener FTP-Wert in Watt.
   final double? ftpW;
+
+  /// Optional direkt übergebene Schwellen-Herzfrequenz in bpm.
   final double? thresholdHrBpm;
+
+  /// Optional direkt übergebene Schwimm-CSS in Sekunden pro 100 m.
   final double? cssSecPer100m;
 
+  /// Erstellt eine [ThresholdProgressCard].
   const ThresholdProgressCard({
     super.key,
     this.athleteId,
@@ -22,39 +42,62 @@ class ThresholdProgressCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final effectiveAthleteId = athleteId ?? 'demo';
-    final proposalsAsync =
-        ref.watch(pendingProposalsProvider(effectiveAthleteId));
-    final historyAsync =
-        ref.watch(thresholdHistoryProvider(effectiveAthleteId));
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
 
-    final pendingCount = proposalsAsync.asData?.value.length ?? 0;
-    final latestHistory = historyAsync.asData?.value.isNotEmpty == true
-        ? historyAsync.asData!.value.last
+    final hasAthleteId = athleteId != null && athleteId!.trim().isNotEmpty;
+    final effectiveAthleteId = hasAthleteId ? athleteId!.trim() : '';
+
+    final proposalsAsync = hasAthleteId
+        ? ref.watch(pendingProposalsProvider(effectiveAthleteId))
+        : null;
+    final historyAsync = hasAthleteId
+        ? ref.watch(thresholdHistoryProvider(effectiveAthleteId))
         : null;
 
-    final currentFtp = latestHistory?.ftpW ?? ftpW ?? 260.0;
-    final currentHr = latestHistory?.thresholdHrBpm ?? thresholdHrBpm ?? 168.0;
-    final currentCss =
-        latestHistory?.swimCssSecPer100m ?? cssSecPer100m ?? 105.0;
+    final pendingCount = proposalsAsync?.asData?.value.length ?? 0;
+    final historyList = historyAsync?.asData?.value;
+    final latestHistory =
+        (historyList != null && historyList.isNotEmpty) ? historyList.last : null;
+
+    // Ausschließlich echte, positive Schwellenwerte verwenden (keine erfundenen Fallbacks!)
+    final realFtp = (latestHistory?.ftpW != null && latestHistory!.ftpW! > 0)
+        ? latestHistory.ftpW
+        : ((ftpW != null && ftpW! > 0) ? ftpW : null);
+    final realHr = (latestHistory?.thresholdHrBpm != null &&
+            latestHistory!.thresholdHrBpm! > 0)
+        ? latestHistory.thresholdHrBpm
+        : ((thresholdHrBpm != null && thresholdHrBpm! > 0)
+            ? thresholdHrBpm
+            : null);
+    final realCss = (latestHistory?.swimCssSecPer100m != null &&
+            latestHistory!.swimCssSecPer100m! > 0)
+        ? latestHistory.swimCssSecPer100m
+        : ((cssSecPer100m != null && cssSecPer100m! > 0)
+            ? cssSecPer100m
+            : null);
+
+    final hasAnyThreshold =
+        realFtp != null || realHr != null || realCss != null;
 
     return InkWell(
       onTap: () {
-        context.push('/diagnostics?athleteId=$effectiveAthleteId');
+        final route = hasAthleteId
+            ? '/diagnostics?athleteId=$effectiveAthleteId'
+            : '/diagnostics';
+        context.push(route);
       },
       borderRadius: BorderRadius.circular(16),
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: borderColor),
         ),
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -66,45 +109,80 @@ class ThresholdProgressCard extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.tune_outlined, size: 20, color: AppColors.navy),
+                    Icon(Icons.tune_outlined, size: 20, color: accent),
                     const SizedBox(width: 8),
                     Text(
                       'Schwellenwerte & Diagnostik',
-                      style:
-                          AppTypography.title.copyWith(color: AppColors.navy),
+                      style: AppTypography.title.copyWith(color: primaryText),
                     ),
                   ],
                 ),
-                Icon(Icons.chevron_right,
-                    color: Colors.grey.shade400, size: 20,),
+                Icon(
+                  Icons.chevron_right,
+                  color: secondaryText,
+                  size: 20,
+                ),
               ],
             ),
             const SizedBox(height: 14),
 
-            // Schwellen-Grid
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _ThresholdItem(
-                  label: 'Rad FTP',
-                  value: '${currentFtp.round()} W',
-                  icon: Icons.directions_bike,
-                  color: AppColors.sportBike,
+            // Ehrlicher Leerzustand, falls noch gar keine Schwellenwerte hinterlegt sind
+            if (!hasAnyThreshold)
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: borderColor),
                 ),
-                _ThresholdItem(
-                  label: 'Schwellen-HF',
-                  value: '${currentHr.round()} bpm',
-                  icon: Icons.favorite_border,
-                  color: const Color(0xFFFF6B6B),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: secondaryText),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Noch keine Schwellenwerte hinterlegt. Tippen, um reale Werte oder einen Feldtest einzutragen.',
+                        style: AppTypography.bodySmall.copyWith(
+                          color: secondaryText,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                _ThresholdItem(
-                  label: 'Schwimm-CSS',
-                  value: _formatCss(currentCss),
-                  icon: Icons.pool,
-                  color: AppColors.sportSwim,
-                ),
-              ],
-            ),
+              )
+            else
+              // Schwellen-Grid mit realen Werten bzw. ehrlichem Gedankenstrich
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _ThresholdItem(
+                    label: 'Rad FTP',
+                    value: realFtp != null ? '${realFtp.round()} W' : '—',
+                    icon: Icons.directions_bike,
+                    color: AppColors.resolveSportColor('BIKE', isDark: isDark),
+                    primaryTextColor: primaryText,
+                    secondaryTextColor: secondaryText,
+                  ),
+                  _ThresholdItem(
+                    label: 'Schwellen-HF',
+                    value: realHr != null ? '${realHr.round()} bpm' : '—',
+                    icon: Icons.favorite_border,
+                    color: AppColors.channelHeartRate,
+                    primaryTextColor: primaryText,
+                    secondaryTextColor: secondaryText,
+                  ),
+                  _ThresholdItem(
+                    label: 'Schwimm-CSS',
+                    value: realCss != null ? _formatCss(realCss) : '—',
+                    icon: Icons.pool,
+                    color: AppColors.resolveSportColor('SWIM', isDark: isDark),
+                    primaryTextColor: primaryText,
+                    secondaryTextColor: secondaryText,
+                  ),
+                ],
+              ),
 
             if (pendingCount > 0) ...[
               const SizedBox(height: 14),
@@ -112,19 +190,21 @@ class ThresholdProgressCard extends ConsumerWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: AppColors.volt.withValues(alpha: 0.15),
+                  color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.volt),
+                  border: Border.all(
+                    color: accent.withValues(alpha: isDark ? 0.55 : 0.35),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.auto_awesome, size: 16, color: AppColors.navy),
+                    Icon(Icons.auto_awesome, size: 16, color: accent),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         '$pendingCount neuer Schwellenwert-Vorschlag verfügbar',
                         style: AppTypography.label.copyWith(
-                          color: AppColors.navy,
+                          color: primaryText,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -132,7 +212,7 @@ class ThresholdProgressCard extends ConsumerWidget {
                     Text(
                       'Prüfen',
                       style: AppTypography.label.copyWith(
-                        color: AppColors.navy,
+                        color: accent,
                         fontWeight: FontWeight.bold,
                         decoration: TextDecoration.underline,
                       ),
@@ -140,17 +220,17 @@ class ThresholdProgressCard extends ConsumerWidget {
                   ],
                 ),
               ),
-            ] else ...[
+            ] else if (hasAnyThreshold) ...[
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Icon(Icons.insights, size: 14, color: Colors.grey.shade500),
+                  Icon(Icons.insights, size: 14, color: secondaryText),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       'Tippen für Details, Vorschläge und geführte Feldtests.',
                       style: AppTypography.label.copyWith(
-                        color: Colors.grey.shade600,
+                        color: secondaryText,
                       ),
                     ),
                   ),
@@ -163,24 +243,43 @@ class ThresholdProgressCard extends ConsumerWidget {
     );
   }
 
+  /// Formatiert eine Schwimm-CSS in Sekunden pro 100 m als `m:ss /100m`.
   String _formatCss(double sec) {
-    final m = sec ~/ 60;
-    final s = (sec % 60).round();
-    return '$m:${s.toString().padLeft(2, '0')} /100m';
+    final totalSec = sec.round();
+    final m = totalSec ~/ 60;
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s /100m';
   }
 }
 
+/// Einzelne Kennzahlen-Spalte innerhalb der [ThresholdProgressCard].
 class _ThresholdItem extends StatelessWidget {
+  /// Kurzbezeichnung des Schwellenwerts.
   final String label;
+
+  /// Formatierter Zahlenwert oder `'—'`.
   final String value;
+
+  /// Zugehöriges Sport-/Kanal-Icon.
   final IconData icon;
+
+  /// Semantische Sport- oder Kanalfarbe.
   final Color color;
 
+  /// Primäre Textfarbe.
+  final Color primaryTextColor;
+
+  /// Sekundäre Textfarbe.
+  final Color secondaryTextColor;
+
+  /// Erstellt ein [_ThresholdItem].
   const _ThresholdItem({
     required this.label,
     required this.value,
     required this.icon,
     required this.color,
+    required this.primaryTextColor,
+    required this.secondaryTextColor,
   });
 
   @override
@@ -192,9 +291,10 @@ class _ThresholdItem extends StatelessWidget {
           children: [
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 4),
-            Text(label,
-                style:
-                    AppTypography.label.copyWith(color: Colors.grey.shade600),),
+            Text(
+              label,
+              style: AppTypography.label.copyWith(color: secondaryTextColor),
+            ),
           ],
         ),
         const SizedBox(height: 4),
@@ -202,7 +302,7 @@ class _ThresholdItem extends StatelessWidget {
           value,
           style: AppTypography.title.copyWith(
             fontWeight: FontWeight.bold,
-            color: AppColors.navy,
+            color: primaryTextColor,
           ),
         ),
       ],

@@ -1,3 +1,13 @@
+/**
+ * @file garmin.test.ts
+ * @description Automatisierte Unit- und Integrations-Tests für die Garmin-Connect-Schnittstelle:
+ * - Webhook (GET/HEAD Health-Ping, Push vs. OAuth-signierter Ping-Abruf, 1-Hz-Streams & Laps)
+ * - 90-Tage-Backfill in <= 30-Tage-Chunks
+ * - Manueller REST-Pull (`syncGarminActivitiesNow`) inkl. HTTP-429-Ratenlimit-Schutz
+ * - Legacy OAuth 1.0a Abbruch-/Cancel-Sicherheit sowie vollständiger OAuth 2.0 PKCE Flow
+ *   inkl. S256-Challenge, CSRF-State-Prüfung, `/user/id` & `/user/permissions` und Refresh-Token-Rotation.
+ */
+
 import {
   mapGarminSport,
   garminWebhook,
@@ -21,6 +31,14 @@ import {
   isValidGarminVerifier,
   normalizeGarminCallbackInput,
 } from "../import/garmin/auth";
+import {
+  buildGarminOAuth2AuthorizeUrl,
+  GARMIN_OAUTH2_AUTHORIZE_URL,
+  GARMIN_OAUTH2_TOKEN_URL,
+  GARMIN_WELLNESS_API_BASE,
+  generateGarminPkceSession,
+  getGarminRequestHeaders,
+} from "../import/garmin/oauth2Client";
 import * as admin from "firebase-admin";
 import axios from "axios";
 import * as crypto from "crypto";
@@ -676,6 +694,321 @@ describe("Garmin Webhook, 3x30d Backfill Chunking, Ping/Push & ActivityDetails S
         data: { reason: "cancelled" },
       });
       expect(setSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("5. Garmin OAuth 2.0 PKCE Flow, Token-Rotation & Permissions", () => {
+    it("erzeugt RFC-7636-konforme PKCE-S256-Parameter und baut die offizielle oauth2Confirm-URL", () => {
+      const pkce = generateGarminPkceSession();
+
+      // RFC 7636: code_verifier zwischen 43 und 128 URL-sicheren Zeichen
+      expect(pkce.codeVerifier.length).toBeGreaterThanOrEqual(43);
+      expect(pkce.codeVerifier.length).toBeLessThanOrEqual(128);
+      expect(pkce.codeVerifier).toMatch(/^[A-Za-z0-9_-]+$/);
+
+      // code_challenge muss exakt Base64URL(SHA-256(code_verifier)) entsprechen
+      const expectedChallenge = crypto
+        .createHash("sha256")
+        .update(pkce.codeVerifier)
+        .digest("base64url");
+      expect(pkce.codeChallenge).toBe(expectedChallenge);
+      expect(pkce.state.length).toBeGreaterThanOrEqual(24);
+
+      const authUrl = buildGarminOAuth2AuthorizeUrl({
+        clientId: "orbit_garmin_client_id",
+        redirectUri: GARMIN_CALLBACK_URL,
+        codeChallenge: pkce.codeChallenge,
+        state: pkce.state,
+      });
+
+      expect(authUrl.startsWith(GARMIN_OAUTH2_AUTHORIZE_URL)).toBe(true);
+      const parsed = new URL(authUrl);
+      expect(parsed.origin + parsed.pathname).toBe("https://connect.garmin.com/oauth2Confirm");
+      expect(parsed.searchParams.get("response_type")).toBe("code");
+      expect(parsed.searchParams.get("client_id")).toBe("orbit_garmin_client_id");
+      expect(parsed.searchParams.get("redirect_uri")).toBe(GARMIN_CALLBACK_URL);
+      expect(parsed.searchParams.get("code_challenge")).toBe(pkce.codeChallenge);
+      expect(parsed.searchParams.get("code_challenge_method")).toBe("S256");
+      expect(parsed.searchParams.get("state")).toBe(pkce.state);
+    });
+
+    it("garminAuthCallback tauscht OAuth2 code+state via PKCE ein und ruft /user/id sowie /user/permissions per Bearer ab", async () => {
+      jest.spyOn(garminConsumerKey, "value").mockReturnValue("oa2_client_id");
+      jest.spyOn(garminConsumerSecret, "value").mockReturnValue("oa2_client_secret");
+
+      const pkce = generateGarminPkceSession();
+      let savedPrivateIntegrations: Record<string, any> | null = null;
+      let savedIntegrationStatus: Record<string, any> | null = null;
+      let savedGarminUserMapping: Record<string, any> | null = null;
+      const tempDeleteSpy = jest.fn().mockResolvedValue(undefined);
+
+      const mockCollection = jest.fn((colName: string) => {
+        if (colName === "garminUsers") {
+          return {
+            doc: jest.fn(() => ({
+              set: jest.fn(async (data: Record<string, any>) => {
+                savedGarminUserMapping = data;
+              }),
+            })),
+          };
+        }
+        if (colName === "users") {
+          return {
+            doc: jest.fn(() => ({
+              collection: jest.fn((subCol: string) => ({
+                doc: jest.fn((docId: string) => {
+                  if (subCol === "private" && docId === "garminOAuthTemp") {
+                    return {
+                      get: jest.fn().mockResolvedValue({
+                        exists: true,
+                        data: () => ({
+                          version: "OAUTH2",
+                          state: pkce.state,
+                          codeVerifier: pkce.codeVerifier,
+                          redirectUri: GARMIN_CALLBACK_URL,
+                          expiresAtMs: Date.now() + 600_000,
+                        }),
+                      }),
+                      delete: tempDeleteSpy,
+                    };
+                  }
+                  if (subCol === "private" && docId === "integrations") {
+                    return {
+                      get: jest.fn().mockResolvedValue({
+                        exists: true,
+                        data: () => savedPrivateIntegrations || {},
+                      }),
+                      set: jest.fn(async (data: Record<string, any>) => {
+                        savedPrivateIntegrations = data;
+                      }),
+                    };
+                  }
+                  if (subCol === "private" && docId === "garminOAuth1") {
+                    return {
+                      delete: jest.fn().mockResolvedValue(undefined),
+                    };
+                  }
+                  // integrationStatus/garmin
+                  return {
+                    get: jest.fn().mockResolvedValue({
+                      exists: true,
+                      data: () => ({ state: "CONNECTING" }),
+                    }),
+                    set: jest.fn(async (data: Record<string, any>) => {
+                      savedIntegrationStatus = {
+                        ...(savedIntegrationStatus || {}),
+                        ...data,
+                      };
+                    }),
+                  };
+                }),
+              })),
+            })),
+          };
+        }
+        return { doc: jest.fn(() => ({})) };
+      });
+
+      jest.spyOn(admin, "firestore").mockReturnValue({ collection: mockCollection } as any);
+
+      // 1. Token-Exchange via POST an diauth.garmin.com
+      mockedAxios.post.mockResolvedValueOnce({
+        status: 200,
+        data: {
+          access_token: "oa2_access_tok_99",
+          refresh_token: "oa2_refresh_tok_99",
+          token_type: "Bearer",
+          expires_in: 86400,
+          refresh_token_expires_in: 7776000,
+          scope: "ACTIVITY_EXPORT HEALTH_EXPORT",
+        },
+      } as any);
+
+      // 2. GET /user/id, GET /user/permissions und anschließende 202-Backfill-Calls
+      mockedAxios.get.mockImplementation(async (url: string, config?: any) => {
+        if (url === `${GARMIN_WELLNESS_API_BASE}/user/id`) {
+          expect(config?.headers?.Authorization).toBe("Bearer oa2_access_tok_99");
+          return { status: 200, data: { userId: "garmin_oa2_uid_777" } } as any;
+        }
+        if (url === `${GARMIN_WELLNESS_API_BASE}/user/permissions`) {
+          expect(config?.headers?.Authorization).toBe("Bearer oa2_access_tok_99");
+          return {
+            status: 200,
+            data: ["ACTIVITY_EXPORT", "HEALTH_EXPORT"],
+          } as any;
+        }
+        // Backfill-Endpunkte akzeptieren Bearer-Header mit HTTP 202
+        expect(config?.headers?.Authorization).toBe("Bearer oa2_access_tok_99");
+        return { status: 202, data: "" } as any;
+      });
+
+      const result = await (garminAuthCallback as any).run({
+        auth: { uid: "orbit_athlete_oa2" },
+        data: {
+          code: "garmin_auth_code_xyz",
+          state: pkce.state,
+        },
+      });
+
+      expect(result).toEqual({
+        success: true,
+        garminUserId: "garmin_oa2_uid_777",
+        authVersion: "OAUTH2",
+        permissions: ["ACTIVITY_EXPORT", "HEALTH_EXPORT"],
+      });
+
+      // Prüfe PKCE-Code-Exchange-Body
+      expect(mockedAxios.post).toHaveBeenCalledWith(
+        GARMIN_OAUTH2_TOKEN_URL,
+        expect.stringContaining("grant_type=authorization_code"),
+        expect.any(Object)
+      );
+      const postedBody = mockedAxios.post.mock.calls[0][1] as string;
+      const bodyParams = new URLSearchParams(postedBody);
+      expect(bodyParams.get("code")).toBe("garmin_auth_code_xyz");
+      expect(bodyParams.get("code_verifier")).toBe(pkce.codeVerifier);
+      expect(bodyParams.get("redirect_uri")).toBe(GARMIN_CALLBACK_URL);
+
+      expect((savedPrivateIntegrations as Record<string, any> | null)?.garmin).toMatchObject({
+        version: "OAUTH2",
+        accessToken: "oa2_access_tok_99",
+        refreshToken: "oa2_refresh_tok_99",
+        garminUserId: "garmin_oa2_uid_777",
+        permissions: ["ACTIVITY_EXPORT", "HEALTH_EXPORT"],
+      });
+      expect(savedGarminUserMapping).toMatchObject({
+        uid: "orbit_athlete_oa2",
+        authVersion: "OAUTH2",
+      });
+      expect(savedIntegrationStatus).toMatchObject({
+        state: "CONNECTED",
+        provider: "GARMIN",
+        authVersion: "OAUTH2",
+        garminUserId: "garmin_oa2_uid_777",
+        permissions: ["ACTIVITY_EXPORT", "HEALTH_EXPORT"],
+      });
+      expect(tempDeleteSpy).toHaveBeenCalled();
+    });
+
+    it("garminAuthCallback lehnt OAuth2-Callbacks mit abweichendem CSRF-state strikt ab", async () => {
+      jest.spyOn(garminConsumerKey, "value").mockReturnValue("oa2_client_id");
+      jest.spyOn(garminConsumerSecret, "value").mockReturnValue("oa2_client_secret");
+
+      const mockCollection = jest.fn(() => ({
+        doc: jest.fn(() => ({
+          collection: jest.fn(() => ({
+            doc: jest.fn(() => ({
+              get: jest.fn().mockResolvedValue({
+                exists: true,
+                data: () => ({
+                  version: "OAUTH2",
+                  state: "expected_csrf_state_token_123456",
+                  codeVerifier: "verifier_secret_value_12345678901234567890123",
+                  redirectUri: GARMIN_CALLBACK_URL,
+                  expiresAtMs: Date.now() + 600_000,
+                }),
+              }),
+              delete: jest.fn().mockResolvedValue(undefined),
+              set: jest.fn().mockResolvedValue(undefined),
+            })),
+          })),
+        })),
+      }));
+
+      jest.spyOn(admin, "firestore").mockReturnValue({ collection: mockCollection } as any);
+
+      await expect(
+        (garminAuthCallback as any).run({
+          auth: { uid: "orbit_athlete_csrf" },
+          data: {
+            code: "valid_looking_auth_code",
+            state: "tampered_csrf_state_token_999999",
+          },
+        })
+      ).rejects.toThrow("Sicherheitsprüfung (OAuth 2.0 State) fehlgeschlagen");
+
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it("getGarminRequestHeaders erneuert abgelaufene Access-Tokens automatisch und persistiert das rotierende refresh_token", async () => {
+      let storedDoc: Record<string, any> = {
+        garmin: {
+          version: "OAUTH2",
+          accessToken: "expired_access_token_v1",
+          refreshToken: "initial_refresh_token_v1",
+          tokenType: "Bearer",
+          expiresAtMs: Date.now() - 60_000, // Bereits seit 1 Minute abgelaufen
+          refreshExpiresAtMs: Date.now() + 7_000_000_000,
+          garminUserId: "garmin_u_rot",
+        },
+      };
+
+      const privRefMock = {
+        get: jest.fn(async () => ({
+          exists: true,
+          data: () => storedDoc,
+        })),
+        set: jest.fn(async (update: Record<string, any>) => {
+          storedDoc = update;
+        }),
+      };
+
+      jest.spyOn(admin, "firestore").mockReturnValue({
+        collection: jest.fn(() => ({
+          doc: jest.fn(() => ({
+            collection: jest.fn(() => ({
+              doc: jest.fn(() => privRefMock),
+            })),
+          })),
+        })),
+        runTransaction: jest.fn(async (updateFn: (tx: any) => Promise<any>) => {
+          const tx = {
+            get: jest.fn(async () => ({
+              exists: true,
+              data: () => storedDoc,
+            })),
+            set: jest.fn((_ref: any, update: Record<string, any>) => {
+              storedDoc = update;
+            }),
+          };
+          return updateFn(tx);
+        }),
+      } as any);
+
+      mockedAxios.post.mockResolvedValueOnce({
+        status: 200,
+        data: {
+          access_token: "fresh_access_token_v2",
+          refresh_token: "rotated_refresh_token_v2",
+          token_type: "Bearer",
+          expires_in: 86400,
+          refresh_token_expires_in: 7776000,
+          scope: "ACTIVITY_EXPORT",
+        },
+      } as any);
+
+      const headers = await getGarminRequestHeaders(
+        "orbit_u_refresh",
+        {
+          url: `${GARMIN_WELLNESS_API_BASE}/activities`,
+          method: "GET",
+        },
+        { key: "oa2_client_id", secret: "oa2_client_secret" }
+      );
+
+      expect(headers).toEqual({
+        Authorization: "Bearer fresh_access_token_v2",
+      });
+
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      const refreshBody = new URLSearchParams(mockedAxios.post.mock.calls[0][1] as string);
+      expect(refreshBody.get("grant_type")).toBe("refresh_token");
+      expect(refreshBody.get("refresh_token")).toBe("initial_refresh_token_v1");
+
+      // Sowohl das neue access_token als auch das rotierte refresh_token müssen gespeichert sein
+      expect(storedDoc.garmin.accessToken).toBe("fresh_access_token_v2");
+      expect(storedDoc.garmin.refreshToken).toBe("rotated_refresh_token_v2");
+      expect(storedDoc.garmin.expiresAtMs).toBeGreaterThan(Date.now() + 80_000_000);
     });
   });
 });

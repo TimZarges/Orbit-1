@@ -63,7 +63,7 @@ export const onMessageCreated = onDocumentCreated(
       type: msgData.type ?? "TEXT",
     };
 
-    // 2. Chat-Dokument transaktional aktualisieren
+    // 2. Chat-Dokument aktualisieren
     await chatRef.set(
       {
         lastMessage: lastMsgSummary,
@@ -74,6 +74,14 @@ export const onMessageCreated = onDocumentCreated(
       },
       { merge: true }
     );
+
+    // DSGVO-Schutz: Falls der Chat oder die Verknüpfung widerrufen (`REVOKED`) wurde, keine Mitteilungen/Pushes senden
+    if (
+      chatData.status === "REVOKED" ||
+      (athleteId && coachId && !(await isCoachLinkActive(db, athleteId, coachId)))
+    ) {
+      return;
+    }
 
     // 3. In-App-Mitteilung (`CHAT_MESSAGE`) für Empfänger schreiben (Phase 2.6)
     try {
@@ -291,11 +299,15 @@ export async function sendChatPushNotification(
     return; // Chat-Benachrichtigungen vom Nutzer deaktiviert
   }
 
-  // Ruhezeiten prüfen (unterstützt sowohl V2 `start`/`end` als auch Legacy `from`/`to`)
+  // Ruhezeiten prüfen (unterstützt V2 `start`/`end` & Legacy `from`/`to` in Nutzer-Zeitzone bzw. Europe/Berlin)
   const quietHours = recipientData.settings?.quietHours;
   const quietFrom = quietHours?.start ?? quietHours?.from;
   const quietTo = quietHours?.end ?? quietHours?.to;
-  if (quietHours && quietHours.enabled !== false && isQuietTime(quietFrom, quietTo)) {
+  const userTz =
+    typeof recipientData.profile?.timezone === "string" && recipientData.profile.timezone.trim().length > 0
+      ? recipientData.profile.timezone.trim()
+      : "Europe/Berlin";
+  if (quietHours && quietHours.enabled !== false && isQuietTime(quietFrom, quietTo, new Date(), userTz)) {
     return; // Aktuell in Ruhezeit -> Push unterdrücken (Nachricht bleibt im Chat)
   }
 
@@ -372,22 +384,54 @@ export async function sendChatPushNotification(
 }
 
 /**
- * Prüft, ob die aktuelle Server-/Lokalzeit innerhalb der definierten Ruhezeit liegt.
+ * Prüft, ob ein Zeitpunkt `now` innerhalb der definierten Ruhezeit (`fromStr`..`toStr`) liegt.
+ * Nutzt optional eine IANA-Zeitzone (z. B. `"Europe/Berlin"`), damit Cloud-Functions-Instanzen
+ * in UTC deutsche Ruhezeiten nicht um 1–2 Stunden verschieben; ohne `timeZone` wird die lokale
+ * Zeit des übergebenen `Date`-Objekts genutzt (abwärtskompatibel für bestehende Unit-Tests).
  */
-export function isQuietTime(fromStr?: string, toStr?: string, now = new Date()): boolean {
+export function isQuietTime(
+  fromStr?: string,
+  toStr?: string,
+  now = new Date(),
+  timeZone?: string
+): boolean {
   if (!fromStr || !toStr) return false;
 
   const [fromH, fromM] = fromStr.split(":").map(Number);
   const [toH, toM] = toStr.split(":").map(Number);
+  if (Number.isNaN(fromH) || Number.isNaN(fromM) || Number.isNaN(toH) || Number.isNaN(toM)) {
+    return false;
+  }
 
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  let hours = now.getHours();
+  let minutes = now.getMinutes();
+
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone,
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(now);
+      const hPart = Number(parts.find((p) => p.type === "hour")?.value);
+      const mPart = Number(parts.find((p) => p.type === "minute")?.value);
+      if (!Number.isNaN(hPart) && !Number.isNaN(mPart)) {
+        hours = hPart === 24 ? 0 : hPart;
+        minutes = mPart;
+      }
+    } catch (_) {
+      // Fallback auf Date-Instanz bei ungültigem Zeitzonen-String
+    }
+  }
+
+  const currentMinutes = hours * 60 + minutes;
   const fromMinutes = fromH * 60 + fromM;
   const toMinutes = toH * 60 + toM;
 
   if (fromMinutes <= toMinutes) {
     return currentMinutes >= fromMinutes && currentMinutes <= toMinutes;
-  } else {
-    // Geht über Mitternacht (z. B. 22:00 bis 07:00)
-    return currentMinutes >= fromMinutes || currentMinutes <= toMinutes;
   }
+  // Geht über Mitternacht (z. B. 22:00 bis 07:00)
+  return currentMinutes >= fromMinutes || currentMinutes <= toMinutes;
 }

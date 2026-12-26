@@ -61,6 +61,8 @@ class ActivitySharePickerSheet extends StatefulWidget {
   }
 
   /// Öffnet das Sheet für absolvierte Aktivitäten und geplante Trainingseinheiten.
+  ///
+  /// Begrenzt die maximale Breite am Desktop/Web auf `560px` für eine aufgeräumte Darstellung.
   static Future<ChatTrainingShareSelection?> showTrainingPicker(
     BuildContext context,
     String athleteId, {
@@ -69,6 +71,7 @@ class ActivitySharePickerSheet extends StatefulWidget {
     return showModalBottomSheet<ChatTrainingShareSelection>(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
       backgroundColor: Colors.transparent,
       builder: (ctx) => ActivitySharePickerSheet(
         athleteId: athleteId,

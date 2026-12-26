@@ -271,25 +271,14 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
     }
   }
 
-  /// Schreibt die Titeländerung asynchron in Firestore.
+  /// Schreibt die Titeländerung asynchron in das kanonische Top-Level-Dokument `activities/{id}`.
   Future<void> _persistTitleChange(String newTitle) async {
     try {
       if (widget.activity.id.isNotEmpty) {
-        final batch = FirebaseFirestore.instance.batch();
-        final actRef = FirebaseFirestore.instance
+        await FirebaseFirestore.instance
             .collection('activities')
-            .doc(widget.activity.id);
-        batch.update(actRef, {'title': newTitle});
-
-        if (widget.activity.athleteId.isNotEmpty) {
-          final userActRef = FirebaseFirestore.instance
-              .collection('users')
-              .doc(widget.activity.athleteId)
-              .collection('activities')
-              .doc(widget.activity.id);
-          batch.update(userActRef, {'title': newTitle});
-        }
-        await batch.commit();
+            .doc(widget.activity.id)
+            .update({'title': newTitle});
       }
     } catch (e) {
       debugPrint('Hinweis: Lokale Titelaktualisierung aktiv (Firestore: $e)');

@@ -111,6 +111,38 @@ class WorkoutCard extends StatelessWidget {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
+                            if (workout.templateCode != null &&
+                                workout.templateCode!.trim().isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                key: Key(
+                                  'workout_card_code_${workout.id}',
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryAccent(isDark: isDark)
+                                      .withValues(alpha: isDark ? 0.18 : 0.10),
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color:
+                                        AppColors.primaryAccent(isDark: isDark)
+                                            .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: Text(
+                                  workout.templateCode!.trim(),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color:
+                                        AppColors.primaryAccent(isDark: isDark),
+                                  ),
+                                ),
+                              ),
+                            ],
                             if (showDate) ...[
                               const SizedBox(width: 8),
                               Text(
@@ -255,12 +287,17 @@ class WorkoutCard extends StatelessWidget {
 
     if (workout.structure != null) {
       try {
-        final struct = WorkoutStructure.migrateStructure(workout.structure!);
+        final raw = workout.structure!;
+        final normalized = raw.containsKey('schemaVersion')
+            ? raw
+            : <String, dynamic>{'schemaVersion': 1, ...raw};
+        final struct = WorkoutStructure.migrateStructure(normalized);
         return ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: WorkoutProfileChart(
             structure: struct,
-            height: 22,
+            height: 24,
+            showLabels: false,
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           ),
         );

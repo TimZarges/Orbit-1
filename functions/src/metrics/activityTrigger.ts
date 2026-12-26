@@ -87,20 +87,16 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
     quality = "COMPLETE";
   } else if (sport === "BIKE") {
     if (data.summary?.avgPowerW && data.summary.avgPowerW > 0) {
-      // Wenn keine Sekunden-Streams direkt im Doc liegen, Annäherung über AvgPower / NP
+      // Wenn keine Sekunden-Streams direkt im Doc liegen, Berechnung über gemessene NP bzw. AvgPower
       const avgW = data.summary.avgPowerW;
-      calculatedNp = data.summary.normalizedPowerW || Math.round(avgW * 1.05);
+      calculatedNp = data.summary.normalizedPowerW || avgW;
       calculatedIf = Number((calculatedNp / athleteFtp).toFixed(3));
       calculatedTss = Number(((durationSec * calculatedNp * calculatedIf) / (athleteFtp * 3600) * 100).toFixed(1));
       quality = "COMPLETE";
-
-      const mmp: Record<string, number> = {
-        "5": Math.round(avgW * 1.5),
-        "60": Math.round(avgW * 1.25),
-        "300": Math.round(avgW * 1.1),
-        "1200": avgW,
-      };
-      await updateSportBests(uid, sport, mmp);
+      // Gemäß Regel 8.3 keine erfundenen MMP-Multiplikatoren (1.5x / 1.25x) ohne echten 1-Hz-Power-Stream schreiben
+      if (data.metrics?.mmp && typeof data.metrics.mmp === "object") {
+        await updateSportBests(uid, sport, data.metrics.mmp);
+      }
     } else if (explicitNoHr) {
       // Ohne Leistung und ohne Puls niemals Belastung 0 vortäuschen
       calculatedTss = null;
@@ -167,8 +163,22 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
   // Tägliche Aggregation für den Kalendertag aktualisieren
   await updateAggregates(uid, data.localDate);
 
-  // Push- & In-App-Benachrichtigung: Aktivitäts-Analyse fertig (bei BULK_UPLOAD gedrosselt gegen Benachrichtigungs-Sturm)
-  const isBulkUpload = data.source === "BULK_UPLOAD";
+  // Coach-Dashboard nach Abschluss der Metrik- & PMC-Berechnung synchronisieren
+  const activeCoachId = data.coachId as string | undefined;
+  if (activeCoachId && activeCoachId !== uid) {
+    try {
+      const { syncCoachDashboardAthlete } = await import("../coach/dashboard");
+      await syncCoachDashboardAthlete(activeCoachId, uid);
+    } catch (_) {
+      // Dashboard-Sync blockiert niemals die Metrik-Pipeline
+    }
+  }
+
+  // Push- & In-App-Benachrichtigung: Aktivitäts-Analyse fertig (bei Bulk-Upload gedrosselt gegen Benachrichtigungs-Sturm)
+  const isBulkUpload =
+    data.source === "BULK_UPLOAD" ||
+    Boolean(data.importJobId) ||
+    String(event.params.activityId || "").startsWith("bulk_");
   if (!isBulkUpload) {
     try {
       const {
@@ -260,6 +270,10 @@ export async function updateAggregates(uid: string, localDate?: string) {
 
     let ctl = 0;
     let atl = 0;
+    const pendingWrites: Array<{
+      ref: FirebaseFirestore.DocumentReference;
+      payload: Record<string, unknown>;
+    }> = [];
 
     for (let cur = new Date(startObj.getTime()); cur <= endObj; cur.setUTCDate(cur.getUTCDate() + 1)) {
       const curStr = cur.toISOString().split("T")[0];
@@ -271,28 +285,43 @@ export async function updateAggregates(uid: string, localDate?: string) {
       const tsb = ctl - atl;
 
       if (dayTss > 0 || cur >= cutoffObj || curStr === localDate || curStr === todayStr) {
-        await db.collection("users").doc(uid)
-          .collection("aggregates")
-          .doc(curStr)
-          .set({
+        pendingWrites.push({
+          ref: db.collection("users").doc(uid).collection("aggregates").doc(curStr),
+          payload: {
             dailyLoad: Math.round(dayTss),
             ctl: Number(ctl.toFixed(1)),
             atl: Number(atl.toFixed(1)),
             tsb: Number(tsb.toFixed(1)),
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
             metricsVersion: "1",
-          }, { merge: true });
+          },
+        });
       }
 
       if (dayTss > 0 || curStr === localDate || curStr === todayStr) {
-        await db.collection("users").doc(uid)
-          .collection("dailyMetrics")
-          .doc(curStr)
-          .set({
+        pendingWrites.push({
+          ref: db.collection("users").doc(uid).collection("dailyMetrics").doc(curStr),
+          payload: {
             date: curStr,
             activitiesTss: Math.round(dayTss),
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          }, { merge: true });
+          },
+        });
+      }
+    }
+
+    // Gebündelt in 400er-WriteBatches committen (mit Fallback für einfache Mocks ohne db.batch)
+    if (typeof db.batch === "function") {
+      for (let i = 0; i < pendingWrites.length; i += 400) {
+        const batch = db.batch();
+        for (const w of pendingWrites.slice(i, i + 400)) {
+          batch.set(w.ref, w.payload, { merge: true });
+        }
+        await batch.commit();
+      }
+    } else {
+      for (const w of pendingWrites) {
+        await w.ref.set(w.payload, { merge: true });
       }
     }
 

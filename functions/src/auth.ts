@@ -7,12 +7,14 @@
 
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
-import axios from "axios";
 import {
   garminConsumerKey,
   garminConsumerSecret,
-  getOAuthClient,
 } from "./import/garmin/backfill";
+import {
+  callGarminDeregisterEndpoint,
+  hasValidGarminCredentials,
+} from "./import/garmin/oauth2Client";
 import { claimCoachInvitesForAthlete } from "./coach";
 
 if (!admin.apps.length) {
@@ -185,10 +187,7 @@ export async function deregisterGarminUserIfConnected(
   const legacyData = legacySnap.data();
   const statusData = statusSnap.data();
 
-  const oauthToken: string | undefined =
-    privateGarmin?.oauthToken || legacyData?.oauthToken;
-  const oauthTokenSecret: string | undefined =
-    privateGarmin?.oauthTokenSecret || legacyData?.oauthTokenSecret;
+  const combinedCreds = privateGarmin || legacyData;
 
   const garminIds = new Set<string>();
   for (const candidate of [
@@ -202,27 +201,13 @@ export async function deregisterGarminUserIfConnected(
   }
 
   let attemptedApiDeregister = false;
-  if (oauthToken && oauthTokenSecret) {
+  if (hasValidGarminCredentials(combinedCreds)) {
     attemptedApiDeregister = true;
     try {
       const key = consumerCreds?.key ?? garminConsumerKey.value();
       const secret = consumerCreds?.secret ?? garminConsumerSecret.value();
       if (key && secret) {
-        const oauth = getOAuthClient(key, secret);
-        const deregisterReq = {
-          url: "https://apis.garmin.com/wellness-api/rest/user/registration",
-          method: "DELETE",
-        };
-        const authHeader = oauth.toHeader(
-          oauth.authorize(deregisterReq, {
-            key: oauthToken,
-            secret: oauthTokenSecret,
-          })
-        );
-        await axios.delete(deregisterReq.url, {
-          headers: authHeader,
-          timeout: 5000,
-        });
+        await callGarminDeregisterEndpoint(uid, combinedCreds, { key, secret });
       }
     } catch (garminErr) {
       // Externer Garmin-Fehler darf das Recht auf Löschung (Art. 17 DSGVO) nie blockieren
@@ -236,6 +221,8 @@ export async function deregisterGarminUserIfConnected(
   // Alle gefundenen garminUsers-Mappings sowie Token-/Integrations-Dokumente löschen
   const cleanupOps: Array<Promise<unknown>> = [
     deleteQueryInBatches(db.collection("garminUsers").where("uid", "==", uid)),
+    userRef.collection("private").doc("garminOAuthTemp").delete().catch(() => undefined),
+    userRef.collection("private").doc("garminOAuth1").delete().catch(() => undefined),
   ];
   for (const gId of garminIds) {
     cleanupOps.push(db.collection("garminUsers").doc(gId).delete());
@@ -439,6 +426,9 @@ export function sanitizeExportValue(value: unknown): unknown {
     "accesstoken",
     "accesstokensecret",
     "refreshtoken",
+    "codeverifier",
+    "code_verifier",
+    "clientsecret",
     "tokensecret",
     "consumersecret",
     "garminsecrets",

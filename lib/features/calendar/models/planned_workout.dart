@@ -60,6 +60,9 @@ class PlannedWorkout {
   /// Vorlagen-ID, falls aus Vorlage erstellt.
   final String? templateId;
 
+  /// Optionaler Einheits-Kurzcode aus der Vorlagen-Datenbank (z. B. `"R 14"` oder `"L 27"`).
+  final String? templateCode;
+
   /// Zeitstempel der Erstellung.
   final DateTime? createdAt;
 
@@ -86,6 +89,7 @@ class PlannedWorkout {
     this.activityId,
     this.completedActivityId,
     this.templateId,
+    this.templateCode,
     this.createdAt,
     this.updatedAt,
   });
@@ -175,6 +179,7 @@ class PlannedWorkout {
       completedActivityId: (map['completedActivityId'] as String?) ??
           (map['activityId'] as String?),
       templateId: map['templateId'] as String?,
+      templateCode: map['templateCode'] as String?,
       createdAt: created,
       updatedAt: updated,
     );
@@ -203,6 +208,8 @@ class PlannedWorkout {
       'activityId': effectiveLinkedId,
       'completedActivityId': effectiveLinkedId,
       'templateId': templateId,
+      if (templateCode != null && templateCode!.trim().isNotEmpty)
+        'templateCode': templateCode!.trim(),
       'createdAt': createdAt != null
           ? Timestamp.fromDate(createdAt!)
           : FieldValue.serverTimestamp(),
@@ -230,6 +237,7 @@ class PlannedWorkout {
     String? activityId,
     String? completedActivityId,
     String? templateId,
+    String? templateCode,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -253,6 +261,7 @@ class PlannedWorkout {
       activityId: activityId ?? this.activityId,
       completedActivityId: completedActivityId ?? this.completedActivityId,
       templateId: templateId ?? this.templateId,
+      templateCode: templateCode ?? this.templateCode,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

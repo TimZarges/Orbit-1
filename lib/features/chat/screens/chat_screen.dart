@@ -1,8 +1,9 @@
 /// Datei-Header: `lib/features/chat/screens/chat_screen.dart`
 /// Zweck: Haupt-Bildschirm für den 1:1-Chat zwischen aktiv verbundenem Coach
-/// und Athleten mit Echtzeit-Stream, Zeitstempeln (`dd.mm.yy • 24h`), Teilen
-/// absolvierter Aktivitäten & geplanter Einheiten und direktem Deep-Link in
-/// `V2ActivityDetailCockpitScreen` bzw. `WorkoutDetailSheet` (ORBIT V2.0.0 Phase 2.6).
+/// und Athleten mit Echtzeit-Stream, Live-Gelesen-Quittierung, dynamischer
+/// Scroll-Pagination (`+50`), Teilen absolvierter Aktivitäten & geplanter Einheiten
+/// (inkl. Begleittext), Desktop-Einbettungsmodus (`isEmbedded`) und direktem Deep-Link
+/// in `V2ActivityDetailCockpitScreen` bzw. `WorkoutDetailSheet` (ORBIT V2.0.0 Phase 2.6).
 /// Architektur-Einordnung: Präsentationsschicht (`lib/features/chat/screens/`).
 library;
 
@@ -24,6 +25,13 @@ import '../providers/chat_providers.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/chat_input_bar.dart';
 
+/// Paginierter Stream-Provider für Nachrichten einer Konversation mit variablem `limit`.
+final _paginatedMessagesProvider = StreamProvider.autoDispose
+    .family<List<ChatMessage>, ({String chatId, int limit})>((ref, args) {
+  final repo = ref.watch(chatRepositoryProvider);
+  return repo.watchMessages(args.chatId, limit: args.limit);
+});
+
 /// Haupt-Bildschirm für eine 1:1-Konversation zwischen Athlet und Coach.
 class ChatScreen extends ConsumerStatefulWidget {
   /// Firestore-Chat-ID (`{athleteId}_{coachId}`).
@@ -34,6 +42,10 @@ class ChatScreen extends ConsumerStatefulWidget {
 
   /// Anzeigename des Gesprächspartners.
   final String otherUserName;
+
+  /// Gibt an, ob der Chat rechts in der Desktop-Split-View (`>= 900px`) eingebettet ist
+  /// (blendet den doppelten Zurück-Button in der Detail-AppBar aus).
+  final bool isEmbedded;
 
   /// Optional injizierte Nachrichtenliste für automatisierte Widget-Tests.
   final List<ChatMessage>? messagesOverride;
@@ -59,6 +71,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     required this.chatId,
     this.athleteId,
     this.otherUserName = 'Coach',
+    this.isEmbedded = false,
     this.messagesOverride,
     this.isRevokedOverride,
     this.currentUidOverride,
@@ -71,26 +84,71 @@ class ChatScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
-/// Zustandsklasse für [ChatScreen] mit sauberem `dispose()` des ScrollControllers.
+/// Zustandsklasse für [ChatScreen] mit Scroll-Pagination, Live-Read-Receipts und `dispose()`.
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final ScrollController _scrollController = ScrollController();
+
+  /// Aktuelles Nachrichtenlimit für die rückwärts scrollende Historie (Start `50`, Schritt `+50`).
+  int _messageLimit = 50;
+
+  /// Zuletzt geladene Nachrichtenanzahl zur Vermeidung unnötiger Limit-Erhöhungen.
+  int _lastLoadedMessageCount = 0;
+
+  /// Zuletzt ausgelöste Paginierungs-Schwelle gegen doppeltes Feuern während des Nachladens.
+  int _paginatedAtLimit = 0;
+
+  /// ID der neuesten bereits als gelesen quittierten Fremdnachricht.
+  String? _lastMarkedForeignMessageId;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     if (widget.messagesOverride == null) {
       _markRead();
     }
   }
 
   @override
+  void didUpdateWidget(covariant ChatScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chatId != widget.chatId) {
+      _messageLimit = 50;
+      _lastLoadedMessageCount = 0;
+      _paginatedAtLimit = 0;
+      _lastMarkedForeignMessageId = null;
+      if (widget.messagesOverride == null) {
+        _markRead();
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
   }
 
+  /// Erhöht `_messageLimit` dynamisch um `+50`, sobald im `reverse: true`-`ListView`
+  /// nahe ans obere Ende (ältere Nachrichten) gescrollt wird.
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.maxScrollExtent > 0 &&
+        pos.pixels >= pos.maxScrollExtent - 160 &&
+        _lastLoadedMessageCount >= _messageLimit &&
+        _paginatedAtLimit != _messageLimit) {
+      _paginatedAtLimit = _messageLimit;
+      setState(() {
+        _messageLimit += 50;
+      });
+    }
+  }
+
   /// Markiert den Chat für den aktuellen Nutzer als gelesen.
   void _markRead() {
+    if (Firebase.apps.isEmpty) return;
     final uid =
         widget.currentUidOverride ?? FirebaseAuth.instance.currentUser?.uid;
     if (uid != null && uid.isNotEmpty) {
@@ -144,6 +202,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       key: const Key('v2_chat_screen'),
       backgroundColor: AppColors.scaffoldBg(isDark: isDark),
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.isEmbedded,
         backgroundColor: cardBg,
         foregroundColor: primaryText,
         elevation: 0,
@@ -195,7 +254,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         children: [
           Divider(height: 1, color: AppColors.cardBorderFor(isDark: isDark)),
 
-          // Nachrichtenliste (Test-Override oder Echtzeit-Stream)
+          // Nachrichtenliste (Test-Override oder paginierter Echtzeit-Stream)
           Expanded(
             child: widget.messagesOverride != null
                 ? _buildMessageList(
@@ -206,7 +265,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     subtleBg: subtleBg,
                     secondaryText: secondaryText,
                   )
-                : ref.watch(messagesProvider(widget.chatId)).when(
+                : ref
+                    .watch(
+                      _paginatedMessagesProvider(
+                        (chatId: widget.chatId, limit: _messageLimit),
+                      ),
+                    )
+                    .when(
                       data: (messages) => _buildMessageList(
                         messages,
                         currentUid: currentUid,
@@ -229,7 +294,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     ),
           ),
 
-          // Eingabeleiste
+          // Eingabeleiste inkl. Einheits-Vorschau + Begleittext
           ChatInputBar(
             athleteId: resolvedAthleteId,
             isRevoked: isRevoked,
@@ -237,13 +302,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onSendText: _handleSendText,
             onShareActivity: _handleShareActivity,
             onSharePlannedWorkout: _handleSharePlannedWorkout,
+            onShareActivityWithText: _handleShareActivity,
+            onSharePlannedWorkoutWithText: _handleSharePlannedWorkout,
           ),
         ],
       ),
     );
   }
 
-  /// Rendert die Nachrichtenliste inkl. Datumstrenner im Format `dd.mm.yy`.
+  /// Rendert die Nachrichtenliste inkl. Live-Read-Receipts und Datumstrenner (`dd.mm.yy`).
   Widget _buildMessageList(
     List<ChatMessage> messages, {
     required String currentUid,
@@ -252,6 +319,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     required Color subtleBg,
     required Color secondaryText,
   }) {
+    _lastLoadedMessageCount = messages.length;
+
+    // Live Read-Receipts: Trifft während des geöffneten Chats eine neue fremde Nachricht ein,
+    // wird der Gelesen-Zeitstempel nach dem Frame aktualisiert.
+    if (widget.messagesOverride == null && currentUid.isNotEmpty) {
+      ChatMessage? newestForeign;
+      for (final msg in messages) {
+        if (msg.senderId.isNotEmpty && msg.senderId != currentUid) {
+          newestForeign = msg;
+          break;
+        }
+      }
+      if (newestForeign != null &&
+          newestForeign.id != _lastMarkedForeignMessageId) {
+        _lastMarkedForeignMessageId = newestForeign.id;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _markRead();
+          }
+        });
+      }
+    }
+
     if (messages.isEmpty) {
       return Center(
         child: Padding(
@@ -362,16 +452,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  /// Sendet eine eingebettete absolvierte Aktivität.
-  Future<void> _handleShareActivity(ActivityShareSnapshot snapshot) async {
+  /// Sendet eine eingebettete absolvierte Aktivität (optional gemeinsam mit Begleittext).
+  Future<void> _handleShareActivity(
+    ActivityShareSnapshot snapshot, [
+    String? text,
+  ]) async {
     final currentUid = widget.currentUidOverride ??
         FirebaseAuth.instance.currentUser?.uid ??
         '';
+    final cleanText =
+        (text != null && text.trim().isNotEmpty) ? text.trim() : null;
     try {
       await ref.read(chatRepositoryProvider).sendMessage(
             chatId: widget.chatId,
             senderId: currentUid,
             type: MessageType.activityShare,
+            text: cleanText,
             attachedActivityId: snapshot.activityId,
             activityShare: snapshot,
           );
@@ -380,18 +476,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  /// Sendet eine eingebettete geplante Trainingseinheit.
+  /// Sendet eine eingebettete geplante Trainingseinheit (optional gemeinsam mit Begleittext).
   Future<void> _handleSharePlannedWorkout(
-    PlannedWorkoutShareSnapshot snapshot,
-  ) async {
+    PlannedWorkoutShareSnapshot snapshot, [
+    String? text,
+  ]) async {
     final currentUid = widget.currentUidOverride ??
         FirebaseAuth.instance.currentUser?.uid ??
         '';
+    final cleanText =
+        (text != null && text.trim().isNotEmpty) ? text.trim() : null;
     try {
       await ref.read(chatRepositoryProvider).sendMessage(
             chatId: widget.chatId,
             senderId: currentUid,
             type: MessageType.workoutShare,
+            text: cleanText,
             attachedPlannedWorkoutId: snapshot.plannedWorkoutId,
             plannedWorkoutShare: snapshot,
           );
@@ -426,22 +526,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   /// Lädt beim Tipp auf eine geplante Einheits-Karte das Dokument und öffnet [WorkoutDetailSheet].
+  /// Existiert das Dokument nicht mehr, wird ein lokalisierter Hinweis angezeigt.
   Future<void> _openPlannedWorkoutDetail(String workoutId) async {
     if (widget.onPlannedWorkoutTapOverride != null) {
       widget.onPlannedWorkoutTapOverride!(workoutId);
       return;
     }
+    final isEn = ref.read(settingsControllerProvider).languageCode == 'en';
     try {
       final doc = await FirebaseFirestore.instance
           .collection('plannedWorkouts')
           .doc(workoutId)
           .get();
-      if (!doc.exists || !mounted) return;
+      if (!mounted) return;
+      if (!doc.exists) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? 'This planned workout no longer exists.'
+                  : 'Diese geplante Einheit existiert nicht mehr.',
+            ),
+          ),
+        );
+        return;
+      }
       final workout = PlannedWorkout.fromDocument(doc);
       showWorkoutDetailSheet(context, workout);
-    } catch (_) {
+    } catch (e) {
+      debugPrint(
+        'ChatScreen._openPlannedWorkoutDetail fehlgeschlagen: ${e.runtimeType}',
+      );
       if (mounted) {
-        await context.push('/calendar');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? 'Planned workout could not be opened.'
+                  : 'Geplante Einheit konnte nicht geöffnet werden.',
+            ),
+          ),
+        );
       }
     }
   }

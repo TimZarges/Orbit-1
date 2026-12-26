@@ -1,3 +1,9 @@
+/// Datei-Header: `lib/features/analysis/widgets/weekly_load_trend_chart.dart`
+/// Zweck: 8-Wochen-Belastungstrend als performantes Balkendiagramm mit Durchschnittslinie
+/// und strikter `COLOR_SYSTEM_V1.md`-Unterstützung für Light & Dark Mode.
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/analysis/widgets/`).
+library;
+
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
@@ -5,10 +11,19 @@ import '../../../core/design/app_typography.dart';
 import '../domain/aggregates_calculator.dart';
 
 /// 8-Wochen-Belastungstrend als performantes Balkendiagramm.
+///
+/// Was: Stellt die wöchentliche Trainingsbelastung (ORBIT Load) der letzten 8 Wochen
+/// samt Mittelwert-Linie und Klartext-Zusammenfassung dar.
+/// Warum: Nutzt dynamische `isDark`-Tokens (`AppColors.cardBg`, `AppColors.subtleSurface`,
+/// `AppColors.primaryAccent`) statt hartcodierter Light-Farben.
 class WeeklyLoadTrendChart extends StatelessWidget {
+  /// Wöchentliche Belastungspunkte der letzten 8 Kalenderwochen.
   final List<WeeklyLoadTrendPoint> points;
+
+  /// Verständliche Textzusammenfassung der Belastungsentwicklung.
   final String trendDescription;
 
+  /// Erstellt den [WeeklyLoadTrendChart].
   const WeeklyLoadTrendChart({
     super.key,
     required this.points,
@@ -21,6 +36,14 @@ class WeeklyLoadTrendChart extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+
     final maxLoad = points.map((p) => p.totalLoad).fold(0.0, max);
     final avgLoad =
         points.fold(0.0, (sum, p) => sum + p.totalLoad) / points.length;
@@ -31,16 +54,9 @@ class WeeklyLoadTrendChart extends StatelessWidget {
           '8-Wochen-Belastungstrend: $trendDescription. Durchschnittliche Wochenbelastung: ${avgLoad.round()} Load.',
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: borderColor),
         ),
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -52,19 +68,18 @@ class WeeklyLoadTrendChart extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.show_chart, size: 20, color: AppColors.navy),
+                    Icon(Icons.show_chart, size: 20, color: accent),
                     const SizedBox(width: 8),
                     Text(
                       '8-Wochen-Trend',
-                      style:
-                          AppTypography.title.copyWith(color: AppColors.navy),
+                      style: AppTypography.title.copyWith(color: primaryText),
                     ),
                   ],
                 ),
                 Text(
                   'Ø ${avgLoad.round()} Load',
                   style: AppTypography.label.copyWith(
-                    color: Colors.grey.shade600,
+                    color: secondaryText,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -72,17 +87,25 @@ class WeeklyLoadTrendChart extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // Balkendiagramm
+            // Balkendiagramm gekapselt in RepaintBoundary
             SizedBox(
               height: 140,
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  return CustomPaint(
-                    size: Size(constraints.maxWidth, 140),
-                    painter: _WeeklyTrendPainter(
-                      points: points,
-                      maxLoad: maxLoad > 0 ? maxLoad * 1.15 : 100.0,
-                      avgLoad: avgLoad,
+                  return RepaintBoundary(
+                    child: CustomPaint(
+                      size: Size(constraints.maxWidth, 140),
+                      painter: _WeeklyTrendPainter(
+                        points: points,
+                        maxLoad: maxLoad > 0 ? maxLoad * 1.15 : 100.0,
+                        avgLoad: avgLoad,
+                        activeBarColor: accent,
+                        inactiveBarColor:
+                            accent.withValues(alpha: isDark ? 0.45 : 0.62),
+                        primaryTextColor: primaryText,
+                        secondaryTextColor: secondaryText,
+                        avgLineColor: secondaryText.withValues(alpha: 0.55),
+                      ),
                     ),
                   );
                 },
@@ -90,22 +113,23 @@ class WeeklyLoadTrendChart extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Zugängliche Textzusammenfassung
+            // Zugängliche Textzusammenfassung auf subtiler Sekundärfläche
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.techGrey,
+                color: subtleBg,
                 borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: borderColor),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.trending_up, size: 16, color: AppColors.navy),
+                  Icon(Icons.trending_up, size: 16, color: accent),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       trendDescription,
                       style: AppTypography.label.copyWith(
-                        color: AppColors.navy,
+                        color: primaryText,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -120,47 +144,76 @@ class WeeklyLoadTrendChart extends StatelessWidget {
   }
 }
 
+/// CustomPainter für die 8 Wochenbalken samt gestrichelter Durchschnittslinie.
 class _WeeklyTrendPainter extends CustomPainter {
+  /// Wöchentliche Belastungsdaten.
   final List<WeeklyLoadTrendPoint> points;
+
+  /// Obere Y-Skalierungsgrenze.
   final double maxLoad;
+
+  /// Durchschnittlicher Wochen-Load.
   final double avgLoad;
 
+  /// Akzentfarbe für die aktuelle Woche (`#001F47` Light / `#CDFB17` Dark).
+  final Color activeBarColor;
+
+  /// Abgestufte Balkenfarbe für vergangene Wochen.
+  final Color inactiveBarColor;
+
+  /// Primäre Textfarbe für Hervorhebungen.
+  final Color primaryTextColor;
+
+  /// Sekundäre Textfarbe für Achsenbeschriftungen.
+  final Color secondaryTextColor;
+
+  /// Farbe der gestrichelten Durchschnittslinie.
+  final Color avgLineColor;
+
+  /// Erstellt den [_WeeklyTrendPainter].
   _WeeklyTrendPainter({
     required this.points,
     required this.maxLoad,
     required this.avgLoad,
+    required this.activeBarColor,
+    required this.inactiveBarColor,
+    required this.primaryTextColor,
+    required this.secondaryTextColor,
+    required this.avgLineColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (points.isEmpty) return;
+    if (points.isEmpty || size.width <= 0 || size.height <= 24) return;
 
     final n = points.length;
-    final chartHeight = size.height - 24; // Platz für Beschriftung unten
+    final chartHeight = size.height - 24; // Platz für Kalenderwochen unten
     final barWidth = (size.width / n) * 0.55;
     final step = size.width / n;
 
     final barPaint = Paint()
-      ..color = AppColors.navy
+      ..color = inactiveBarColor
       ..style = PaintingStyle.fill;
 
     final activeBarPaint = Paint()
-      ..color = AppColors.navy
+      ..color = activeBarColor
       ..style = PaintingStyle.fill;
 
-    // Durchschnittslinie zeichnen
+    // Gestrichelte Durchschnittslinie zeichnen
     if (avgLoad > 0 && maxLoad > 0) {
       final avgY = chartHeight - (avgLoad / maxLoad) * chartHeight;
       final linePaint = Paint()
-        ..color = Colors.grey.shade400
+        ..color = avgLineColor
         ..strokeWidth = 1.0
         ..style = PaintingStyle.stroke;
 
-      // Gestrichelte Linie
       double x = 0;
       while (x < size.width) {
         canvas.drawLine(
-            Offset(x, avgY), Offset(min(x + 4, size.width), avgY), linePaint,);
+          Offset(x, avgY),
+          Offset(min(x + 4, size.width), avgY),
+          linePaint,
+        );
         x += 8;
       }
     }
@@ -178,7 +231,6 @@ class _WeeklyTrendPainter extends CustomPainter {
           maxLoad > 0 ? (point.totalLoad / maxLoad) * chartHeight : 0.0;
       final topY = chartHeight - barHeight;
 
-      // Balken mit abgerundeter Oberkante
       final rect = RRect.fromRectAndCorners(
         Rect.fromLTWH(xCenter - (barWidth / 2), topY, barWidth, barHeight),
         topLeft: const Radius.circular(4),
@@ -187,31 +239,33 @@ class _WeeklyTrendPainter extends CustomPainter {
 
       canvas.drawRRect(rect, isLast ? activeBarPaint : barPaint);
 
-      // Wert über dem Balken
+      // Zahlenwert über dem Balken
       if (point.totalLoad > 0) {
         textPainter.text = TextSpan(
           text: point.totalLoad.round().toString(),
           style: TextStyle(
             fontSize: 9,
             fontWeight: isLast ? FontWeight.bold : FontWeight.normal,
-            color: isLast ? AppColors.navy : Colors.grey.shade700,
+            color: isLast ? primaryTextColor : secondaryTextColor,
           ),
         );
         textPainter.layout();
         textPainter.paint(
           canvas,
           Offset(
-              xCenter - (textPainter.width / 2), topY - textPainter.height - 2,),
+            xCenter - (textPainter.width / 2),
+            max(0.0, topY - textPainter.height - 2),
+          ),
         );
       }
 
-      // Label unter dem Balken
+      // Kalenderwochen-Label unter dem Balken
       textPainter.text = TextSpan(
         text: isLast ? 'Aktuell' : 'W${point.weekNumber}',
         style: TextStyle(
           fontSize: 9,
           fontWeight: isLast ? FontWeight.bold : FontWeight.normal,
-          color: isLast ? AppColors.navy : Colors.grey.shade600,
+          color: isLast ? primaryTextColor : secondaryTextColor,
         ),
       );
       textPainter.layout();
@@ -226,6 +280,8 @@ class _WeeklyTrendPainter extends CustomPainter {
   bool shouldRepaint(covariant _WeeklyTrendPainter oldDelegate) {
     return oldDelegate.points != points ||
         oldDelegate.maxLoad != maxLoad ||
-        oldDelegate.avgLoad != avgLoad;
+        oldDelegate.avgLoad != avgLoad ||
+        oldDelegate.activeBarColor != activeBarColor ||
+        oldDelegate.primaryTextColor != primaryTextColor;
   }
 }

@@ -7,6 +7,7 @@
 /// Architektur-Einordnung: Präsentationsschicht (`lib/features/chat/widgets/`).
 library;
 
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
@@ -60,6 +61,9 @@ class ChatBubble extends StatelessWidget {
       return Align(
         alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
+          constraints: BoxConstraints(
+            maxWidth: math.min(MediaQuery.sizeOf(context).width * 0.78, 560.0),
+          ),
           margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
@@ -103,10 +107,13 @@ class ChatBubble extends StatelessWidget {
         onLongPress: isMe && onDelete != null
             ? () => _showContextMenu(context, isEn: isEn)
             : null,
+        onSecondaryTap: isMe && onDelete != null
+            ? () => _showContextMenu(context, isEn: isEn)
+            : null,
         child: Container(
           key: Key('chat_bubble_${message.id}'),
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+            maxWidth: math.min(MediaQuery.sizeOf(context).width * 0.78, 560.0),
           ),
           margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -364,7 +371,7 @@ class ChatBubble extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${share.sport} · ${share.formattedDateDdMmYy}',
+                        '${_localizeSport(share.sport, isEn: isEn)} · ${share.formattedDateDdMmYy}',
                         style: AppTypography.label.copyWith(
                           fontSize: 11,
                           color: secondaryText,
@@ -491,7 +498,7 @@ class ChatBubble extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${isEn ? 'Planned' : 'Geplant'} · ${share.sport} · ${share.formattedDateDdMmYy}',
+                        '${isEn ? 'Planned' : 'Geplant'} · ${_localizeSport(share.sport, isEn: isEn)} · ${share.formattedDateDdMmYy}',
                         style: AppTypography.label.copyWith(
                           fontSize: 11,
                           color: secondaryText,
@@ -549,6 +556,7 @@ class ChatBubble extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet<void>(
       context: context,
+      constraints: const BoxConstraints(maxWidth: 560),
       backgroundColor: AppColors.cardBg(isDark: isDark),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -595,6 +603,27 @@ class ChatBubble extends StatelessWidget {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
+  /// Übersetzt den technischen Sportart-Code in eine saubere DE/EN-Bezeichnung.
+  String _localizeSport(String sport, {required bool isEn}) {
+    switch (sport.trim().toUpperCase()) {
+      case 'BIKE':
+      case 'CYCLING':
+        return isEn ? 'Bike' : 'Rad';
+      case 'RUN':
+      case 'RUNNING':
+        return isEn ? 'Run' : 'Lauf';
+      case 'SWIM':
+      case 'SWIMMING':
+        return isEn ? 'Swim' : 'Schwimmen';
+      case 'STRENGTH':
+        return isEn ? 'Strength' : 'Kraft';
+      case 'TRIATHLON':
+        return 'Triathlon';
+      default:
+        return isEn ? 'Workout' : 'Training';
+    }
+  }
+
   /// Liefert das passende Sportart-Icon.
   IconData _getSportIcon(String sport) {
     switch (sport.toUpperCase()) {
@@ -614,11 +643,19 @@ class ChatBubble extends StatelessWidget {
 
 /// Kompaktes Kennzahlen-Paar innerhalb einer eingebetteten Trainings-Karte.
 class _StatItem extends StatelessWidget {
+  /// Beschriftung der Kennzahl.
   final String label;
+
+  /// Formatierter Mess- oder Zielwert.
   final String value;
+
+  /// Primäre Textfarbe.
   final Color primaryText;
+
+  /// Sekundäre Beschriftungsfarbe.
   final Color secondaryText;
 
+  /// Erstellt ein [_StatItem].
   const _StatItem({
     required this.label,
     required this.value,

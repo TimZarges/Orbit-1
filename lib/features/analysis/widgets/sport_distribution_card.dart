@@ -1,12 +1,24 @@
+/// Datei-Header: `lib/features/analysis/widgets/sport_distribution_card.dart`
+/// Zweck: Karte für die Sportarten-Verteilung (horizontaler Stapelbalken + Detailzeilen)
+/// mit strikter `COLOR_SYSTEM_V1.md`-Farbtreue für Light & Dark Mode.
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/analysis/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../models/sport_distribution.dart';
 
 /// Karte für die Sportarten-Verteilung (horizontaler Balken statt Torte).
+///
+/// Was: Visualisiert Zeitanteile und Prozentwerte aller trainierten Sportarten.
+/// Warum: Verwendet `AppColors.resolveSportColor(sport, isDark: isDark)` für
+/// markenunabhängige Sportarten-Tokens sowie dynamische Light-/Dark-Flächen.
 class SportDistributionCard extends StatelessWidget {
+  /// Aggregierte Sportartenverteilung für den aktuellen Analysezeitraum.
   final SportDistributionSummary summary;
 
+  /// Erstellt eine [SportDistributionCard].
   const SportDistributionCard({
     super.key,
     required this.summary,
@@ -18,22 +30,22 @@ class SportDistributionCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+
     return Semantics(
       container: true,
       label:
           'Sportarten-Verteilung: ${summary.items.map((i) => '${i.labelDe}: ${i.formattedDuration} (${i.percent.round()} %)').join(', ')}',
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: borderColor),
         ),
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -42,11 +54,11 @@ class SportDistributionCard extends StatelessWidget {
             // Kopfzeile
             Row(
               children: [
-                const Icon(Icons.pie_chart_outline, size: 20, color: AppColors.navy),
+                Icon(Icons.pie_chart_outline, size: 20, color: accent),
                 const SizedBox(width: 8),
                 Text(
                   'Sportverteilung',
-                  style: AppTypography.title.copyWith(color: AppColors.navy),
+                  style: AppTypography.title.copyWith(color: primaryText),
                 ),
               ],
             ),
@@ -59,10 +71,12 @@ class SportDistributionCard extends StatelessWidget {
                 height: 16,
                 child: Row(
                   children: summary.items.map((item) {
+                    final sColor =
+                        AppColors.resolveSportColor(item.sport, isDark: isDark);
                     return Flexible(
                       flex: (item.percent * 10).round().clamp(1, 1000),
                       child: Container(
-                        color: item.color,
+                        color: sColor,
                         margin: const EdgeInsets.symmetric(horizontal: 0.5),
                       ),
                     );
@@ -75,6 +89,8 @@ class SportDistributionCard extends StatelessWidget {
             // Legende und Detail-Zeilen
             Column(
               children: summary.items.map((item) {
+                final sColor =
+                    AppColors.resolveSportColor(item.sport, isDark: isDark);
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(
@@ -84,10 +100,10 @@ class SportDistributionCard extends StatelessWidget {
                         width: 28,
                         height: 28,
                         decoration: BoxDecoration(
-                          color: item.color.withValues(alpha: 0.15),
+                          color: sColor.withValues(alpha: 0.16),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(item.icon, size: 16, color: item.color),
+                        child: Icon(item.icon, size: 16, color: sColor),
                       ),
                       const SizedBox(width: 10),
 
@@ -97,7 +113,7 @@ class SportDistributionCard extends StatelessWidget {
                           item.labelDe,
                           style: AppTypography.bodySmall.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: AppColors.navy,
+                            color: primaryText,
                           ),
                         ),
                       ),
@@ -106,7 +122,7 @@ class SportDistributionCard extends StatelessWidget {
                       Text(
                         item.formattedDuration,
                         style: AppTypography.bodySmall.copyWith(
-                          color: Colors.grey.shade700,
+                          color: secondaryText,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -119,7 +135,7 @@ class SportDistributionCard extends StatelessWidget {
                           textAlign: TextAlign.end,
                           style: AppTypography.bodySmall.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: AppColors.navy,
+                            color: primaryText,
                           ),
                         ),
                       ),

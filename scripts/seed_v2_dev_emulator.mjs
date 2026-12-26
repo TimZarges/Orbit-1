@@ -753,6 +753,378 @@ async function main() {
       .set({ ...tplData, createdAt: now, updatedAt: now }, { merge: true });
   }
 
+  // Repräsentative offizielle ORBIT-Katalog-Vorlagen (Rad R 03/14/21/40 & Lauf L 11/14/21/27/32)
+  const bikeStep = (role, sec, ftpLow, ftpHigh, cadLow, cadHigh, note) => ({
+    type: "STEP",
+    role,
+    target: { durationSec: sec },
+    intensity: { kind: "PCT_FTP", low: ftpLow, high: ftpHigh },
+    ...(cadLow && cadHigh ? { cadence: { low: cadLow, high: cadHigh } } : {}),
+    ...(note ? { note } : {}),
+  });
+  const bikeWarmup = (min = 10, note = "Lockeres Fahren Cad. > 85") =>
+    bikeStep("WARMUP", min * 60, 55, 75, 85, 100, note);
+  const bikeCooldown = (min = 10, note = "Lockeres Ausfahren Cad. > 85") =>
+    bikeStep("COOLDOWN", min * 60, 55, 75, 85, 100, note);
+  const bikeEasy = (sec, note = "Lockeres Fahren Cad. > 85") =>
+    bikeStep("REST", sec, 55, 75, 85, 100, note);
+  const runTime = (role, sec, low, high, note) => ({
+    type: "STEP",
+    role,
+    target: { durationSec: sec },
+    intensity: { kind: "PCT_VVO2MAX", low, high },
+    ...(note ? { note } : {}),
+  });
+  const runDist = (role, meters, low, high, note) => ({
+    type: "STEP",
+    role,
+    target: { distanceM: meters },
+    intensity: { kind: "PCT_VVO2MAX", low, high },
+    ...(note ? { note } : {}),
+  });
+  const runWarmup = (withDrills = false) =>
+    runTime(
+      "WARMUP",
+      600,
+      50,
+      55,
+      withDrills
+        ? "Einlaufen mit Mobilisation + Technikdrills (< 75 % HFmax)"
+        : "Einlaufen mit Mobilisation (< 75 % HFmax)"
+    );
+  const runCooldown = (min = 10) =>
+    runTime("COOLDOWN", min * 60, 50, 55, "Lockeres Auslaufen (< 75 % HFmax)");
+
+  const pyramidUpBlocks = [
+    ...[5, 10, 15].flatMap((s) => [
+      bikeStep("WORK", s, 180, 220, null, null, `${s}" Allout-Sprint (Max.)`),
+      bikeEasy(60 - s, `${60 - s}" Rec.`),
+    ]),
+    ...[20, 25].flatMap((s) => [
+      bikeStep("WORK", s, 150, 150, null, null, `${s}" bei 1'-Leistung (150 % FTP)`),
+      bikeEasy(60 - s, `${60 - s}" Rec.`),
+    ]),
+    ...[30, 35, 40, 45, 50].flatMap((s) => [
+      bikeStep("WORK", s, 120, 120, null, null, `${s}" bei VO2max-Leistung (120 % FTP)`),
+      bikeEasy(60 - s, `${60 - s}" Rec.`),
+    ]),
+  ];
+  const pyramidDownBlocks = [
+    ...[50, 45, 40, 35, 30].flatMap((s) => [
+      bikeStep("WORK", s, 120, 120, null, null, `${s}" bei VO2max-Leistung (120 % FTP)`),
+      bikeEasy(60 - s, `${60 - s}" Rec.`),
+    ]),
+    ...[25, 20].flatMap((s) => [
+      bikeStep("WORK", s, 150, 150, null, null, `${s}" bei 1'-Leistung (150 % FTP)`),
+      bikeEasy(60 - s, `${60 - s}" Rec.`),
+    ]),
+    ...[15, 10, 5].flatMap((s) => [
+      bikeStep("WORK", s, 180, 220, null, null, `${s}" Allout-Sprint (Max.)`),
+      bikeEasy(60 - s, `${60 - s}" Rec.`),
+    ]),
+  ];
+
+  const catalogTemplates = [
+    {
+      id: "pdf_r_03",
+      code: "R 03",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "BIKE",
+      title: "FatMax Dauerfahrt 60 min",
+      description:
+        "Warm up 10' Cad. > 85 (55–75 % FTP) · Hauptteil 60' FatMax mit Cad. 80–100 bei 75–80 % FTP · Cool down 10' Cad. > 85.",
+      estimatedDurationSec: 4800,
+      tags: ["R 03", "ORBIT Katalog", "FatMax", "Fettstoffwechsel", "GA1/GA2"],
+      structure: {
+        schemaVersion: 1,
+        sport: "BIKE",
+        blocks: [
+          bikeWarmup(10),
+          bikeStep("MAIN", 3600, 75, 80, 80, 100, "FatMax Cad. 80–100"),
+          bikeCooldown(10),
+        ],
+      },
+    },
+    {
+      id: "pdf_r_14",
+      code: "R 14",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "BIKE",
+      title: "Kraft-Antritte stehend 8 x 1'30\" (Cad. 60)",
+      description:
+        "Warm up 10' Cad. > 85 · Hauptteil 40': 8 x (1'30\" stehend Cad. 60 @ 100–110 % FTP + 3'30\" Rec.) · Cool down 10' Cad. > 85.",
+      estimatedDurationSec: 3600,
+      tags: ["R 14", "ORBIT Katalog", "Stehend", "Cad. 60", "Schwelle"],
+      structure: {
+        schemaVersion: 1,
+        sport: "BIKE",
+        blocks: [
+          bikeWarmup(10),
+          {
+            type: "REPEAT",
+            count: 8,
+            blocks: [
+              bikeStep("WORK", 90, 100, 110, 58, 64, "1'30\" stehend im Wiegetritt Cad. 60"),
+              bikeEasy(210, "3'30\" Recovery locker sitzen"),
+            ],
+          },
+          bikeCooldown(10),
+        ],
+      },
+    },
+    {
+      id: "pdf_r_21",
+      code: "R 21",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "BIKE",
+      title: "VO2max Klassiker 4 x 4' (110 % FTP)",
+      description:
+        "Warm up 10' Cad. > 85 · Hauptteil 28': 4 x 4' mit Cad. > 90 bei 110 % FTP; 4' Pause locker Treten · Cool down 10' Cad. > 85.",
+      estimatedDurationSec: 2880,
+      tags: ["R 21", "ORBIT Katalog", "VO2max", "4x4", "110% FTP"],
+      structure: {
+        schemaVersion: 1,
+        sport: "BIKE",
+        blocks: [
+          bikeWarmup(10),
+          {
+            type: "REPEAT",
+            count: 3,
+            blocks: [
+              bikeStep("WORK", 240, 110, 110, 90, 102, "4' VO2max Intervall Cad. > 90 (110 % FTP)"),
+              bikeEasy(240, "4' Pause locker Treten"),
+            ],
+          },
+          bikeStep("WORK", 240, 110, 110, 90, 102, "4' VO2max Intervall Cad. > 90 (110 % FTP)"),
+          bikeCooldown(10),
+        ],
+      },
+    },
+    {
+      id: "pdf_r_40",
+      code: "R 40",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "BIKE",
+      title: "23' Intensitäts-Pyramide (5\"–60\"–5\") + 20' Zeitfahren",
+      description:
+        "Warm up 10–20' · Hauptteil: 23' Pyramide (5\"/55\" bis 60\"/60\" und symmetrisch zurück) + 10' locker + 20' Zeitfahren @ 90 % FTP · Cool down 10'.",
+      estimatedDurationSec: 4680,
+      tags: ["R 40", "ORBIT Katalog", "Pyramide", "Zeitfahren", "Anaerob", "Härtetest"],
+      structure: {
+        schemaVersion: 1,
+        sport: "BIKE",
+        blocks: [
+          bikeWarmup(15, "10–20' lockeres Fahren Cad. > 85"),
+          ...pyramidUpBlocks,
+          bikeStep("WORK", 55, 100, 100, null, null, "55\" bei 100 % FTP"),
+          bikeEasy(5, "5\" Rec."),
+          bikeStep("WORK", 60, 100, 100, null, null, "60\" Pyramidenspitze bei 100 % FTP"),
+          bikeEasy(60, "60\" Rec."),
+          bikeStep("WORK", 55, 100, 100, null, null, "55\" bei 100 % FTP"),
+          bikeEasy(5, "5\" Rec."),
+          ...pyramidDownBlocks,
+          bikeEasy(600, "10' lockeres Fahren Cad. > 85"),
+          bikeStep("WORK", 1200, 90, 90, 85, 95, "20' Zeitfahren (90 % FTP)"),
+          bikeCooldown(10),
+        ],
+      },
+    },
+    {
+      id: "pdf_l_11",
+      code: "L 11",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "RUN",
+      title: "1000 m Schwellen-/VO2max-Intervalle (85–90 % vVO2max)",
+      description:
+        "Warm up 10' Einlaufen mit Mobilisation · Hauptteil: 1000 m Intervalle @ 85–90 % vVO2max (90–95 % HFmax); Pause 4–5' · Cool down 10' lockeres Laufen.",
+      estimatedDurationSec: 3835,
+      tags: ["L 11", "ORBIT Katalog", "1000m", "Schwelle", "85-90% vVO2max"],
+      structure: {
+        schemaVersion: 1,
+        sport: "RUN",
+        blocks: [
+          runWarmup(false),
+          {
+            type: "REPEAT",
+            count: 5,
+            blocks: [
+              runDist("WORK", 1000, 85, 90, "1000 m Intervall (85–90 % vVO2max · 90–95 % HFmax)"),
+              runTime("REST", 270, 50, 55, "4–5' aktive Erholungspause"),
+            ],
+          },
+          runCooldown(10),
+        ],
+      },
+    },
+    {
+      id: "pdf_l_14",
+      code: "L 14",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "RUN",
+      title: "4 x (1600 m @ 80 % + 800 m @ 90 %) + 6 x 200 m schnell",
+      description:
+        "Warm up 10' · Hauptteil: 4 x (1600 m @ 80 % vVO2max + 800 m @ 90 % vVO2max) + 6 x 200 m schnell, jeweils 100 m Trabpause · Cool down 10'.",
+      estimatedDurationSec: 4790,
+      tags: ["L 14", "ORBIT Katalog", "Kombi", "1600m", "800m", "200m"],
+      structure: {
+        schemaVersion: 1,
+        sport: "RUN",
+        blocks: [
+          runWarmup(false),
+          {
+            type: "REPEAT",
+            count: 4,
+            blocks: [
+              runDist("WORK", 1600, 80, 80, "1600 m @ 80 % vVO2max"),
+              runDist("REST", 100, 50, 55, "100 m Trabpause"),
+              runDist("WORK", 800, 90, 90, "800 m @ 90 % vVO2max"),
+              runDist("REST", 100, 50, 55, "100 m Trabpause"),
+            ],
+          },
+          {
+            type: "REPEAT",
+            count: 6,
+            blocks: [
+              runDist("WORK", 200, 105, 110, "200 m schnell"),
+              runDist("REST", 100, 50, 55, "100 m Trabpause"),
+            ],
+          },
+          runCooldown(10),
+        ],
+      },
+    },
+    {
+      id: "pdf_l_21",
+      code: "L 21",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "RUN",
+      title: "Schnelligkeitsausdauer 10 x 200 m (110 % vVO2max)",
+      description:
+        "Warm up 10' + Technikdrills · Hauptteil: 10 x 200 m @ 110 % vVO2max (bis 100 % HFmax); Pause 100 m Trabpause · Cool down 10' lockeres Laufen.",
+      estimatedDurationSec: 2040,
+      tags: ["L 21", "ORBIT Katalog", "200m", "110% vVO2max", "Bahn"],
+      structure: {
+        schemaVersion: 1,
+        sport: "RUN",
+        blocks: [
+          runWarmup(true),
+          {
+            type: "REPEAT",
+            count: 10,
+            blocks: [
+              runDist("WORK", 200, 110, 110, "200 m @ 110 % vVO2max"),
+              runDist("REST", 100, 50, 55, "100 m Trabpause"),
+            ],
+          },
+          runCooldown(10),
+        ],
+      },
+    },
+    {
+      id: "pdf_l_27",
+      code: "L 27",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "RUN",
+      title: "Fast-Start 4 x 4' (15–30\" Sprint @ 120 % + Rest @ 90–100 %)",
+      description:
+        "Warm up 10' + Technikdrills · Hauptteil: 4 x 4' (erste 15–30\" / 100–200 m Sprint @ 120 % vVO2max + Rest @ 90–100 % vVO2max) mit 4' Trabpause · Cool down 10'.",
+      estimatedDurationSec: 3120,
+      tags: ["L 27", "ORBIT Katalog", "4x4", "Fast-Start", "VO2max", "120/100%"],
+      structure: {
+        schemaVersion: 1,
+        sport: "RUN",
+        blocks: [
+          runWarmup(true),
+          {
+            type: "REPEAT",
+            count: 4,
+            blocks: [
+              runTime("WORK", 25, 118, 122, "15–30\" (100–200 m) Antritt @ 120 % vVO2max"),
+              runTime("WORK", 215, 90, 100, "3'35\" Halten @ 90–100 % vVO2max"),
+              runTime("REST", 240, 50, 56, "4' Trabpause"),
+            ],
+          },
+          runCooldown(10),
+        ],
+      },
+    },
+    {
+      id: "pdf_l_32",
+      code: "L 32",
+      ownerId: "orbit_catalog",
+      visibility: "PUBLIC",
+      isSystemTemplate: true,
+      isFavorite: false,
+      sport: "RUN",
+      title: "20\"/10\" Sprint-Leiter (8x – 6x – 4x – 2x mit je 5' locker)",
+      description:
+        "Warm up 10' + Technikdrills · Hauptteil: 8 x (20\" Sprint + 10\" locker) + 5' locker + 6 x (20\"/10\") + 5' locker + 4 x (20\"/10\") + 5' locker + 2 x (20\"/10\") · Cool down 10'.",
+      estimatedDurationSec: 2700,
+      tags: ["L 32", "ORBIT Katalog", "20/10", "Tabata-Leiter", "Sprint", "VO2max"],
+      structure: {
+        schemaVersion: 1,
+        sport: "RUN",
+        blocks: [
+          runWarmup(true),
+          ...[8, 6, 4, 2].flatMap((rep, idx) => [
+            {
+              type: "REPEAT",
+              count: rep,
+              blocks: [
+                runTime("WORK", 20, 115, 125, "20\" Sprint"),
+                runTime("REST", 10, 50, 55, "10\" locker"),
+              ],
+            },
+            ...(idx < 3 ? [runTime("REST", 300, 52, 58, "5' locker laufen")] : []),
+          ]),
+          runCooldown(10),
+        ],
+      },
+    },
+  ];
+
+  for (const catTpl of catalogTemplates) {
+    const { id, ...catData } = catTpl;
+    await db
+      .collection("workoutTemplates")
+      .doc(id)
+      .set({ ...catData, createdAt: now, updatedAt: now }, { merge: true });
+  }
+
+  // Montag der aktuellen ISO-Kalenderwoche berechnen, damit R 14 & L 21
+  // unabhängig vom Ausführungstag garantiert in der aktuellen Woche liegen.
+  const utcDay = todayDate.getUTCDay(); // 0 = Sonntag, 1 = Montag .. 6 = Samstag
+  const diffToMonday = utcDay === 0 ? -6 : 1 - utcDay;
+  const currentWeekMonday = new Date(todayDate.getTime());
+  currentWeekMonday.setUTCDate(currentWeekMonday.getUTCDate() + diffToMonday);
+
+  const catalogR14 = catalogTemplates.find((t) => t.code === "R 14");
+  const catalogL21 = catalogTemplates.find((t) => t.code === "L 21");
+
   const plannedSeedItems = [
     {
       id: "v2_dev_planned_today_01",
@@ -772,6 +1144,20 @@ async function main() {
       localDate: addDays(todayDate, 3),
       plannedLoad: 52,
     },
+    {
+      id: "v2_dev_planned_cat_r14",
+      template: catalogR14,
+      templateCode: "R 14",
+      localDate: addDays(currentWeekMonday, 1),
+      plannedLoad: 74,
+    },
+    {
+      id: "v2_dev_planned_cat_l21",
+      template: catalogL21,
+      templateCode: "L 21",
+      localDate: addDays(currentWeekMonday, 4),
+      plannedLoad: 58,
+    },
   ];
 
   for (const item of plannedSeedItems) {
@@ -790,7 +1176,8 @@ async function main() {
           plannedDurationSec: item.template.estimatedDurationSec,
           plannedLoad: item.plannedLoad,
           structure: item.template.structure,
-          nutrition: item.template.nutrition,
+          ...(item.template.nutrition ? { nutrition: item.template.nutrition } : {}),
+          ...(item.templateCode ? { templateCode: item.templateCode } : {}),
           status: "PLANNED",
           templateId: item.template.id,
           createdAt: now,

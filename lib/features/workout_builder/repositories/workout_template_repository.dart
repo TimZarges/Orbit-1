@@ -1,11 +1,13 @@
 /// Datei-Header: `lib/features/workout_builder/repositories/workout_template_repository.dart`
 /// Zweck: Firestore-Repository für das Laden, Suchen, Duplizieren und Verwalten von
-/// strukturierten Trainingsvorlagen (`workoutTemplates`) in ORBIT V2.0.0 Phase 2.5.
+/// strukturierten Trainingsvorlagen (`workoutTemplates`) inklusive nahtloser Integration
+/// aller **52 offiziellen ORBIT-Katalog-Einheiten (`R 01`–`R 41` & `L 01`–`L 32`)**.
 /// Architektur-Einordnung: Datenhaltungsschicht (`lib/features/workout_builder/repositories/`).
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import '../data/orbit_pdf_workout_catalog.dart';
 import '../data/template_seed_data.dart';
 import '../models/workout_template.dart';
 
@@ -14,56 +16,83 @@ class WorkoutTemplateRepository {
   /// Firestore-Instanz (optional überschreibbar für Tests).
   final FirebaseFirestore _firestore;
 
+  /// Gibt an, ob die 52 integrierten ORBIT-PDF-Katalogvorlagen automatisch beigemischt werden.
+  final bool includeSystemCatalog;
+
   /// Erstellt das [WorkoutTemplateRepository].
-  WorkoutTemplateRepository({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+  WorkoutTemplateRepository({
+    FirebaseFirestore? firestore,
+    this.includeSystemCatalog = true,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance;
 
   /// Referenz auf die Top-Level-Collection `workoutTemplates`.
   CollectionReference<Map<String, dynamic>> get _collection =>
       _firestore.collection('workoutTemplates');
 
-  /// Stream aller für den Nutzer relevanten Vorlagen (eigene Vorlagen und geteilte Vorlagen des Trainers).
+  /// Führt Nutzer-/Coach-Vorlagen aus Firestore dedupliziert mit dem 52er-ORBIT-Katalog zusammen.
+  List<WorkoutTemplate> _mergeWithCatalog(List<WorkoutTemplate> firestoreList) {
+    if (!includeSystemCatalog) return firestoreList;
+
+    final existingCodes = <String>{};
+    final existingIds = <String>{};
+    for (final t in firestoreList) {
+      existingIds.add(t.id);
+      if (t.code != null && t.code!.trim().isNotEmpty) {
+        existingCodes.add(t.code!.trim().toUpperCase());
+      }
+    }
+
+    final catalog = OrbitPdfWorkoutCatalog.getAllTemplates().where((sys) {
+      final sysCode = sys.code?.trim().toUpperCase();
+      if (existingIds.contains(sys.id)) return false;
+      if (sysCode != null && existingCodes.contains(sysCode)) return false;
+      return true;
+    });
+
+    return [...firestoreList, ...catalog];
+  }
+
+  /// Stream aller für den Nutzer relevanten Vorlagen (eigene Vorlagen, geteilte Coach-Vorlagen
+  /// sowie die 52 offiziellen ORBIT-Katalog-Einheiten `R 01`–`R 41` & `L 01`–`L 32`).
   Stream<List<WorkoutTemplate>> watchTemplates({
     required String userId,
     String? coachId,
   }) {
-    // Beobachtet primär eigene Vorlagen des Nutzers (begrenzt auf 100 Dokumente gemäß Regel 10)
     return _collection
         .where('ownerId', isEqualTo: userId)
-        .limit(100)
+        .limit(150)
         .snapshots()
         .asyncMap((snapshot) async {
       final userTemplates = snapshot.docs
           .map((doc) => WorkoutTemplate.fromFirestore(doc))
           .toList();
 
-      // Falls ein Trainer zugewiesen ist, geteilte Trainer-Vorlagen laden
       if (coachId != null && coachId.isNotEmpty) {
         try {
           final coachSnapshot = await _collection
               .where('ownerId', isEqualTo: coachId)
               .where('visibility', isEqualTo: 'SHARED_WITH_MY_ATHLETES')
-              .limit(100)
+              .limit(150)
               .get();
 
           final coachTemplates = coachSnapshot.docs
               .map((doc) => WorkoutTemplate.fromFirestore(doc))
               .toList();
 
-          return [...userTemplates, ...coachTemplates];
+          return _mergeWithCatalog([...userTemplates, ...coachTemplates]);
         } catch (e) {
           debugPrint(
             '[WorkoutTemplateRepository] Coach-Vorlagen nicht geladen: $e',
           );
-          return userTemplates;
+          return _mergeWithCatalog(userTemplates);
         }
       }
 
-      return userTemplates;
+      return _mergeWithCatalog(userTemplates);
     });
   }
 
-  /// Lädt Vorlagen einmalig mit optionalen Filtern (Sportart, Suchbegriff inkl. Verpflegung, Favoriten).
+  /// Lädt Vorlagen einmalig mit optionalen Filtern (Sportart, Kurzcode `R 14`/`L 27`, Suchbegriff, Favoriten).
   Future<List<WorkoutTemplate>> getTemplates({
     required String userId,
     String? coachId,
@@ -71,19 +100,18 @@ class WorkoutTemplateRepository {
     String? searchQuery,
     bool? onlyFavorites,
   }) async {
-    final query = _collection.where('ownerId', isEqualTo: userId).limit(100);
+    final query = _collection.where('ownerId', isEqualTo: userId).limit(150);
     final snapshot = await query.get();
 
     var templates =
         snapshot.docs.map((doc) => WorkoutTemplate.fromFirestore(doc)).toList();
 
-    // Trainer-Vorlagen ergänzen
     if (coachId != null && coachId.isNotEmpty) {
       try {
         final coachSnapshot = await _collection
             .where('ownerId', isEqualTo: coachId)
             .where('visibility', isEqualTo: 'SHARED_WITH_MY_ATHLETES')
-            .limit(100)
+            .limit(150)
             .get();
 
         templates.addAll(
@@ -96,7 +124,8 @@ class WorkoutTemplateRepository {
       }
     }
 
-    // Filter anwenden
+    templates = _mergeWithCatalog(templates);
+
     if (sport != null && sport.isNotEmpty && sport.toUpperCase() != 'ALL') {
       templates = templates
           .where((t) => t.sport.toUpperCase() == sport.toUpperCase())
@@ -108,29 +137,87 @@ class WorkoutTemplateRepository {
     }
 
     if (searchQuery != null && searchQuery.trim().isNotEmpty) {
-      final q = searchQuery.trim().toLowerCase();
-      templates = templates.where((t) {
-        final titleMatch = t.title.toLowerCase().contains(q);
-        final descMatch = t.description?.toLowerCase().contains(q) ?? false;
-        final tagMatch = t.tags.any((tag) => tag.toLowerCase().contains(q));
-        final nutritionMatch =
-            t.nutrition?.notes?.toLowerCase().contains(q) ?? false;
-        return titleMatch || descMatch || tagMatch || nutritionMatch;
-      }).toList();
+      templates = filterTemplatesInMemory(templates, searchQuery: searchQuery);
     }
 
     return templates;
   }
 
-  /// Erstellt eine neue Vorlage in Firestore.
+  /// Schnelle In-Memory-Suche über Kurzcode (`R14` matcht `R 14`), Titel, Beschreibung, Tags und Verpflegung.
+  static List<WorkoutTemplate> filterTemplatesInMemory(
+    List<WorkoutTemplate> input, {
+    String? sport,
+    String? searchQuery,
+    bool onlyFavorites = false,
+    String sourceFilter = 'ALL',
+    String? currentUserId,
+  }) {
+    var result = input;
+
+    if (sport != null && sport.isNotEmpty && sport.toUpperCase() != 'ALL') {
+      final targetSport = sport.toUpperCase();
+      result =
+          result.where((t) => t.sport.toUpperCase() == targetSport).toList();
+    }
+
+    if (onlyFavorites) {
+      result = result.where((t) => t.isFavorite).toList();
+    }
+
+    if (sourceFilter == 'CATALOG') {
+      result = result
+          .where(
+            (t) =>
+                t.isSystemTemplate ||
+                t.ownerId == OrbitPdfWorkoutCatalog.catalogOwnerId ||
+                (t.code != null && t.code!.isNotEmpty),
+          )
+          .toList();
+    } else if (sourceFilter == 'CUSTOM' && currentUserId != null) {
+      result = result
+          .where((t) => !t.isSystemTemplate && t.ownerId == currentUserId)
+          .toList();
+    }
+
+    if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+      final q = searchQuery.trim().toLowerCase();
+      final qCompact = q.replaceAll(' ', '');
+      result = result.where((t) {
+        final codeLower = (t.code ?? '').toLowerCase();
+        final codeCompact = codeLower.replaceAll(' ', '');
+        final codeMatch = codeLower.contains(q) || codeCompact.contains(qCompact);
+        final titleMatch = t.title.toLowerCase().contains(q);
+        final descMatch = t.description?.toLowerCase().contains(q) ?? false;
+        final tagMatch = t.tags.any(
+          (tag) =>
+              tag.toLowerCase().contains(q) ||
+              tag.toLowerCase().replaceAll(' ', '').contains(qCompact),
+        );
+        final nutritionMatch =
+            t.nutrition?.notes?.toLowerCase().contains(q) ?? false;
+        return codeMatch ||
+            titleMatch ||
+            descMatch ||
+            tagMatch ||
+            nutritionMatch;
+      }).toList();
+    }
+
+    return result;
+  }
+
+  /// Erstellt eine neue persönliche Vorlage in Firestore.
   Future<WorkoutTemplate> createTemplate(WorkoutTemplate template) async {
     final docRef = _collection.doc();
-    final toSave = template.copyWith(id: docRef.id);
+    final toSave = template.copyWith(
+      id: docRef.id,
+      isSystemTemplate: false,
+    );
     await docRef.set(toSave.toFirestore());
     return toSave;
   }
 
-  /// Dupliziert eine bestehende Vorlage als eigenständige Kopie in Firestore.
+  /// Dupliziert eine bestehende Vorlage (auch System-Katalogvorlagen) als eigene editierbare Kopie in Firestore.
   Future<WorkoutTemplate> duplicateTemplate(
     WorkoutTemplate source, {
     required String ownerId,
@@ -139,39 +226,58 @@ class WorkoutTemplateRepository {
     final copy = source.copyWith(
       id: '',
       ownerId: ownerId,
-      title: '${source.title}$suffix',
+      visibility: 'SHARED_WITH_MY_ATHLETES',
+      title: '${source.displayTitleWithCode}$suffix',
+      clearCode: true,
       isFavorite: false,
+      isSystemTemplate: false,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
     return createTemplate(copy);
   }
 
-  /// Aktualisiert eine bestehende Vorlage.
+  /// Aktualisiert eine bestehende persönliche Vorlage.
   Future<void> updateTemplate(WorkoutTemplate template) async {
     await _collection.doc(template.id).update(template.toFirestore());
   }
 
-  /// Löscht eine Vorlage.
+  /// Löscht eine persönliche Vorlage.
   Future<void> deleteTemplate(String templateId) async {
     await _collection.doc(templateId).delete();
   }
 
-  /// Schaltet den Favoritenstatus um.
-  Future<void> toggleFavorite(String templateId, bool currentFavorite) async {
+  /// Schaltet den Favoritenstatus um (legt für Katalog-Vorlagen bei Bedarf ein eigenes Favoriten-Dokument an).
+  Future<void> toggleFavorite(
+    String templateId,
+    bool currentFavorite, {
+    WorkoutTemplate? template,
+    String? ownerId,
+  }) async {
+    if (template != null && template.isSystemTemplate && ownerId != null) {
+      final copy = template.copyWith(
+        id: '${ownerId}_${template.id}',
+        ownerId: ownerId,
+        isSystemTemplate: false,
+        isFavorite: !currentFavorite,
+        updatedAt: DateTime.now(),
+      );
+      await _collection.doc(copy.id).set(copy.toFirestore());
+      return;
+    }
     await _collection.doc(templateId).update({
       'isFavorite': !currentFavorite,
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
-  /// Befüllt die Vorlagenbibliothek initial mit den 20 Startvorlagen, falls noch keine existieren.
+  /// Befüllt die Vorlagenbibliothek initial mit den Startvorlagen, falls noch keine eigenen existieren.
   Future<int> seedInitialTemplatesIfEmpty(String userId) async {
     final existing =
         await _collection.where('ownerId', isEqualTo: userId).limit(1).get();
 
     if (existing.docs.isNotEmpty) {
-      return 0; // Bereits Vorlagen vorhanden
+      return 0;
     }
 
     final seeds = TemplateSeedData.getInitialTemplates(currentUserId: userId);

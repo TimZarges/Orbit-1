@@ -12,7 +12,7 @@ service cloud.firestore {
     // Fields: athleteId, coachId, status, permissions, createdAt, updatedAt
     //
     // Collection: invites/{code}
-    // Fields: coachId, expiresAt, maxUses, usedBy
+    // Fields: coachId, expiresAt, maxUses, usedBy, createdAt
     //
     // Collection: coachInvites/{inviteId}
     // Fields: inviteId, coachId, coachName, coachEmail, athleteEmail, athleteId (optional), inviteCode, status ('PENDING_REGISTRATION' | 'LINKED_PENDING' | 'CLAIMED_PENDING' | 'REVOKED'), mailQueued, createdAt, updatedAt, expiresAt
@@ -46,6 +46,9 @@ service cloud.firestore {
     //
     // Subcollection: users/{uid}/importJobs/{jobId}
     // Fields: state, totalFiles, processedFiles, importedCount, duplicateCount, failedCount, hrDropoutWarningCount, noHrCount, startedAt, updatedAt, finishedAt
+    //
+    // Subcollection: users/{uid}/consents/{consentId}
+    // Fields: type, version, granted, consentGiven, accepted, coachId, permissions, source, notes, createdAt, updatedAt
     //
     // Collection: workoutTemplates/{templateId}
     // Fields: ownerId, visibility, sport, title, description, structure, nutrition, estimatedDurationSec, tags, isFavorite, createdAt, updatedAt
@@ -656,6 +659,33 @@ service cloud.firestore {
         !('trainerVerified' in data);
     }
 
+    /**
+     * Validiert ein DSGVO-Einwilligungsprotokoll (`users/{userId}/consents/{consentId}`, 0 `let`-Variablen)
+     * sowohl bei `create` als auch bei `update` (Upsert bestehender Consent-Schlüssel ohne Update-Bypass).
+     * Begrenzt Schlüsselanzahl und String-/Map-Größen (DoS-Schutz) und blockiert privilegierte Felder,
+     * bleibt dabei vollständig abwärtskompatibel für bestehende Einwilligungs-Payloads.
+     */
+    function isValidConsentDoc(data) {
+      return
+        // Mindestens ein Feld und maximal 25 Schlüssel gegen Schema-Aufblähung / 1-MB-DoS
+        data.keys().size() >= 1 &&
+        data.keys().size() <= 25 &&
+        // Optionale Typ- und Längenprüfungen für bekannte Einwilligungsfelder
+        (!('type' in data) || checkStringSize(data.type, 1, 100)) &&
+        (!('version' in data) || checkStringSize(data.version, 1, 50)) &&
+        (!('coachId' in data) || checkOptionalStringSize(data.coachId, 1, 128)) &&
+        (!('source' in data) || checkOptionalStringSize(data.source, 1, 100)) &&
+        (!('notes' in data) || checkOptionalStringSize(data.notes, 0, 2000)) &&
+        (!('granted' in data) || data.granted is bool) &&
+        (!('accepted' in data) || data.accepted is bool) &&
+        (!('consentGiven' in data) || data.consentGiven is bool) &&
+        (!('permissions' in data) || data.permissions == null || (data.permissions is map && data.permissions.keys().size() <= 15)) &&
+        // Privilegierte Rollen- und Verifizierungsfelder dürfen in Consent-Dokumenten nicht vorkommen
+        !('role' in data) &&
+        !('isAdmin' in data) &&
+        !('trainerVerified' in data);
+    }
+
     // ===============================================================
     // Security Rules
     // ===============================================================
@@ -711,10 +741,19 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
+      /**
+       * Revisionssichere DSGVO-Einwilligungsprotokolle (`users/{userId}/consents/{consentId}`):
+       * Ausschließlich der betroffene Nutzer (`isOwner(userId)`) darf seine Einwilligungen lesen,
+       * validiert anlegen (`create`) und bestehende Consent-Schlüssel per Upsert aktualisieren (`update`).
+       * Clientseitiges Löschen (`delete`) ist zum Schutz der Nachweispflicht (Art. 7 / Art. 9 DSGVO)
+       * strikt verboten; die vollständige Entfernung erfolgt ausschließlich serverseitig per Admin-SDK
+       * im Rahmen der Kontolöschung (`deleteAccount`).
+       */
       match /consents/{consentId} {
         allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId); // Prototype for now
-        allow delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidConsentDoc(request.resource.data);
+        allow update: if isOwner(userId) && isValidConsentDoc(request.resource.data);
+        allow delete: if false; // Revisionssicher: Löschung ausschließlich serverseitig via Admin-SDK in deleteAccount
       }
 
       match /private/{privateId} {
@@ -798,9 +837,23 @@ service cloud.firestore {
       allow write: if false; // Only backend can write
     }
 
+    /**
+     * Trainer-Einladungscodes (`invites/{code}`):
+     * Trennung von Einzelabruf (`get`) und Listenabfrage (`list`) gegen Code-Enumeration und Datenabfluss:
+     * - `get`: Jeder authentifizierte Nutzer darf einen ihm bekannten Einladungscode gezielt prüfen
+     *   (z. B. Vorab-Validierung für `redeemInvite`).
+     * - `list`: Ausschließlich der erstellende Trainer darf seine eigenen Einladungen
+     *   (`resource.data.coachId == request.auth.uid`) auflisten (oder ein Admin via `isAdmin()`),
+     *   sodass niemand fremde Einladungscodes oder `usedBy`-Athletenlisten abgreifen kann.
+     * - `write`: Clientseitige Schreibzugriffe sind strikt gesperrt (ausschließlich Cloud Functions / Admin-SDK).
+     */
     match /invites/{code} {
-      allow read: if isAuthenticated();
-      allow write: if false; // Only backend can write
+      allow get: if isAuthenticated();
+      allow list: if isAuthenticated() && (
+        resource.data.coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false; // Ausschließlich Cloud Functions / Admin-SDK
     }
 
     /**

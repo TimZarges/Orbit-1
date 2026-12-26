@@ -7,6 +7,9 @@
 /// Architektur-Einordnung: Präsentationsschicht (`lib/features/calendar/widgets/`).
 library;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -22,9 +25,30 @@ import '../../chat/widgets/v2_training_comments_section.dart';
 import '../../home/providers/home_dashboard_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../workout_builder/domain/workout_calculator.dart';
+import '../../workout_builder/models/workout_structure.dart';
+import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../domain/workout_block_extractor.dart';
 import '../models/planned_workout.dart';
 import '../providers/calendar_provider.dart';
+
+/// Lädt die Schwellenwert-Felder eines fremden Athleten aus `users/{athleteId}`,
+/// damit Coaches beim Öffnen einer Athleten-Einheit dessen reale Zielwerte sehen.
+final _athleteProfileDocProvider =
+    FutureProvider.family<Map<String, dynamic>?, String>((ref, athleteId) async {
+  if (athleteId.isEmpty || Firebase.apps.isEmpty) return null;
+  try {
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(athleteId)
+        .get();
+    return doc.data();
+  } catch (e) {
+    debugPrint(
+      '[WorkoutDetailSheet] Athleten-Profil ($athleteId) nicht ladbar: $e',
+    );
+    return null;
+  }
+});
 
 /// Öffnet das Bottom Sheet mit den Details, Blöcken, Verpflegung und Aktionen für ein [PlannedWorkout].
 void showWorkoutDetailSheet(BuildContext context, PlannedWorkout workout) {
@@ -83,8 +107,21 @@ class WorkoutDetailSheet extends ConsumerWidget {
     final activitiesAsync = ref.watch(activitiesProvider);
     final activities = activitiesAsync.valueOrNull ?? const <Activity>[];
 
-    // Schwellenwerte des Athleten abrufen für individuelle Ziel-Berechnungen
-    final userDoc = ref.watch(userDocumentProvider).valueOrNull;
+    // Schwellenwerte des Ziel-Athleten abrufen (Coach sieht Athleten-Werte aus users/{athleteId})
+    String? currentUid;
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        currentUid = FirebaseAuth.instance.currentUser?.uid;
+      } catch (e) {
+        debugPrint('[WorkoutDetailSheet] Auth-UID nicht verfügbar: $e');
+      }
+    }
+    final isViewingOtherAthlete = workout.athleteId.isNotEmpty &&
+        currentUid != null &&
+        workout.athleteId != currentUid;
+    final userDoc = isViewingOtherAthlete
+        ? ref.watch(_athleteProfileDocProvider(workout.athleteId)).valueOrNull
+        : ref.watch(userDocumentProvider).valueOrNull;
     final thresholdsMap = userDoc?['thresholds'] as Map<String, dynamic>?;
     final ftp = (userDoc?['ftp'] as num?)?.toDouble() ??
         (thresholdsMap?['ftpWatts'] as num?)?.toDouble() ??
@@ -107,6 +144,22 @@ class WorkoutDetailSheet extends ConsumerWidget {
     );
     final maxHr = (userDoc?['maxHeartRate'] as num?)?.toInt() ??
         (thresholdsMap?['maxHrBpm'] as num?)?.toInt();
+
+    // Struktur für WorkoutProfileChart normalisieren (inkl. schemaVersion: 1)
+    WorkoutStructure? parsedStructure;
+    if (workout.structure != null &&
+        workout.structure!['blocks'] is List &&
+        (workout.structure!['blocks'] as List).isNotEmpty) {
+      try {
+        final raw = workout.structure!;
+        final normalized = raw.containsKey('schemaVersion')
+            ? raw
+            : <String, dynamic>{'schemaVersion': 1, ...raw};
+        parsedStructure = WorkoutStructure.migrateStructure(normalized);
+      } catch (e) {
+        debugPrint('[WorkoutDetailSheet] Struktur-Migration Fallback: $e');
+      }
+    }
 
     // 1:1 strukturierte Trainingsblöcke extrahieren
     final steps = WorkoutBlockExtractor.extractSteps(
@@ -200,6 +253,30 @@ class WorkoutDetailSheet extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  if (workout.templateCode != null &&
+                      workout.templateCode!.trim().isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: isDark ? 0.18 : 0.10),
+                        borderRadius: BorderRadius.circular(8),
+                        border:
+                            Border.all(color: accent.withValues(alpha: 0.45)),
+                      ),
+                      child: Text(
+                        workout.templateCode!.trim(),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(width: 10),
                   Text(
                     _formatDdMmYy(workout.localDate),
@@ -392,7 +469,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
 
               const SizedBox(height: 18),
 
-              // Visuelle Block-Grafik (Gesamtprofil in Z1–Z7 Zonenfarben)
+              // Visuelle Block-Grafik (WorkoutProfileChart mit Fallback auf flachen Balken)
               Text(
                 isEn
                     ? 'Workout Profile (${steps.length} blocks)'
@@ -403,12 +480,19 @@ class WorkoutDetailSheet extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              _buildFullWidthBlockBar(
-                steps,
-                isDark: isDark,
-                subtleBg: subtleBg,
-                borderColor: borderColor,
-              ),
+              if (parsedStructure != null)
+                WorkoutProfileChart(
+                  structure: parsedStructure,
+                  thresholds: thresholds,
+                  height: 112,
+                )
+              else
+                _buildFullWidthBlockBar(
+                  steps,
+                  isDark: isDark,
+                  subtleBg: subtleBg,
+                  borderColor: borderColor,
+                ),
 
               const SizedBox(height: 18),
 
@@ -761,7 +845,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
     required Color borderColor,
   }) {
     if (steps.isEmpty) return const SizedBox.shrink();
-    final totalDuration = steps.fold<int>(0, (sum, s) => sum + s.durationSec);
+    final totalDuration = steps.fold<int>(0, (acc, s) => acc + s.durationSec);
 
     return RepaintBoundary(
       child: Container(
@@ -858,13 +942,29 @@ class WorkoutDetailSheet extends ConsumerWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            step.formattedDuration,
+                            step.cadenceLabel != null &&
+                                    step.cadenceLabel!.isNotEmpty
+                                ? '${step.formattedDuration} · ${step.cadenceLabel}'
+                                : step.formattedDuration,
                             style: TextStyle(
                               color: secondaryText,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
+                          if (step.note != null && step.note!.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              step.note!,
+                              style: TextStyle(
+                                color: secondaryText,
+                                fontSize: 11,
+                                fontStyle: FontStyle.italic,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ],
                       ),
                     ),

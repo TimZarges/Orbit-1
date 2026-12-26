@@ -8,8 +8,11 @@ import * as zlib from "zlib";
 import {
   garminConsumerKey,
   garminConsumerSecret,
-  getOAuthClient,
 } from "./backfill";
+import {
+  getGarminRequestHeaders,
+  hasValidGarminCredentials,
+} from "./oauth2Client";
 import {
   ActivityLap,
   ActivityStreams,
@@ -140,7 +143,7 @@ export async function resolveGarminWebhookItems(
 
       const tokenDoc = await db.collection("users").doc(uid).collection("private").doc("integrations").get();
       const garminData = tokenDoc.data()?.garmin;
-      if (!garminData?.oauthToken || !garminData?.oauthTokenSecret) {
+      if (!hasValidGarminCredentials(garminData)) {
         console.warn(`resolveGarminWebhookItems: Fehlende OAuth-Tokens für Nutzer ${uid}`);
         continue;
       }
@@ -153,13 +156,12 @@ export async function resolveGarminWebhookItems(
       }
 
       try {
-        const oauth = getOAuthClient(key, secret);
         const requestData = { url: item.callbackURL, method: "GET" };
-        const authHeader = oauth.toHeader(
-          oauth.authorize(requestData, {
-            key: garminData.oauthToken,
-            secret: garminData.oauthTokenSecret,
-          })
+        const authHeader = await getGarminRequestHeaders(
+          uid,
+          requestData,
+          { key, secret },
+          garminData
         );
 
         const response = await axios.get(item.callbackURL, { headers: authHeader });
@@ -428,6 +430,35 @@ export async function processGarminWebhookPayload(
     }
   }
 
+  // 1b. Berechtigungsänderungen verarbeiten (Garmin OAuth 2.0 userPermissionsChange)
+  if (Array.isArray(payload.userPermissionsChange)) {
+    for (const permChange of payload.userPermissionsChange) {
+      if (permChange?.userId && Array.isArray(permChange.permissions)) {
+        const uid = await getUidForGarminUser(String(permChange.userId));
+        if (uid) {
+          const cleanPerms = permChange.permissions.filter(
+            (p: unknown): p is string => typeof p === "string"
+          );
+          const db = admin.firestore();
+          await Promise.allSettled([
+            db
+              .collection("users")
+              .doc(uid)
+              .collection("integrationStatus")
+              .doc("garmin")
+              .set({ permissions: cleanPerms, updatedAt: FieldValue.serverTimestamp() }, { merge: true }),
+            db
+              .collection("users")
+              .doc(uid)
+              .collection("private")
+              .doc("integrations")
+              .set({ garmin: { permissions: cleanPerms } }, { merge: true }),
+          ]);
+        }
+      }
+    }
+  }
+
   // 2. Aktivitäten-Summaries & Details verarbeiten (Push & Ping/callbackURL)
   const rawActivities = [
     ...(Array.isArray(payload.activities) ? payload.activities : []),
@@ -545,21 +576,20 @@ export async function handleGarminActivityFile(
     diagParts.push(`archErr=${archErr.message}`);
   }
 
-  // 2. Falls noch nicht archiviert, per OAuth 1.0a von Garmin callbackURL herunterladen
+  // 2. Falls noch nicht archiviert, per OAuth 2.0 Bearer (bzw. Legacy OAuth 1.0a) von Garmin callbackURL herunterladen
   if (!fitBuffer && typeof fileItem.callbackURL === "string" && fileItem.callbackURL.length > 0) {
     const tokenDoc = await db.collection("users").doc(uid).collection("private").doc("integrations").get();
     const garminData = tokenDoc.data()?.garmin;
     const key = secrets?.key || garminConsumerKey.value();
     const secret = secrets?.secret || garminConsumerSecret.value();
 
-    if (garminData?.oauthToken && garminData?.oauthTokenSecret && key && secret) {
+    if (hasValidGarminCredentials(garminData) && key && secret) {
       try {
-        const oauth = getOAuthClient(key, secret);
-        const authHeader = oauth.toHeader(
-          oauth.authorize(
-            { url: fileItem.callbackURL, method: "GET" },
-            { key: garminData.oauthToken, secret: garminData.oauthTokenSecret }
-          )
+        const authHeader = await getGarminRequestHeaders(
+          uid,
+          { url: fileItem.callbackURL, method: "GET" },
+          { key, secret },
+          garminData
         );
         const res = await axios.get(fileItem.callbackURL, {
           headers: authHeader,
@@ -842,7 +872,7 @@ export async function handleGarminActivity(act: any) {
     activityData.streamsPath = streamsPath;
   }
 
-  // Unveränderte Original-Daten archivieren (AGENTS.md Regel 32.2)
+  // Unveränderte Original-Daten archivieren (ohne bereits gespeicherte .fit-Datei zu überschreiben)
   const rawPayloadJson = JSON.stringify(act);
   const rawFilePath = `users/${uid}/rawActivities/${targetActivityId}.json`;
   const rawFile = bucket.file(rawFilePath);
@@ -855,7 +885,23 @@ export async function handleGarminActivity(act: any) {
       activityId: targetActivityId,
     },
   });
-  activityData.rawFilePath = rawFilePath;
+
+  // Falls zuvor bereits ein binäres .fit durch `handleGarminActivityFile` hinterlegt wurde, rawFilePath bewahren
+  let preserveFitPath = false;
+  if (typeof activityDocRef.get === "function") {
+    try {
+      const existingSnap = await activityDocRef.get();
+      const existingRaw = existingSnap?.exists ? existingSnap.data()?.rawFilePath : null;
+      if (typeof existingRaw === "string" && existingRaw.endsWith(".fit")) {
+        preserveFitPath = true;
+      }
+    } catch (_) {
+      // Fallback für vereinfachte Test-Mocks
+    }
+  }
+  if (!preserveFitPath) {
+    activityData.rawFilePath = rawFilePath;
+  }
 
   // Verlängerung / Merge in Firestore (Top-Level & Nutzer-Subcollection synchron halten)
   await activityDocRef.set(activityData, { merge: true });
@@ -1040,19 +1086,33 @@ async function handleDeregistration(garminUserId: string) {
   const uid = await getUidForGarminUser(garminUserId);
 
   if (uid) {
-    // 1. Tokens sicher löschen (Art. 17 DSGVO)
-    await db.collection("users").doc(uid).collection("private").doc("integrations").update({
-      garmin: FieldValue.delete(),
-    });
+    // 1. Tokens sicher löschen (Art. 17 DSGVO; `.set(..., { merge: true })` verhindert NOT_FOUND nach deleteAccount)
+    await db
+      .collection("users")
+      .doc(uid)
+      .collection("private")
+      .doc("integrations")
+      .set({ garmin: FieldValue.delete() }, { merge: true })
+      .catch(() => undefined);
 
     // 2. Status auf DISCONNECTED setzen
-    await db.collection("users").doc(uid).collection("integrationStatus").doc("garmin").update({
-      state: "DISCONNECTED",
-      garminUserId: FieldValue.delete(),
-      disconnectedAt: FieldValue.serverTimestamp(),
-    });
+    await db
+      .collection("users")
+      .doc(uid)
+      .collection("integrationStatus")
+      .doc("garmin")
+      .set(
+        {
+          state: "DISCONNECTED",
+          garminUserId: FieldValue.delete(),
+          permissions: FieldValue.delete(),
+          disconnectedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      )
+      .catch(() => undefined);
 
     // 3. Schnellindex löschen
-    await db.collection("garminUsers").doc(garminUserId).delete();
+    await db.collection("garminUsers").doc(garminUserId).delete().catch(() => undefined);
   }
 }

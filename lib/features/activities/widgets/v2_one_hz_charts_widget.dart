@@ -1,7 +1,7 @@
 /// Datei-Header: `lib/features/activities/widgets/v2_one_hz_charts_widget.dart`
-/// Zweck: Performante 1-Hz-Telemetrie-Charts (Herzfrequenz, Pace/GAP, Leistung,
-/// Höhe, Kadenz) für ORBIT V2.0.0 Phase 2.4 mit `RepaintBoundary`, LTTB-Downsampling
-/// und strikter `COLOR_SYSTEM_V1.md`-Konformität (Light & Dark Mode).
+/// Zweck: Performante 1-Hz-Telemetrie-Charts (Herzfrequenz, Pace/GAP invertiert,
+/// Leistung, Höhe, Kadenz) für ORBIT V2.0.0 Phase 2.4 mit `RepaintBoundary`,
+/// LTTB-Downsampling und strikter `COLOR_SYSTEM_V1.md`-Konformität (Light & Dark Mode).
 /// Architektur-Einordnung: Präsentationsschicht (`lib/features/activities/widgets/`).
 library;
 
@@ -18,7 +18,7 @@ enum V2ChartChannel {
   /// Herzfrequenz in bpm.
   heartRate,
 
-  /// Lauf-Pace (und optional GAP nach Minetti 2002) in min/km.
+  /// Pace (und optional GAP nach Minetti 2002) invertiert in min/km bzw. min/100m.
   paceGap,
 
   /// Leistung in Watt.
@@ -31,12 +31,13 @@ enum V2ChartChannel {
   cadence,
 }
 
-/// Performanter 1-Hz-Telemetrie-Chart mit Kanalauswahl und GAP-Überlagerung.
+/// Performanter 1-Hz-Telemetrie-Chart mit Kanalauswahl und invertierter Pace-/GAP-Darstellung.
 ///
 /// Was: Visualisiert die realen 1-Hz-Datenpunkte (per LTTB auf max. 280 Punkte je
 /// Viewport geglättet) für HF, Pace/GAP, Watt, Höhe und Kadenz.
-/// Warum: Vermeidet UI-Ruckler auch bei mehrstündigen Einheiten durch `RepaintBoundary`
-/// und stellt fehlende Kanäle (z. B. `NO_HR` oder fehlende Höhe für GAP) ehrlich dar.
+/// Warum: Vermeidet UI-Ruckler auch bei mehrstündigen Einheiten durch `RepaintBoundary`,
+/// stellt schnelle Pace sportwissenschaftlich korrekt OBEN (`-paceMin`) dar, klemmt
+/// Geh-/Wende-Ausreißer und deaktiviert nicht aufgezeichnete Kanäle ehrlich.
 class V2OneHzChartsWidget extends StatefulWidget {
   /// Vollständiger 1-Hz-Telemetrie-Stream der Aktivität.
   final ActivityStream stream;
@@ -65,15 +66,31 @@ class V2OneHzChartsWidget extends StatefulWidget {
 
 /// Zustandsklasse für den ausgewählten 1-Hz-Kanal und das Downsampling-/Spot-Caching.
 class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
+  /// Aktuell ausgewählter Telemetrie-Kanal.
   late V2ChartChannel _selectedChannel;
+
+  /// LTTB-geglättete Stützpunkte des 1-Hz-Streams.
   late List<ActivityStreamPoint> _downsampled;
+
+  /// Schneller Lookup `timeSec -> Array-Index` im Original-Stream für exaktes GAP-Mapping.
   late Map<int, int> _timeSecToStreamIndex;
+
+  /// Zwischengespeicherte Primär-Spots zur Vermeidung von Re-Allokationen in `build()`.
   late List<FlSpot> _cachedPrimarySpots;
+
+  /// Zwischengespeicherte GAP-Overlay-Spots (Minetti 2002).
   late List<FlSpot> _cachedGapSpots;
+
+  /// Gibt an, ob es sich um eine Schwimm-Aktivität handelt (`min/100m` statt `min/km`).
+  bool get _isSwim {
+    final upper = widget.sport.toUpperCase();
+    return upper == 'SWIM' || upper == 'SWIMMING';
+  }
 
   @override
   void initState() {
     super.initState();
+    // Initiales Downsampling und Spot-Cache aufbauen
     _rebuildDownsampledCache();
     _selectedChannel = _initialChannel();
     _rebuildSpotCaches();
@@ -82,12 +99,17 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
   @override
   void didUpdateWidget(covariant V2OneHzChartsWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Caches nur bei tatsächlicher Datenänderung neu berechnen
     final streamChanged = oldWidget.stream != widget.stream;
     final gapChanged = oldWidget.gapResult != widget.gapResult;
+    final sportChanged = oldWidget.sport != widget.sport;
     if (streamChanged) {
       _rebuildDownsampledCache();
+      if (!_hasChannelData(_selectedChannel)) {
+        _selectedChannel = _initialChannel();
+      }
     }
-    if (streamChanged || gapChanged) {
+    if (streamChanged || gapChanged || sportChanged) {
       _rebuildSpotCaches();
     }
   }
@@ -139,7 +161,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
       case V2ChartChannel.heartRate:
         return isEn ? 'Heart Rate' : 'Puls';
       case V2ChartChannel.paceGap:
-        return widget.gapResult != null ? 'Pace / GAP' : 'Pace';
+        return (!_isSwim && widget.gapResult != null) ? 'Pace / GAP' : 'Pace';
       case V2ChartChannel.power:
         return isEn ? 'Power (W)' : 'Leistung (W)';
       case V2ChartChannel.altitude:
@@ -155,7 +177,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
       case V2ChartChannel.heartRate:
         return AppColors.channelHeartRate;
       case V2ChartChannel.paceGap:
-        return AppColors.channelPace;
+        return _isSwim ? AppColors.channelSwimPace : AppColors.channelPace;
       case V2ChartChannel.power:
         return AppColors.channelPower;
       case V2ChartChannel.altitude:
@@ -165,13 +187,13 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
     }
   }
 
-  /// Liefert die passende Einheit für den Kanal.
+  /// Liefert die passende Einheit für den Kanal (`min/100m` für Schwimmen, `min/km` für Lauf/Rad).
   String _channelUnit(V2ChartChannel channel) {
     switch (channel) {
       case V2ChartChannel.heartRate:
         return 'bpm';
       case V2ChartChannel.paceGap:
-        return 'min/km';
+        return _isSwim ? 'min/100m' : 'min/km';
       case V2ChartChannel.power:
         return 'W';
       case V2ChartChannel.altitude:
@@ -181,9 +203,29 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
     }
   }
 
+  /// Formatiert einen Minuten-Pacewert (`value.abs()`) präzise als `mm:ss`.
+  ///
+  /// Beispiel: `-3.5` -> `'3:30'`, `-6.5` -> `'6:30'`.
+  String _formatPaceMmSs(double paceMinutes) {
+    final totalSeconds = (paceMinutes.abs() * 60.0).round();
+    final mm = totalSeconds ~/ 60;
+    final ss = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$mm:$ss';
+  }
+
   /// Extrahiert die primären `(x = Minuten, y = Wert)`-Spots für den aktiven Kanal.
+  ///
+  /// Für Pace wird `-paceMin` gespeichert, damit schnelle Paces (z. B. `3:30/km` -> `-3.5`)
+  /// OBEN und langsame Paces (`6:30/km` -> `-6.5`) UNTEN erscheinen. Geh-Ausreißer werden
+  /// bei `10.0 min/km` (bzw. `4.5 min/100m` für `SWIM`) geklemmt.
   List<FlSpot> _extractPrimarySpots() {
     final spots = <FlSpot>[];
+    final isSwim = _isSwim;
+    final minSpeedMps = isSwim ? 0.15 : 0.25;
+    final distBaseMeters = isSwim ? 100.0 : 1000.0;
+    final minPaceCap = isSwim ? 0.4 : 1.5;
+    final maxPaceCap = isSwim ? 4.5 : 10.0;
+
     for (final pt in _downsampled) {
       final xMin = pt.timeSec / 60.0;
       double? y;
@@ -192,8 +234,11 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
           if (pt.hr != null && pt.hr! > 0) y = pt.hr;
           break;
         case V2ChartChannel.paceGap:
-          if (pt.speedMps != null && pt.speedMps! >= 0.8) {
-            y = (1000.0 / pt.speedMps!) / 60.0; // min/km
+          if (pt.speedMps != null && pt.speedMps! >= minSpeedMps) {
+            final rawPaceMin = (distBaseMeters / pt.speedMps!) / 60.0;
+            final clampedPaceMin = rawPaceMin.clamp(minPaceCap, maxPaceCap);
+            // Negatives Vorzeichen invertiert die Y-Achse (schnell = oben, langsam = unten)
+            y = -clampedPaceMin;
           }
           break;
         case V2ChartChannel.power:
@@ -213,11 +258,13 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
     return spots;
   }
 
-  /// Extrahiert optionale 1-Hz-GAP-Spots (Minetti 2002) zur Überlagerung im Pace-Chart.
+  /// Extrahiert optionale 1-Hz-GAP-Spots (Minetti 2002) invertiert (`-gapMin`) für das Pace-Overlay.
+  ///
   /// Nutzt den exakten Stream-Array-Index statt `pt.timeSec`, sodass auch Pausen oder
   /// abweichende Abtastraten exakt zugeordnet werden.
   List<FlSpot> _extractGapOverlaySpots() {
     if (_selectedChannel != V2ChartChannel.paceGap ||
+        _isSwim ||
         widget.gapResult == null) {
       return const [];
     }
@@ -228,7 +275,8 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
       if (idx != null && idx >= 0 && idx < gapSeries.length) {
         final gapSec = gapSeries[idx];
         if (gapSec != null && gapSec.isFinite && gapSec > 0) {
-          spots.add(FlSpot(pt.timeSec / 60.0, gapSec / 60.0));
+          final clampedGapMin = (gapSec / 60.0).clamp(1.5, 10.0);
+          spots.add(FlSpot(pt.timeSec / 60.0, -clampedGapMin));
         }
       }
     }
@@ -285,7 +333,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
           ),
           const SizedBox(height: 10),
 
-          // Kanal-Auswahl-Chips (strict COLOR_SYSTEM_V1)
+          // Kanal-Auswahl-Chips (strikt nach COLOR_SYSTEM_V1; nicht verfügbare Kanäle deaktiviert)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -304,21 +352,26 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                             selected ? FontWeight.w700 : FontWeight.w500,
                         color: selected
                             ? onAccent
-                            : (available ? primaryText : secondaryText),
+                            : (available
+                                ? primaryText
+                                : secondaryText.withValues(alpha: 0.55)),
                       ),
                     ),
                     selected: selected,
                     backgroundColor: subtleBg,
+                    disabledColor: subtleBg.withValues(alpha: 0.55),
                     selectedColor: accent,
                     side: BorderSide(
                       color: selected ? accent : borderColor,
                     ),
-                    onSelected: (_) {
-                      setState(() {
-                        _selectedChannel = channel;
-                        _rebuildSpotCaches();
-                      });
-                    },
+                    onSelected: available
+                        ? (_) {
+                            setState(() {
+                              _selectedChannel = channel;
+                              _rebuildSpotCaches();
+                            });
+                          }
+                        : null,
                   ),
                 );
               }).toList(),
@@ -392,8 +445,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                           reservedSize: 44,
                           getTitlesWidget: (value, meta) => Text(
                             _selectedChannel == V2ChartChannel.paceGap
-                                ? V2ActivityAnalytics.formatPace(value * 60)
-                                    .replaceAll(' /km', '')
+                                ? _formatPaceMmSs(value.abs())
                                 : value.round().toString(),
                             style: TextStyle(
                               fontSize: 10,
@@ -413,9 +465,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                             final isGapLine = spot.barIndex == 1;
                             final valStr =
                                 _selectedChannel == V2ChartChannel.paceGap
-                                    ? V2ActivityAnalytics.formatPace(
-                                        spot.y * 60,
-                                      )
+                                    ? '${_formatPaceMmSs(spot.y.abs())} $unit'
                                     : '${spot.y.round()} $unit';
                             return LineTooltipItem(
                               '${isGapLine ? 'GAP ' : ''}$valStr · ${spot.x.toStringAsFixed(1)} min',
@@ -459,16 +509,27 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
             ),
 
           // Legende für GAP-Überlagerung bzw. ehrlicher Hinweis bei fehlender Höhe
-          if (_selectedChannel == V2ChartChannel.paceGap) ...[
+          if (_selectedChannel == V2ChartChannel.paceGap && !_isSwim) ...[
             const SizedBox(height: 8),
             Text(
               gapSpots.length >= 2
                   ? (isEn
-                      ? 'Solid: actual Pace · Dashed: Grade-Adjusted Pace (Minetti 2002)'
-                      : 'Durchgezogen: Echte Pace · Gestrichelt: Steigungskorrigierte Pace (GAP Minetti 2002)')
+                      ? 'Solid: actual Pace ($unit, fast at top) · Dashed: Grade-Adjusted Pace (Minetti 2002)'
+                      : 'Durchgezogen: Echte Pace ($unit, schnell oben) · Gestrichelt: Steigungskorrigierte Pace (GAP Minetti 2002)')
                   : (isEn
                       ? 'No altitude stream available — GAP is intentionally omitted.'
                       : 'Kein Höhen-Stream vorhanden — GAP wird bewusst nicht geschätzt.'),
+              style: AppTypography.label.copyWith(
+                fontSize: 11,
+                color: secondaryText,
+              ),
+            ),
+          ] else if (_selectedChannel == V2ChartChannel.paceGap && _isSwim) ...[
+            const SizedBox(height: 8),
+            Text(
+              isEn
+                  ? 'Swim pace in $unit (faster pace at top).'
+                  : 'Schwimm-Pace in $unit (schnellere Pace oben).',
               style: AppTypography.label.copyWith(
                 fontSize: 11,
                 color: secondaryText,

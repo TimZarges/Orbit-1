@@ -952,6 +952,45 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     );
   }
 
+  /// Ermittelt die Zonennummer (`1`–`7`) für beliebige Intensitätstypen (Zone, %FTP, %vVO2max, %HRmax, CSS).
+  int _resolveIntensityZone(WorkoutIntensity intensity) {
+    switch (intensity) {
+      case final ZoneIntensity z:
+        return z.low.clamp(1, 7);
+      case final PctFtpIntensity f:
+        final avg = (f.low + f.high) / 2.0;
+        if (avg < 55) return 1;
+        if (avg <= 75) return 2;
+        if (avg <= 90) return 3;
+        if (avg <= 105) return 4;
+        if (avg <= 120) return 5;
+        if (avg <= 150) return 6;
+        return 7;
+      case final PctVvo2maxIntensity v:
+        final avg = (v.low + v.high) / 2.0;
+        if (avg <= 60) return 2;
+        if (avg <= 78) return 3;
+        if (avg <= 90) return 4;
+        if (avg <= 102) return 5;
+        if (avg <= 115) return 6;
+        return 7;
+      case final PctHrMaxIntensity h:
+        final avg = (h.low + h.high) / 2.0;
+        if (avg < 65) return 1;
+        if (avg <= 75) return 2;
+        if (avg <= 84) return 3;
+        if (avg <= 92) return 4;
+        return 5;
+      case final CssOffsetIntensity c:
+        if (c.offsetSecPer100m > 5) return 2;
+        if (c.offsetSecPer100m > 0) return 3;
+        if (c.offsetSecPer100m == 0) return 4;
+        return 5;
+      default:
+        return 2;
+    }
+  }
+
   /// Rendert eine interaktive Karte für einen einzelnen Schritt oder eine Wiederholungs-Serie.
   Widget _buildInteractiveBlockCard({
     required BuildContext context,
@@ -966,14 +1005,15 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     final border = AppColors.cardBorderFor(isDark: isDark);
     final accent = AppColors.primaryAccent(isDark: isDark);
     final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final cadenceUnit = sport.toUpperCase() == 'RUN' ? 'spm' : 'rpm';
 
     if (block is StepBlock) {
-      final zoneNum = block.intensity is ZoneIntensity
-          ? (block.intensity as ZoneIntensity).low
-          : 2;
+      final zoneNum = _resolveIntensityZone(block.intensity);
       final color = AppColors.zoneColor(zoneNum, isDark: isDark);
-      final durationMin =
-          ((block.target.durationSec ?? 300) / 60).toStringAsFixed(0);
+      final targetDisplay = block.target.formattedDisplay;
+      final intensityDisplay = block.intensity.formattedDisplay;
+      final cadenceDisplay = block.cadence?.formattedDisplay(unit: cadenceUnit);
 
       String roleName;
       Color roleColor;
@@ -983,11 +1023,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           roleColor = AppColors.zoneColor(2, isDark: isDark);
           break;
         case WorkoutRole.work:
-          roleName = 'Intervall / Belastung';
+          roleName = 'Belastung';
           roleColor = color;
           break;
         case WorkoutRole.rest:
-          roleName = 'Erholung / Pause';
+          roleName = 'Pause';
           roleColor = AppColors.zoneColor(1, isDark: isDark);
           break;
         case WorkoutRole.cooldown:
@@ -1006,95 +1046,129 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: border),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: roleColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: roleColor.withValues(alpha: 0.4)),
-              ),
-              child: Text(
-                roleName,
-                style: TextStyle(
-                  color: roleColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: InkWell(
-                onTap: () => _showBlockEditorSheet(
-                  context,
-                  block,
-                  index,
-                  notifier,
-                  sport,
-                ),
-                child: Text(
-                  '$durationMin min @ Z$zoneNum',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: primaryText,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: roleColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                    border:
+                        Border.all(color: roleColor.withValues(alpha: 0.4)),
+                  ),
+                  child: Text(
+                    roleName,
+                    style: TextStyle(
+                      color: roleColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => _showBlockEditorSheet(
+                      context,
+                      block,
+                      index,
+                      notifier,
+                      sport,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$targetDisplay @ $intensityDisplay',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: primaryText,
+                          ),
+                        ),
+                        if (cadenceDisplay != null ||
+                            (block.note != null &&
+                                block.note!.trim().isNotEmpty))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              [
+                                if (cadenceDisplay != null) cadenceDisplay,
+                                if (block.note != null &&
+                                    block.note!.trim().isNotEmpty)
+                                  block.note!.trim(),
+                              ].join(' · '),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: secondaryText,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            IconButton(
-              key: Key('edit_block_$index'),
-              icon: Icon(Icons.tune, size: 18, color: accent),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              tooltip: 'Bearbeiten',
-              onPressed: () => _showBlockEditorSheet(
-                context,
-                block,
-                index,
-                notifier,
-                sport,
-              ),
-            ),
-            const SizedBox(width: 6),
-            if (index > 0)
-              IconButton(
-                icon: const Icon(Icons.arrow_upward, size: 18),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => notifier.moveBlock(index, index - 1),
-                tooltip: 'Nach oben',
-              ),
-            const SizedBox(width: 6),
-            if (index < totalBlocks - 1)
-              IconButton(
-                icon: const Icon(Icons.arrow_downward, size: 18),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => notifier.moveBlock(index, index + 1),
-                tooltip: 'Nach unten',
-              ),
-            const SizedBox(width: 6),
-            IconButton(
-              icon: const Icon(Icons.copy, size: 18),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () => notifier.duplicateBlock(index),
-              tooltip: 'Duplizieren',
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              icon: const Icon(
-                Icons.delete_outline,
-                size: 18,
-                color: AppColors.error,
-              ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () => notifier.deleteBlock(index),
-              tooltip: 'Löschen',
+            const SizedBox(height: 6),
+            // Saubere Tippflächen ohne Overflow auf 360px-Smartphones
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                IconButton(
+                  key: Key('edit_block_$index'),
+                  icon: Icon(Icons.tune, size: 18, color: accent),
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Bearbeiten',
+                  onPressed: () => _showBlockEditorSheet(
+                    context,
+                    block,
+                    index,
+                    notifier,
+                    sport,
+                  ),
+                ),
+                if (index > 0)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_upward, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => notifier.moveBlock(index, index - 1),
+                    tooltip: 'Nach oben',
+                  ),
+                if (index < totalBlocks - 1)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_downward, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => notifier.moveBlock(index, index + 1),
+                    tooltip: 'Nach unten',
+                  ),
+                IconButton(
+                  icon: const Icon(Icons.copy, size: 18),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => notifier.duplicateBlock(index),
+                  tooltip: 'Duplizieren',
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: AppColors.statusError(isDark: isDark),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => notifier.deleteBlock(index),
+                  tooltip: 'Löschen',
+                ),
+              ],
             ),
           ],
         ),
@@ -1110,7 +1184,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
                 // Stepper für Wiederholungen 2x bis 30x (strikt COLOR_SYSTEM_V1)
                 Container(
@@ -1124,16 +1202,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                     children: [
                       IconButton(
                         key: Key('repeat_decrement_$index'),
-                        icon: Icon(
-                          Icons.remove,
-                          size: 16,
-                          color: accent,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
-                        ),
-                        constraints: const BoxConstraints(),
+                        icon: Icon(Icons.remove, size: 16, color: accent),
+                        visualDensity: VisualDensity.compact,
                         tooltip: 'Wiederholungen verringern',
                         onPressed: block.count > 2
                             ? () => notifier.replaceBlock(
@@ -1143,10 +1213,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                             : null,
                       ),
                       Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Text(
                           '${block.count}x Serie',
                           key: Key('repeat_count_text_$index'),
@@ -1159,16 +1226,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                       ),
                       IconButton(
                         key: Key('repeat_increment_$index'),
-                        icon: Icon(
-                          Icons.add,
-                          size: 16,
-                          color: accent,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
-                        ),
-                        constraints: const BoxConstraints(),
+                        icon: Icon(Icons.add, size: 16, color: accent),
+                        visualDensity: VisualDensity.compact,
                         tooltip: 'Wiederholungen erhöhen',
                         onPressed: block.count < 30
                             ? () => notifier.replaceBlock(
@@ -1180,70 +1239,78 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                     ],
                   ),
                 ),
-                const Spacer(),
-                IconButton(
-                  key: Key('edit_repeat_$index'),
-                  icon: Icon(Icons.tune, size: 18, color: accent),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  tooltip: 'Serie konfigurieren',
-                  onPressed: () => _showBlockEditorSheet(
-                    context,
-                    block,
-                    index,
-                    notifier,
-                    sport,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                if (index > 0)
-                  IconButton(
-                    icon: const Icon(Icons.arrow_upward, size: 18),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () => notifier.moveBlock(index, index - 1),
-                  ),
-                const SizedBox(width: 6),
-                if (index < totalBlocks - 1)
-                  IconButton(
-                    icon: const Icon(Icons.arrow_downward, size: 18),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () => notifier.moveBlock(index, index + 1),
-                  ),
-                const SizedBox(width: 6),
-                IconButton(
-                  icon: const Icon(Icons.copy, size: 18),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onPressed: () => notifier.duplicateBlock(index),
-                ),
-                const SizedBox(width: 6),
-                IconButton(
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    size: 18,
-                    color: AppColors.error,
-                  ),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onPressed: () => notifier.deleteBlock(index),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: Key('edit_repeat_$index'),
+                      icon: Icon(Icons.tune, size: 18, color: accent),
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Serie konfigurieren',
+                      onPressed: () => _showBlockEditorSheet(
+                        context,
+                        block,
+                        index,
+                        notifier,
+                        sport,
+                      ),
+                    ),
+                    if (index > 0)
+                      IconButton(
+                        icon: const Icon(Icons.arrow_upward, size: 18),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => notifier.moveBlock(index, index - 1),
+                        tooltip: 'Nach oben',
+                      ),
+                    if (index < totalBlocks - 1)
+                      IconButton(
+                        icon: const Icon(Icons.arrow_downward, size: 18),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => notifier.moveBlock(index, index + 1),
+                        tooltip: 'Nach unten',
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.copy, size: 18),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => notifier.duplicateBlock(index),
+                      tooltip: 'Duplizieren',
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: AppColors.statusError(isDark: isDark),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => notifier.deleteBlock(index),
+                      tooltip: 'Löschen',
+                    ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 6,
+              runSpacing: 6,
               children: block.blocks.map((sub) {
                 if (sub is StepBlock) {
-                  final z = sub.intensity is ZoneIntensity
-                      ? (sub.intensity as ZoneIntensity).low
-                      : 4;
+                  final z = _resolveIntensityZone(sub.intensity);
                   final zColor = AppColors.zoneColor(z, isDark: isDark);
-                  final dur =
-                      ((sub.target.durationSec ?? 180) / 60).toStringAsFixed(0);
+                  final subCadence =
+                      sub.cadence?.formattedDisplay(unit: cadenceUnit);
+                  final parts = <String>[
+                    '${sub.target.formattedDisplay} @ ${sub.intensity.formattedDisplay}',
+                    if (subCadence != null) subCadence,
+                    if (sub.note != null && sub.note!.trim().isNotEmpty)
+                      sub.note!.trim(),
+                  ];
                   return Chip(
-                    label: Text('$dur m @ Z$z'),
+                    label: Text(
+                      parts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     backgroundColor: zColor.withValues(alpha: 0.18),
                     labelStyle: TextStyle(
                       fontSize: 11,
@@ -1291,6 +1358,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
       preselectedAthleteId: widget.athleteId,
       initialLocalDate: widget.targetLocalDate,
       languageCode: isEn ? 'en' : 'de',
+      onCreateOverride: widget.initialTemplate?.code != null
+          ? (planned) => ref.read(plannedWorkoutRepositoryProvider).create(
+                planned.copyWith(templateCode: widget.initialTemplate!.code),
+              )
+          : null,
     );
 
     if (result == null || !context.mounted) return;
@@ -1504,7 +1576,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
   }
 }
 
-/// Modal-BottomSheet zur interaktiven Konfiguration eines Trainingsblocks (#ORB-018).
+/// Intensitätsmodus innerhalb des Block-Editor-BottomSheets.
+enum _BlockIntensityMode { zone, pctFtp, pctVvo2max, pctHrMax, cssOffset, free }
+
+/// Modal-BottomSheet zur interaktiven Konfiguration eines Trainingsblocks (Zeit/Distanz,
+/// sportartgerechte Intensität, optionale Kadenz & Notiz, 360px-safe ohne Row-Overflow).
 class _BlockEditorBottomSheet extends StatefulWidget {
   final WorkoutBlock? initialBlock;
   final String sport;
@@ -1526,53 +1602,81 @@ class _BlockEditorBottomSheet extends StatefulWidget {
 class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
   late bool _isRepeat;
   late WorkoutRole _role;
+  late bool _isDistanceTarget;
   late int _durationMin;
   late int _durationSec;
-  late bool _isPctFtp;
+  late int _distanceM;
+  late _BlockIntensityMode _intensityMode;
   late int _zone;
   late int _pctFtp;
+  late int _pctVvo2max;
+  late int _pctHrMax;
+  late int _cssOffsetSec;
   late int _repeatCount;
   late int _restMin;
   late int _restSec;
   late int _restZone;
+  late final TextEditingController _cadenceLowController;
+  late final TextEditingController _cadenceHighController;
+  late final TextEditingController _noteController;
+
+  String get _upperSport => widget.sport.toUpperCase();
+
+  /// Liefert die zulässigen Intensitätsmodi passend zur gewählten Sportart.
+  List<(_BlockIntensityMode, String)> get _availableIntensityModes {
+    if (_upperSport == 'RUN') {
+      return const [
+        (_BlockIntensityMode.zone, 'Zone'),
+        (_BlockIntensityMode.pctVvo2max, '% vVO2max'),
+        (_BlockIntensityMode.pctHrMax, '% HRmax'),
+      ];
+    }
+    if (_upperSport == 'SWIM') {
+      return const [
+        (_BlockIntensityMode.zone, 'Zone'),
+        (_BlockIntensityMode.cssOffset, 'CSS'),
+      ];
+    }
+    if (_upperSport == 'STRENGTH' || _upperSport == 'OTHER') {
+      return const [
+        (_BlockIntensityMode.zone, 'Zone'),
+        (_BlockIntensityMode.free, 'Frei'),
+      ];
+    }
+    // BIKE & TRIATHLON
+    return const [
+      (_BlockIntensityMode.zone, 'Zone'),
+      (_BlockIntensityMode.pctFtp, '% FTP'),
+      (_BlockIntensityMode.pctHrMax, '% HRmax'),
+    ];
+  }
 
   @override
   void initState() {
     super.initState();
+    _isDistanceTarget = false;
+    _distanceM = _upperSport == 'SWIM' ? 200 : 1000;
+    _intensityMode = _BlockIntensityMode.zone;
+    _zone = 4;
+    _pctFtp = 90;
+    _pctVvo2max = 90;
+    _pctHrMax = 80;
+    _cssOffsetSec = 0;
+    _repeatCount = 4;
+    _restMin = 2;
+    _restSec = 0;
+    _restZone = 1;
+
+    StepBlock? primaryStep;
     final block = widget.initialBlock;
     if (block is RepeatBlock) {
       _isRepeat = true;
       _repeatCount = block.count;
-      final first = block.blocks.isNotEmpty ? block.blocks.first : null;
+      primaryStep =
+          block.blocks.isNotEmpty && block.blocks.first is StepBlock
+              ? block.blocks.first as StepBlock
+              : null;
       final second = block.blocks.length > 1 ? block.blocks[1] : null;
-
-      if (first is StepBlock) {
-        _role = first.role;
-        final d = first.target.durationSec ?? 180;
-        _durationMin = d ~/ 60;
-        _durationSec = d % 60;
-        if (first.intensity is PctFtpIntensity) {
-          _isPctFtp = true;
-          _pctFtp = (first.intensity as PctFtpIntensity).low;
-          _zone = 4;
-        } else if (first.intensity is ZoneIntensity) {
-          _isPctFtp = false;
-          _zone = (first.intensity as ZoneIntensity).low;
-          _pctFtp = 90;
-        } else {
-          _isPctFtp = false;
-          _zone = 4;
-          _pctFtp = 90;
-        }
-      } else {
-        _role = WorkoutRole.work;
-        _durationMin = 3;
-        _durationSec = 0;
-        _isPctFtp = false;
-        _zone = 4;
-        _pctFtp = 90;
-      }
-
       if (second is StepBlock) {
         final d = second.target.durationSec ?? 120;
         _restMin = d ~/ 60;
@@ -1580,58 +1684,122 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
         _restZone = second.intensity is ZoneIntensity
             ? (second.intensity as ZoneIntensity).low
             : 1;
-      } else {
-        _restMin = 2;
-        _restSec = 0;
-        _restZone = 1;
       }
     } else if (block is StepBlock) {
       _isRepeat = false;
-      _repeatCount = 4;
-      _role = block.role;
-      final d = block.target.durationSec ?? 300;
-      _durationMin = d ~/ 60;
-      _durationSec = d % 60;
-      if (block.intensity is PctFtpIntensity) {
-        _isPctFtp = true;
-        _pctFtp = (block.intensity as PctFtpIntensity).low;
-        _zone = 4;
-      } else if (block.intensity is ZoneIntensity) {
-        _isPctFtp = false;
-        _zone = (block.intensity as ZoneIntensity).low;
-        _pctFtp = 90;
-      } else {
-        _isPctFtp = false;
-        _zone = 2;
-        _pctFtp = 70;
-      }
-      _restMin = 2;
-      _restSec = 0;
-      _restZone = 1;
+      primaryStep = block;
     } else {
       _isRepeat = false;
-      _repeatCount = 4;
+    }
+
+    if (primaryStep != null) {
+      _role = primaryStep.role;
+      if (primaryStep.target.isDistance &&
+          (primaryStep.target.distanceM ?? 0) > 0) {
+        _isDistanceTarget = true;
+        _distanceM = primaryStep.target.distanceM!;
+        _durationMin = 4;
+        _durationSec = 0;
+      } else {
+        _isDistanceTarget = false;
+        final d = primaryStep.target.durationSec ?? (_isRepeat ? 180 : 300);
+        _durationMin = d ~/ 60;
+        _durationSec = d % 60;
+      }
+
+      switch (primaryStep.intensity) {
+        case final PctFtpIntensity f:
+          _intensityMode = _BlockIntensityMode.pctFtp;
+          _pctFtp = f.low;
+        case final PctVvo2maxIntensity v:
+          _intensityMode = _BlockIntensityMode.pctVvo2max;
+          _pctVvo2max = v.low;
+        case final PctHrMaxIntensity h:
+          _intensityMode = _BlockIntensityMode.pctHrMax;
+          _pctHrMax = h.low.clamp(50, 100);
+        case final CssOffsetIntensity c:
+          _intensityMode = _BlockIntensityMode.cssOffset;
+          _cssOffsetSec = c.offsetSecPer100m.clamp(-10, 15);
+        case final FreeIntensity _:
+          _intensityMode = _BlockIntensityMode.free;
+        case final ZoneIntensity z:
+          _intensityMode = _BlockIntensityMode.zone;
+          _zone = z.low.clamp(1, 7);
+        default:
+          _intensityMode = _BlockIntensityMode.zone;
+          _zone = 4;
+      }
+    } else {
       _role = WorkoutRole.work;
       _durationMin = 5;
       _durationSec = 0;
-      _isPctFtp = false;
-      _zone = 4;
-      _pctFtp = 90;
-      _restMin = 2;
-      _restSec = 0;
-      _restZone = 1;
     }
+
+    // Sicherstellen, dass der gewählte Modus zur Sportart passt
+    if (!_availableIntensityModes.any((m) => m.$1 == _intensityMode)) {
+      _intensityMode = _BlockIntensityMode.zone;
+    }
+
+    _cadenceLowController = TextEditingController(
+      text: primaryStep?.cadence?.low.toString() ?? '',
+    );
+    _cadenceHighController = TextEditingController(
+      text: primaryStep?.cadence?.high.toString() ?? '',
+    );
+    _noteController = TextEditingController(text: primaryStep?.note ?? '');
+  }
+
+  @override
+  void dispose() {
+    _cadenceLowController.dispose();
+    _cadenceHighController.dispose();
+    _noteController.dispose();
+    super.dispose();
   }
 
   int get _liveWatts => ((widget.thresholdPower * _pctFtp) / 100.0).round();
 
-  void _save() {
-    final totalSec = (_durationMin * 60) + _durationSec;
-    final targetSec = totalSec > 0 ? totalSec : 60;
+  /// Baut die konfigurierte [WorkoutIntensity].
+  WorkoutIntensity _buildIntensity() {
+    switch (_intensityMode) {
+      case _BlockIntensityMode.pctFtp:
+        return PctFtpIntensity(low: _pctFtp, high: _pctFtp);
+      case _BlockIntensityMode.pctVvo2max:
+        return PctVvo2maxIntensity(low: _pctVvo2max, high: _pctVvo2max);
+      case _BlockIntensityMode.pctHrMax:
+        return PctHrMaxIntensity(low: _pctHrMax, high: _pctHrMax);
+      case _BlockIntensityMode.cssOffset:
+        return CssOffsetIntensity(offsetSecPer100m: _cssOffsetSec);
+      case _BlockIntensityMode.free:
+        return const FreeIntensity();
+      case _BlockIntensityMode.zone:
+        return ZoneIntensity.single(_zone);
+    }
+  }
 
-    final intensity = _isPctFtp
-        ? PctFtpIntensity(low: _pctFtp, high: _pctFtp)
-        : ZoneIntensity.single(_zone);
+  /// Baut die optionale [WorkoutCadence] aus den Textfeldern.
+  WorkoutCadence? _buildCadence() {
+    final low = int.tryParse(_cadenceLowController.text.trim());
+    final high = int.tryParse(_cadenceHighController.text.trim());
+    if (low == null && high == null) return null;
+    final resolvedLow = (low ?? high!).clamp(20, 240);
+    final resolvedHigh = (high ?? resolvedLow).clamp(resolvedLow, 240);
+    return WorkoutCadence(low: resolvedLow, high: resolvedHigh);
+  }
+
+  void _save() {
+    final WorkoutTarget target;
+    if (_isDistanceTarget) {
+      target = WorkoutTarget.distance(_distanceM.clamp(25, 100000));
+    } else {
+      final totalSec = (_durationMin * 60) + _durationSec;
+      target = WorkoutTarget.duration(totalSec > 0 ? totalSec : 60);
+    }
+
+    final intensity = _buildIntensity();
+    final cadence = _buildCadence();
+    final noteText = _noteController.text.trim();
+    final note = noteText.isNotEmpty ? noteText : null;
 
     if (_isRepeat) {
       final restTotalSec = (_restMin * 60) + _restSec;
@@ -1642,8 +1810,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
         blocks: [
           StepBlock(
             role: WorkoutRole.work,
-            target: WorkoutTarget.duration(targetSec),
+            target: target,
             intensity: intensity,
+            cadence: cadence,
+            note: note,
           ),
           StepBlock(
             role: WorkoutRole.rest,
@@ -1656,8 +1826,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
     } else {
       final stepBlock = StepBlock(
         role: _role,
-        target: WorkoutTarget.duration(targetSec),
+        target: target,
         intensity: intensity,
+        cadence: cadence,
+        note: note,
       );
       widget.onSave(stepBlock);
     }
@@ -1666,8 +1838,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final maxScrollExtent = MediaQuery.of(context).size.height * 0.85;
-
+    final maxScrollExtent = MediaQuery.of(context).size.height * 0.88;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = AppColors.cardBg(isDark: isDark);
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
@@ -1676,6 +1847,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final accent = AppColors.primaryAccent(isDark: isDark);
     final onAccent = isDark ? AppColors.navy : AppColors.white;
+    final cadenceUnit = _upperSport == 'RUN' ? 'spm' : 'rpm';
 
     return Container(
       constraints: BoxConstraints(maxHeight: maxScrollExtent),
@@ -1694,7 +1866,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Header (strikt COLOR_SYSTEM_V1: Light = Logo-Navy, Dark = Logo-Volt)
+            // Header
             Row(
               children: [
                 Icon(Icons.tune, color: accent),
@@ -1718,7 +1890,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
             Divider(color: borderColor),
             const SizedBox(height: 8),
 
-            // Typ-Auswahl (Einzelschritt vs Wiederholungs-Serie)
+            // Typ-Auswahl (Einzelschritt vs. Wiederholungs-Serie)
             Row(
               children: [
                 Expanded(
@@ -1756,7 +1928,6 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
             ),
             const SizedBox(height: 12),
 
-            // Wenn Wiederholung: Stepper für Count (2x bis 30x)
             if (_isRepeat) ...[
               Container(
                 padding: const EdgeInsets.all(12),
@@ -1802,7 +1973,6 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
               ),
               const SizedBox(height: 12),
             ] else ...[
-              // Rolle auswählen
               Text(
                 'Funktion des Schritts:',
                 style: TextStyle(
@@ -1814,29 +1984,28 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   ChoiceChip(
                     label: const Text('Aufwärmen'),
                     selected: _role == WorkoutRole.warmup,
-                    onSelected: (sel) =>
+                    onSelected: (_) =>
                         setState(() => _role = WorkoutRole.warmup),
                   ),
                   ChoiceChip(
                     label: const Text('Belastung'),
                     selected: _role == WorkoutRole.work,
-                    onSelected: (sel) =>
-                        setState(() => _role = WorkoutRole.work),
+                    onSelected: (_) => setState(() => _role = WorkoutRole.work),
                   ),
                   ChoiceChip(
                     label: const Text('Pause'),
                     selected: _role == WorkoutRole.rest,
-                    onSelected: (sel) =>
-                        setState(() => _role = WorkoutRole.rest),
+                    onSelected: (_) => setState(() => _role = WorkoutRole.rest),
                   ),
                   ChoiceChip(
                     label: const Text('Ausrollen'),
                     selected: _role == WorkoutRole.cooldown,
-                    onSelected: (sel) =>
+                    onSelected: (_) =>
                         setState(() => _role = WorkoutRole.cooldown),
                   ),
                 ],
@@ -1844,7 +2013,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
               const SizedBox(height: 12),
             ],
 
-            // Dauer des Schritts (oder Belastungsintervalls)
+            // Zielvorgabe: Umschalter zwischen Zeit (Min/Sek) und Distanz (Meter)
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -1853,12 +2022,161 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                 border: Border.all(color: borderColor),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        _isRepeat ? 'Ziel Belastungsintervall:' : 'Zielvorgabe:',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: secondaryText,
+                        ),
+                      ),
+                      SegmentedButton<bool>(
+                        key: const Key('block_editor_target_type_segmented'),
+                        segments: const [
+                          ButtonSegment<bool>(
+                            value: false,
+                            label: Text('Zeit'),
+                            icon: Icon(Icons.timer_outlined, size: 15),
+                          ),
+                          ButtonSegment<bool>(
+                            value: true,
+                            label: Text('Distanz (m)'),
+                            icon: Icon(Icons.straighten, size: 15),
+                          ),
+                        ],
+                        selected: {_isDistanceTarget},
+                        onSelectionChanged: (set) {
+                          if (set.isNotEmpty) {
+                            setState(() => _isDistanceTarget = set.first);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (!_isDistanceTarget) ...[
+                    Center(
+                      child: Text(
+                        '${_durationMin.toString().padLeft(2, '0')}:${_durationSec.toString().padLeft(2, '0')} min',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w900,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: _durationMin > 0
+                              ? () => setState(
+                                    () => _durationMin =
+                                        (_durationMin - 1).clamp(0, 300),
+                                  )
+                              : null,
+                          child: const Text('-1 min'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setState(
+                            () =>
+                                _durationMin = (_durationMin + 1).clamp(0, 300),
+                          ),
+                          child: const Text('+1 min'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setState(
+                            () => _durationSec =
+                                (_durationSec == 0 ? 45 : _durationSec - 15),
+                          ),
+                          child: const Text('-15s'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setState(
+                            () => _durationSec =
+                                (_durationSec == 45 ? 0 : _durationSec + 15),
+                          ),
+                          child: const Text('+15s'),
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    Center(
+                      child: Text(
+                        WorkoutTarget.distance(_distanceM).formattedDisplay,
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w900,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: _distanceM > 50
+                              ? () => setState(
+                                    () => _distanceM =
+                                        (_distanceM - 100).clamp(50, 50000),
+                                  )
+                              : null,
+                          child: const Text('-100 m'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setState(
+                            () => _distanceM =
+                                (_distanceM + 100).clamp(50, 50000),
+                          ),
+                          child: const Text('+100 m'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setState(() => _distanceM = 200),
+                          child: const Text('200 m'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setState(() => _distanceM = 400),
+                          child: const Text('400 m'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setState(() => _distanceM = 1000),
+                          child: const Text('1 km'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Sportartgerechte Intensitäts-Konfiguration
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: subtleBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: borderColor),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    _isRepeat
-                        ? 'Dauer des Belastungsintervalls:'
-                        : 'Dauer des Schritts:',
+                    'Intensität:',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -1866,106 +2184,31 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '${_durationMin.toString().padLeft(2, '0')}:${_durationSec.toString().padLeft(2, '0')} min',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w900,
-                          color: accent,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      OutlinedButton(
-                        onPressed: _durationMin > 0
-                            ? () => setState(
-                                  () => _durationMin =
-                                      (_durationMin - 1).clamp(0, 300),
-                                )
-                            : null,
-                        child: const Text('-1 min'),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: () => setState(
-                          () => _durationMin = (_durationMin + 1).clamp(0, 300),
-                        ),
-                        child: const Text('+1 min'),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: () => setState(
-                          () => _durationSec =
-                              (_durationSec == 0 ? 45 : _durationSec - 15),
-                        ),
-                        child: const Text('-15s'),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: () => setState(
-                          () => _durationSec =
-                              (_durationSec == 45 ? 0 : _durationSec + 15),
-                        ),
-                        child: const Text('+15s'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Intensitäts-Konfiguration
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: subtleBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: borderColor),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        'Intensität:',
-                        style: TextStyle(
-                          fontSize: 12,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _availableIntensityModes.map((entry) {
+                      final isSel = _intensityMode == entry.$1;
+                      return ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: isSel,
+                        selectedColor: accent,
+                        backgroundColor: cardBg,
+                        labelStyle: TextStyle(
+                          color: isSel ? onAccent : primaryText,
                           fontWeight: FontWeight.bold,
-                          color: secondaryText,
+                          fontSize: 12,
                         ),
-                      ),
-                      const Spacer(),
-                      // Umschalter Zone vs % FTP
-                      SegmentedButton<bool>(
-                        segments: const [
-                          ButtonSegment(
-                            value: false,
-                            label: Text('Zone (Z1-Z7)'),
-                          ),
-                          ButtonSegment(value: true, label: Text('% FTP')),
-                        ],
-                        selected: {_isPctFtp},
-                        onSelectionChanged: (set) {
-                          setState(() => _isPctFtp = set.first);
-                        },
-                      ),
-                    ],
+                        onSelected: (_) =>
+                            setState(() => _intensityMode = entry.$1),
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 10),
-                  if (!_isPctFtp) ...[
-                    // Zonen-Buttons (markenunabhängige Z1–Z7-Tokens gemäß COLOR_SYSTEM_V1)
+                  if (_intensityMode == _BlockIntensityMode.zone) ...[
                     Wrap(
                       spacing: 8,
-                      runSpacing: 6,
+                      runSpacing: 8,
                       children: List.generate(7, (i) {
                         final z = i + 1;
                         final color = AppColors.zoneColor(z, isDark: isDark);
@@ -1986,10 +2229,12 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                         );
                       }),
                     ),
-                  ] else ...[
-                    // % FTP Stepper + Watt-Vorschau (#ORB-018)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  ] else if (_intensityMode == _BlockIntensityMode.pctFtp) ...[
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
                       children: [
                         Text(
                           '$_pctFtp % FTP',
@@ -2012,7 +2257,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                             ),
                           ),
                           child: Text(
-                            '~ $_liveWatts Watt (bei ${widget.thresholdPower.toInt()}W FTP)',
+                            '~ $_liveWatts W (${widget.thresholdPower.toInt()}W FTP)',
                             style: TextStyle(
                               fontSize: 12,
                               color: accent,
@@ -2030,8 +2275,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                       activeColor: accent,
                       onChanged: (val) => setState(() => _pctFtp = val.round()),
                     ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         OutlinedButton(
                           onPressed: () => setState(
@@ -2039,21 +2286,18 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                           ),
                           child: const Text('-5%'),
                         ),
-                        const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(
                             () => _pctFtp = (_pctFtp - 1).clamp(40, 160),
                           ),
                           child: const Text('-1%'),
                         ),
-                        const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(
                             () => _pctFtp = (_pctFtp + 1).clamp(40, 160),
                           ),
                           child: const Text('+1%'),
                         ),
-                        const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(
                             () => _pctFtp = (_pctFtp + 5).clamp(40, 160),
@@ -2062,7 +2306,156 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                         ),
                       ],
                     ),
+                  ] else if (_intensityMode ==
+                      _BlockIntensityMode.pctVvo2max) ...[
+                    Text(
+                      '$_pctVvo2max % vVO2max',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: accent,
+                      ),
+                    ),
+                    Slider(
+                      value: _pctVvo2max.toDouble().clamp(50, 130),
+                      min: 50,
+                      max: 130,
+                      divisions: 80,
+                      activeColor: accent,
+                      onChanged: (val) =>
+                          setState(() => _pctVvo2max = val.round()),
+                    ),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () => setState(
+                            () =>
+                                _pctVvo2max = (_pctVvo2max - 5).clamp(50, 130),
+                          ),
+                          child: const Text('-5%'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => setState(
+                            () =>
+                                _pctVvo2max = (_pctVvo2max + 5).clamp(50, 130),
+                          ),
+                          child: const Text('+5%'),
+                        ),
+                      ],
+                    ),
+                  ] else if (_intensityMode ==
+                      _BlockIntensityMode.pctHrMax) ...[
+                    Text(
+                      '$_pctHrMax % HRmax',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: accent,
+                      ),
+                    ),
+                    Slider(
+                      value: _pctHrMax.toDouble().clamp(50, 100),
+                      min: 50,
+                      max: 100,
+                      divisions: 50,
+                      activeColor: accent,
+                      onChanged: (val) =>
+                          setState(() => _pctHrMax = val.round()),
+                    ),
+                  ] else if (_intensityMode ==
+                      _BlockIntensityMode.cssOffset) ...[
+                    Text(
+                      CssOffsetIntensity(offsetSecPer100m: _cssOffsetSec)
+                          .formattedDisplay,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: accent,
+                      ),
+                    ),
+                    Slider(
+                      value: _cssOffsetSec.toDouble().clamp(-10, 15),
+                      min: -10,
+                      max: 15,
+                      divisions: 25,
+                      activeColor: accent,
+                      onChanged: (val) =>
+                          setState(() => _cssOffsetSec = val.round()),
+                    ),
+                  ] else ...[
+                    Text(
+                      'Freie Intensität (nach Gefühl / Technik)',
+                      style: TextStyle(fontSize: 13, color: secondaryText),
+                    ),
                   ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Optionale Kadenz (low–high) & Notiz
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: subtleBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: borderColor),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Kadenz ($cadenceUnit) & Notiz (optional):',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _cadenceLowController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'Min ($cadenceUnit)',
+                            hintText: _upperSport == 'RUN' ? '175' : '85',
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _cadenceHighController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'Max ($cadenceUnit)',
+                            hintText: _upperSport == 'RUN' ? '185' : '95',
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _noteController,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Notiz / Anweisung',
+                      hintText: 'z. B. im Wiegetritt, locker ausrollen',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -2078,7 +2471,7 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                   border: Border.all(color: borderColor),
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
                       'Pause zwischen den Intervallen:',
@@ -2089,22 +2482,21 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '${_restMin.toString().padLeft(2, '0')}:${_restSec.toString().padLeft(2, '0')} min',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            color: primaryText,
-                          ),
+                    Center(
+                      child: Text(
+                        '${_restMin.toString().padLeft(2, '0')}:${_restSec.toString().padLeft(2, '0')} min',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: primaryText,
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         OutlinedButton(
                           onPressed: _restMin > 0
@@ -2112,12 +2504,10 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                               : null,
                           child: const Text('-1 min'),
                         ),
-                        const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(() => _restMin++),
                           child: const Text('+1 min'),
                         ),
-                        const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(
                             () =>
@@ -2125,7 +2515,6 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                           ),
                           child: const Text('-15s'),
                         ),
-                        const SizedBox(width: 8),
                         OutlinedButton(
                           onPressed: () => setState(
                             () =>

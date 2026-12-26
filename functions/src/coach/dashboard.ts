@@ -62,12 +62,14 @@ export async function syncCoachDashboardAthlete(coachId: string, athleteId: stri
     return;
   }
 
-  // 2. Athleten-Profil laden
+  // 2. Athleten-Profil laden (unterstützt displayName, firstName/lastName sowie Legacy name)
   const userDoc = await db.collection("users").doc(athleteId).get();
   const userData = userDoc.data() || {};
   const profile = userData.profile || {};
-  const athleteName = profile.name || userData.email || "Athlet";
-  const avatarUrl = profile.avatarUrl || null;
+  const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(" ").trim();
+  const athleteName =
+    profile.displayName || fullName || profile.name || userData.email || "Athlet";
+  const avatarUrl = profile.avatarUrl || profile.photoUrl || profile.photoURL || null;
   const primarySport = profile.primarySport || "TRIATHLON";
 
   // RaceGoal
@@ -142,7 +144,9 @@ export async function syncCoachDashboardAthlete(coachId: string, athleteId: stri
 
   let actualLoad7d = 0;
   actSnap.forEach((doc) => {
-    actualLoad7d += doc.data().load || 0;
+    const d = doc.data();
+    const actLoad = d.metrics?.tss ?? d.summary?.orbitLoad ?? d.load ?? 0;
+    actualLoad7d += typeof actLoad === "number" ? actLoad : 0;
   });
 
   const compliance7d = plannedLoad7d > 0
@@ -160,11 +164,13 @@ export async function syncCoachDashboardAthlete(coachId: string, athleteId: stri
   let latestActivity: CoachDashboardAthlete["latestActivity"] = null;
   if (!latestActSnap.empty) {
     const actData = latestActSnap.docs[0].data();
+    const latestLoad =
+      actData.metrics?.tss ?? actData.summary?.orbitLoad ?? actData.load ?? 0;
     latestActivity = {
       date: actData.localDate || actData.startTimeUtc?.toDate()?.toISOString()?.split("T")[0] || "",
       title: actData.title || "Aktivität",
       sport: actData.sport || "BIKE",
-      load: actData.load || 0,
+      load: typeof latestLoad === "number" ? Math.round(latestLoad) : 0,
       distanceM: actData.distanceM,
     };
   }

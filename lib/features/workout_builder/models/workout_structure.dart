@@ -40,7 +40,8 @@ class WorkoutStructure {
     }
 
     final normalizedSport = sport.toUpperCase();
-    if (!const {'BIKE', 'RUN', 'SWIM', 'STRENGTH'}.contains(normalizedSport)) {
+    if (!const {'BIKE', 'RUN', 'SWIM', 'STRENGTH', 'TRIATHLON'}
+        .contains(normalizedSport)) {
       errors.add('Unbekannte Sportart: $sport');
     }
 
@@ -141,6 +142,14 @@ class WorkoutStructure {
       case final PctLthrIntensity l:
         if (l.low <= 0 || l.high < l.low) {
           errors.add('Ungültiger LTHR-Bereich: ${l.low}-${l.high}%.');
+        }
+      case final PctVvo2maxIntensity v:
+        if (v.low <= 0 || v.high < v.low) {
+          errors.add('Ungültiger vVO2max-Bereich: ${v.low}-${v.high}%.');
+        }
+      case final PctHrMaxIntensity h:
+        if (h.low <= 0 || h.high < h.low || h.high > 100) {
+          errors.add('Ungültiger HRmax-Bereich: ${h.low}-${h.high}%.');
         }
       case final PaceIntensity p:
         if (p.secPerKm <= 0) {

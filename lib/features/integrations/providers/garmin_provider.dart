@@ -1,9 +1,9 @@
 /// @file garmin_provider.dart
-/// @description Riverpod-Provider und Service-Schicht für die Garmin-Connect-OAuth-1.0a-Integration.
+/// @description Riverpod-Provider und Service-Schicht für die offizielle Garmin-Connect-OAuth-2.0-PKCE-Integration.
 ///
 /// Steuert den Status-Stream (`integrationStatus/garmin`), den Start/Abbruch/Abschluss der
-/// OAuth-Autorisierung über Cloud Functions in `europe-west3`, den Browser-Launch sowie
-/// verständliche deutsche Fehlermeldungen.
+/// OAuth-2.0-PKCE-Autorisierung (inkl. Legacy-OAuth-1.0a-Abwärtskompatibilität) über Cloud Functions
+/// in `europe-west3`, den Browser-Launch sowie verständliche lokalisierbare Fehlermeldungen.
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -45,18 +45,26 @@ final garminServiceProvider = Provider<GarminService>((ref) {
   return GarminService();
 });
 
-/// Ergebnis beim Start einer neuen Garmin-OAuth-1.0a-Sitzung.
+/// Ergebnis beim Start einer neuen Garmin-OAuth-2.0-PKCE-Sitzung.
 class GarminAuthStartResult {
-  /// Von `garminAuthStart` erzeugtes Request-Token.
+  /// Von `garminAuthStart` erzeugter CSRF-`state` (OAuth 2.0).
+  final String? state;
+
+  /// Abwärtskompatibles Sitzungs-Token (entspricht bei OAuth 2.0 dem `state`).
   final String? oauthToken;
 
-  /// Vollständige Garmin-Connect-Autorisierungs-URL (`connect.garmin.com/oauthConfirm?...`).
+  /// Authentifizierungs-Generation (`'OAUTH2'`).
+  final String authVersion;
+
+  /// Vollständige Garmin-Connect-Autorisierungs-URL (`connect.garmin.com/oauth2Confirm?...`).
   final String authUrl;
 
   /// Erzeugt ein unveränderliches Startergebnis.
   const GarminAuthStartResult({
     required this.authUrl,
+    this.state,
     this.oauthToken,
+    this.authVersion = 'OAUTH2',
   });
 }
 
@@ -77,7 +85,6 @@ class GarminService {
   Future<void> launchAuthUrl(String authUrl) async {
     final uri = Uri.parse(authUrl);
     if (kIsWeb) {
-      // Im Web vor dem Öffnen markieren, damit `/callback/garmin` zurück zu `/app/` statt `orbit://` leitet.
       GarminWebCallbackBridge.markWebOAuthStart();
     }
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -92,30 +99,37 @@ class GarminService {
     }
   }
 
-  /// Startet den OAuth-Flow bei Garmin Connect, öffnet den Browser und gibt
-  /// sowohl `oauthToken` als auch `authUrl` zurück (z. B. für „Browser erneut öffnen“).
+  /// Startet den OAuth-2.0-PKCE-Flow bei Garmin Connect, öffnet den Browser und gibt
+  /// `state` sowie `authUrl` zurück (z. B. für „Browser erneut öffnen“).
   Future<GarminAuthStartResult?> startGarminAuthSession() async {
     final callable = _functions.httpsCallable('garminAuthStart');
     final result = await callable.call();
     final data = result.data as Map?;
     final authUrl = data?['authUrl'] as String?;
-    final oauthToken = data?['oauthToken'] as String?;
+    final state = data?['state'] as String?;
+    final oauthToken = (data?['oauthToken'] as String?) ?? state;
+    final authVersion = (data?['authVersion'] as String?) ?? 'OAUTH2';
 
     if (authUrl != null && authUrl.isNotEmpty) {
       await launchAuthUrl(authUrl);
-      return GarminAuthStartResult(authUrl: authUrl, oauthToken: oauthToken);
+      return GarminAuthStartResult(
+        authUrl: authUrl,
+        state: state ?? oauthToken,
+        oauthToken: oauthToken,
+        authVersion: authVersion,
+      );
     }
     return null;
   }
 
-  /// Abwärtskompatibler Wrapper für Onboarding-Flows; gibt das erzeugte Request-Token zurück.
+  /// Abwärtskompatibler Wrapper für Onboarding-Flows; gibt das Sitzungs-Token (`state`) zurück.
   Future<String?> startGarminAuth() async {
     final session = await startGarminAuthSession();
-    return session?.oauthToken;
+    return session?.state ?? session?.oauthToken;
   }
 
   /// Bricht eine noch nicht bestätigte Garmin-Anmeldung sauber im Backend ab
-  /// und bereinigt temporäre OAuth-Reste (`DISCONNECTED` bzw. Timeout-Hinweis).
+  /// und bereinigt temporäre PKCE-/OAuth-Reste (`DISCONNECTED` bzw. Timeout-Hinweis).
   Future<void> cancelGarminAuth({String reason = 'cancelled'}) async {
     if (kIsWeb) {
       GarminWebCallbackBridge.clearPendingWebCallback();
@@ -124,7 +138,24 @@ class GarminService {
     await callable.call({'reason': reason});
   }
 
-  /// Schließt die Autorisierung mit dem erhaltenen Verifier-Code ab.
+  /// Schließt die offizielle Garmin-OAuth-2.0-PKCE-Autorisierung mit `code` und `state` ab.
+  /// Fällt bei reinen Legacy-Parametern automatisch auf [completeGarminAuth] zurück.
+  Future<void> completeGarminOAuth2({
+    required String code,
+    String? state,
+  }) async {
+    final callable = _functions.httpsCallable('garminAuthCallback');
+    final Map<String, dynamic> data = {
+      'code': code,
+      if (state != null && state.isNotEmpty) 'state': state,
+    };
+    await callable.call(data);
+    if (kIsWeb) {
+      GarminWebCallbackBridge.clearPendingWebCallback();
+    }
+  }
+
+  /// Abwärtskompatible Methode für Legacy-Verifier und bestehende V1.0.3-Widget-Tests.
   Future<void> completeGarminAuth({
     required String oauthVerifier,
     String? oauthToken,
@@ -132,17 +163,15 @@ class GarminService {
     final callable = _functions.httpsCallable('garminAuthCallback');
     final Map<String, dynamic> data = {
       'oauthVerifier': oauthVerifier,
+      if (oauthToken != null && oauthToken.isNotEmpty) 'oauthToken': oauthToken,
     };
-    if (oauthToken != null && oauthToken.isNotEmpty) {
-      data['oauthToken'] = oauthToken;
-    }
     await callable.call(data);
     if (kIsWeb) {
       GarminWebCallbackBridge.clearPendingWebCallback();
     }
   }
 
-  /// Trennt die Garmin-Verbindung und löscht alle Tokens sowie Webhook-Indizes.
+  /// Trennt die Garmin-Verbindung, deregistriert bei Garmin und löscht alle Tokens sowie Webhook-Indizes.
   Future<void> disconnectGarmin() async {
     if (kIsWeb) {
       GarminWebCallbackBridge.clearPendingWebCallback();
@@ -165,7 +194,7 @@ class GarminService {
     return Map<String, dynamic>.from(result.data as Map);
   }
 
-  /// Führt eine sofortige aktive REST-Pull-Synchronisation aller historischen Aktivitäten
+  /// Führt eine sofortige aktive REST-Pull-Synchronisation aller Aktivitäten
   /// und Gesundheitsdaten durch und speichert sie direkt in Firestore & Storage.
   Future<Map<String, dynamic>> syncActivitiesNow({int days = 90}) async {
     final callable = _functions.httpsCallable('syncGarminActivitiesNow');
@@ -187,7 +216,7 @@ class GarminService {
         case 'unauthenticated':
           return 'Bitte melde dich zuerst erneut bei ORBIT an.';
         case 'deadline-exceeded':
-          return 'Garmin hat nicht rechtzeitig geantwortet. Bitte versuche es erneut.';
+          return 'Garmin-Sitzung ist abgelaufen oder Garmin hat nicht rechtzeitig geantwortet.';
         default:
           return error.message ?? 'Verbindung zu Garmin fehlgeschlagen.';
       }

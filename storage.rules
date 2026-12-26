@@ -1,52 +1,69 @@
 rules_version = '2';
 
 /**
- * Cloud Storage Security Rules für ORBIT.
+ * Cloud Storage Security Rules für ORBIT (europe-west3, DSGVO-konform).
  * Standardmäßig greift "deny all" (Default-Sperre aller Zugriffe).
- * Erlaubt dezidierte, größen- und typgeprüfte Uploads für:
- * - Roh-Trainingsdateien (.fit, .tcx, .gpx) bis maximal 25 MB
- * - Chat-Medien (Bilder bis 10 MB, Dokumente bis 25 MB)
- * - Beta-Feedback Screenshots (bis 5 MB)
- * Gzip-komprimierte Telemetrie-Streams in users/{uid}/streams/ sind für Clients schreibgeschützt.
+ * Erlaubt dezidierte, größen- und typgeprüfte Zugriffe für:
+ * - Roh-Trainingsdateien (.fit, .tcx, .gpx) bis maximal 25 MB (Athlet + aktiv freigegebener Coach)
+ * - 1-Hz-Telemetrie-Streams (.json.gz, schreibgeschützt für Clients; lesbar für Athlet + aktiv freigegebenen Coach)
+ * - Chat-Medien (Bilder bis 10 MB, Dokumente bis 25 MB; nur aktive Teilnehmer eines nicht widerrufenen Chats)
+ * - Profilbilder (bis 5 MB, image/*) & Beta-Feedback-Screenshots (bis 5 MB, image/*)
  */
 service firebase.storage {
   match /b/{bucket}/o {
-    
+
     // Standard: Alles verbieten
     match /{allPaths=**} {
       allow read, write: if false;
     }
 
-    function isChatParticipant(chatId) {
-      return request.auth != null && request.auth.uid in chatId.split('_');
+    /**
+     * Prüft, ob ein verbundener Coach aktiven Lesezugriff auf Aktivitäten des Athleten hat.
+     * Nutzt das deterministische Dokument `coachLinks/{athleteId}_{coachId}` (sicher auch bei UIDs mit `_`).
+     */
+    function isCoachAuthorizedForActivities(athleteId) {
+      let linkPath = /databases/(default)/documents/coachLinks/$(athleteId + '_' + request.auth.uid);
+      return request.auth != null
+        && firestore.exists(linkPath)
+        && firestore.get(linkPath).data.status == 'ACTIVE'
+        && firestore.get(linkPath).data.permissions.activities == true;
     }
 
-    // FIT-Uploads der Athleten (max 25 MB), inklusive Lesezugriff für aktiv verbundene Coaches
+    /**
+     * Prüft anhand des Firestore-Dokuments `chats/{chatId}`, ob der Nutzer echter Teilnehmer
+     * des 1:1-Chats ist und die Coach-Athleten-Verknüpfung nicht widerrufen (`REVOKED`) wurde.
+     * Vermeidet `chatId.split('_')`, da UIDs (z. B. `v2_dev_athlete_01`) selbst Unterstriche enthalten können.
+     */
+    function isActiveChatParticipant(chatId) {
+      let chatPath = /databases/(default)/documents/chats/$(chatId);
+      return request.auth != null
+        && firestore.exists(chatPath)
+        && (firestore.get(chatPath).data.athleteId == request.auth.uid
+            || firestore.get(chatPath).data.coachId == request.auth.uid)
+        && firestore.get(chatPath).data.status != 'REVOKED';
+    }
+
+    // FIT-Uploads der Athleten (max 25 MB), inklusive Lesezugriff für aktiv freigegebene Coaches
     match /users/{athleteId}/fit/{allPaths=**} {
       allow read: if request.auth != null && (
-        request.auth.uid == athleteId ||
-        (firestore.exists(/databases/(default)/documents/coachLinks/$(athleteId + '_' + request.auth.uid)) &&
-         firestore.get(/databases/(default)/documents/coachLinks/$(athleteId + '_' + request.auth.uid)).data.status == 'ACTIVE')
+        request.auth.uid == athleteId || isCoachAuthorizedForActivities(athleteId)
       );
       allow write: if request.auth != null && request.auth.uid == athleteId
                    && request.resource.size < 25 * 1024 * 1024;
     }
 
-    // Downsampled Streams (nur Cloud Functions schreiben via Admin SDK, Nutzer darf lesen)
+    // 1-Hz-Telemetrie-Streams (nur Cloud Functions schreiben via Admin SDK; Athlet & freigegebener Coach lesen)
     match /users/{userId}/streams/{fileName} {
-      allow read: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null && (
+        request.auth.uid == userId || isCoachAuthorizedForActivities(userId)
+      );
       allow write: if false;
     }
 
     // Unveränderte Originaldateien der Aktivitäten (.fit, .tcx, .gpx)
-    // Zugriff für den Athleten selbst sowie für verbundene Trainer mit aktiver Freigabe
-    // über das deterministische Dokument coachLinks/{athleteId}_{coachId}
     match /users/{athleteId}/rawActivities/{allPaths=**} {
       allow read: if request.auth != null && (
-        request.auth.uid == athleteId ||
-        (firestore.exists(/databases/(default)/documents/coachLinks/$(athleteId + '_' + request.auth.uid)) &&
-         firestore.get(/databases/(default)/documents/coachLinks/$(athleteId + '_' + request.auth.uid)).data.status == 'ACTIVE' &&
-         firestore.get(/databases/(default)/documents/coachLinks/$(athleteId + '_' + request.auth.uid)).data.permissions.activities == true)
+        request.auth.uid == athleteId || isCoachAuthorizedForActivities(athleteId)
       );
       allow write: if request.auth != null && request.auth.uid == athleteId
                    && request.resource.size < 25 * 1024 * 1024;
@@ -54,34 +71,33 @@ service firebase.storage {
 
     // Chat-Bilder (max 10 MB, Content-Type image/*)
     match /chats/{chatId}/images/{fileName} {
-      allow read: if isChatParticipant(chatId);
-      allow create: if isChatParticipant(chatId)
+      allow read: if isActiveChatParticipant(chatId);
+      allow create: if isActiveChatParticipant(chatId)
                    && request.resource.size <= 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
       allow update: if false;
-      allow delete: if isChatParticipant(chatId);
+      allow delete: if isActiveChatParticipant(chatId);
     }
 
     // Chat-Dateien (max 25 MB)
     match /chats/{chatId}/files/{fileName} {
-      allow read: if isChatParticipant(chatId);
-      allow create: if isChatParticipant(chatId)
+      allow read: if isActiveChatParticipant(chatId);
+      allow create: if isActiveChatParticipant(chatId)
                    && request.resource.size <= 25 * 1024 * 1024;
       allow update: if false;
-      allow delete: if isChatParticipant(chatId);
+      allow delete: if isActiveChatParticipant(chatId);
     }
 
     // Chat-Anhänge (Fallback für generische Anhänge, max 25 MB)
     match /chats/{chatId}/attachments/{fileName} {
-      allow read: if isChatParticipant(chatId);
-      allow create: if isChatParticipant(chatId)
+      allow read: if isActiveChatParticipant(chatId);
+      allow create: if isActiveChatParticipant(chatId)
                    && request.resource.size <= 25 * 1024 * 1024;
       allow update: if false;
-      allow delete: if isChatParticipant(chatId);
+      allow delete: if isActiveChatParticipant(chatId);
     }
 
     // Profilbilder (Avatare) unter users/{userId}/avatars/ und users/{userId}/profile/
-    // Maximal 5 MB, strikt image/*; Besitzer darf schreiben/löschen, authentifizierte Nutzer lesen.
     match /users/{userId}/avatars/{allPaths=**} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null

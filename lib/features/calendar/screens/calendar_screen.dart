@@ -1,12 +1,13 @@
 /// Datei-Header: `lib/features/calendar/screens/calendar_screen.dart`
-/// Zweck: Haupt-Kalender-Screen von ORBIT mit Wochen-, Monats- und Listenansicht
-/// im Clean Professional Design (Hell & Dunkel), vollständiger DE/EN-Lokalisierung
-/// und striktem V1.0.0-Scope-Gating über [ReleaseConfig].
+/// Zweck: Haupt-Kalender-Screen von ORBIT mit responsivem 7-Spalten-Desktop-Wochenboard
+/// (Drag & Drop für geplante Einheiten & Vorlagen + ein-/ausklappbare Workout-Datenbank-Seitenleiste),
+/// ergonomischer Mobile-Wochenliste, Monats- und Listenansicht im Clean Professional Design.
 /// Architektur-Einordnung: Präsentationsschicht (`lib/features/calendar/screens/`),
-/// nutzt `ListView.builder`, `const`-Konstruktoren, granulare Riverpod-Selektoren
-/// (`.select(...)`) sowie die einheitliche [TrainingPreviewCard] (`AGENTS.md` Regel 10).
+/// nutzt `ListView.builder`, `const`-Konstruktoren und granulare Riverpod-Selektoren.
 library;
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,9 +20,15 @@ import '../../activities/providers/activities_provider.dart';
 import '../../activities/screens/activity_detail_screen.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../coach_link/providers/athlete_context_provider.dart';
+import '../../home/providers/home_dashboard_provider.dart';
 import '../../home/widgets/home_recent_activity_card.dart';
 import '../../notifications/widgets/notification_bell_icon_button.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../../workout_builder/models/workout_template.dart';
+import '../../workout_builder/providers/workout_templates_provider.dart';
+import '../../workout_builder/repositories/workout_template_repository.dart';
+import '../../workout_builder/screens/workout_template_library_screen.dart';
+import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../models/planned_workout.dart';
 import '../providers/calendar_provider.dart';
 import '../widgets/create_workout_dialog.dart';
@@ -31,16 +38,13 @@ import '../widgets/workout_detail_sheet.dart';
 /// Haupt-Kalender-Screen von ORBIT (Woche, Monat und Liste).
 ///
 /// Was:
-/// - **V1.0.0-Standardmodus (`ReleaseConfig.isV2Enabled == false`):**
-///   Stellt ausschließlich absolvierte Trainings in den drei Ansichten **Woche**,
-///   **Monat** und **Liste** über die einheitliche [TrainingPreviewCard] (inkl. `.FIT`-
-///   Download-Button rechts, nicht klickbar) dar. Blendet alle V2-Planungsfunktionen
-///   (geplante Workouts, Wochensoll-Karte, „Training planen“-FAB) sauber aus.
-/// - **V2/V3-Modus (`ReleaseConfig.isV2Enabled == true`):**
-///   Zeigt zusätzlich geplante Workouts, Wochensoll-Abgleich und den Planungs-FAB.
-/// Warum: Entspricht den verbindlichen V1.0.0-Vorgaben aus `docs/ROADMAP_V1_TO_V4.md`
-/// bei gleichzeitiger 100-%-Kompatibilität für alle V2-Bestandstests.
-class CalendarScreen extends ConsumerWidget {
+/// - **Desktop (`>= 980px`) in der Wochenansicht (V2):** Rendert ein echtes 7-Spalten-Wochenboard
+///   (`Mo`–`So` nebeneinander) mit `DragTarget<Object>` pro Tagesspalte (Drag & Drop bestehender
+///   [PlannedWorkout]-Karten auf einen anderen Wochentag + Drag & Drop / 1-Klick-Zuweisung aus der
+///   ein-/ausklappbaren rechten Workout-Datenbank-Seitenleiste `R 01`–`L 32`).
+/// - **Mobile (`< 980px`):** Ergonomische vertikale Wochen-/Tagesliste mit `+`-Button und schnellem
+///   Zugriff auf die Vorlagen-Datenbank.
+class CalendarScreen extends ConsumerStatefulWidget {
   /// Optionale ID des Athleten. Falls `null`, wird der aktive Kontext verwendet.
   final String? athleteId;
 
@@ -56,13 +60,176 @@ class CalendarScreen extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Granulare Riverpod-Selektoren gemäß Effizienz-Gebot (AGENTS.md Regel 10)
+  ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
+}
+
+/// Zustandsklasse für Desktop-Seitenleiste, Vorlagen-Filterung und Drag-&-Drop-Aktionen.
+class _CalendarScreenState extends ConsumerState<CalendarScreen> {
+  bool _showTemplateSidebar = true;
+  String _sidebarSearchQuery = '';
+  String _sidebarSportFilter = 'ALL';
+  final TextEditingController _sidebarSearchController =
+      TextEditingController();
+
+  @override
+  void dispose() {
+    _sidebarSearchController.dispose();
+    super.dispose();
+  }
+
+  /// Formatiert ein [DateTime] im verbindlichen ORBIT-Format `dd.mm.yy`.
+  String _formatDdMmYy(DateTime dt) {
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final y = (dt.year % 100).toString().padLeft(2, '0');
+    return '$d.$m.$y';
+  }
+
+  /// Konvertiert ein [DateTime] in den Firestore-Datumsschlüssel `yyyy-MM-dd`.
+  String _toIsoDateKey(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  /// Ermittelt die echte aktuelle Nutzer-UID aus Firebase Auth (mit sicherem Test-Fallback).
+  String _resolveCurrentUid(String fallbackAthleteId) {
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        if (uid != null && uid.isNotEmpty) return uid;
+      } catch (e) {
+        debugPrint('[CalendarScreen] Auth-UID Fallback: $e');
+      }
+    }
+    return fallbackAthleteId;
+  }
+
+  /// Invalidiert alle Kalender- und Dashboard-Provider für den betroffenen Athleten.
+  void _invalidateAthleteWorkouts(String athleteId) {
+    ref.invalidate(homeDashboardProvider(athleteId));
+    ref.invalidate(athleteCurrentWeekWorkoutsProvider(athleteId));
+    ref.invalidate(athleteCurrentMonthWorkoutsProvider(athleteId));
+    ref.invalidate(weekSummaryProvider(athleteId));
+  }
+
+  /// Verschiebt ein bestehendes [PlannedWorkout] per Drag & Drop auf einen anderen Wochentag.
+  Future<void> _handleRescheduleWorkout({
+    required PlannedWorkout workout,
+    required DateTime targetDay,
+    required String activeAthleteId,
+    required bool isEn,
+  }) async {
+    final newDateIso = _toIsoDateKey(targetDay);
+    if (workout.localDate == newDateIso) return;
+    try {
+      final repo = ref.read(plannedWorkoutRepositoryProvider);
+      await repo.reschedule(workoutId: workout.id, newLocalDate: newDateIso);
+      _invalidateAthleteWorkouts(activeAthleteId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(
+              isEn
+                  ? 'Moved "${workout.title}" to ${_formatDdMmYy(targetDay)}.'
+                  : '„${workout.title}“ auf ${_formatDdMmYy(targetDay)} verschoben.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('[CalendarScreen] Verschieben fehlgeschlagen: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn ? 'Could not move workout: $e' : 'Fehler beim Verschieben: $e',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Plant eine [WorkoutTemplate] per Drag & Drop oder 1-Klick direkt auf einem Wochentag ein.
+  Future<void> _handleAssignTemplateToDay({
+    required WorkoutTemplate template,
+    required DateTime targetDay,
+    required String activeAthleteId,
+    required bool isEn,
+  }) async {
+    final targetIso = _toIsoDateKey(targetDay);
+    final currentUid = _resolveCurrentUid(activeAthleteId);
+    final effectiveAthleteId =
+        activeAthleteId == 'me' ? currentUid : activeAthleteId;
+    final isCoachPlanning = currentUid != effectiveAthleteId;
+
+    final planned = PlannedWorkout(
+      id: '',
+      athleteId: effectiveAthleteId,
+      coachId: isCoachPlanning ? currentUid : null,
+      createdBy: currentUid,
+      localDate: targetIso,
+      sport: template.sport.toUpperCase(),
+      title: template.title,
+      description: template.description,
+      plannedDurationSec: template.effectiveDurationSec > 0
+          ? template.effectiveDurationSec
+          : 1800,
+      structure: template.structure.toJson(),
+      nutrition: template.nutrition,
+      status: 'PLANNED',
+      templateId: template.id,
+      templateCode: template.code,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+
+    try {
+      final repo = ref.read(plannedWorkoutRepositoryProvider);
+      await repo.create(planned);
+      _invalidateAthleteWorkouts(activeAthleteId);
+      if (effectiveAthleteId != activeAthleteId) {
+        _invalidateAthleteWorkouts(effectiveAthleteId);
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(
+              isEn
+                  ? 'Scheduled "${template.displayTitleWithCode}" on ${_formatDdMmYy(targetDay)}.'
+                  : '„${template.displayTitleWithCode}“ am ${_formatDdMmYy(targetDay)} eingeplant.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('[CalendarScreen] Vorlage einplanen fehlgeschlagen: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? 'Could not schedule template: $e'
+                  : 'Vorlage konnte nicht eingeplant werden: $e',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final String activeAthleteId =
-        athleteId ?? (ref.watch(viewedAthleteIdProvider) ?? 'me');
+        widget.athleteId ?? (ref.watch(viewedAthleteIdProvider) ?? 'me');
     final lang = ref.watch(
       settingsControllerProvider.select((s) => s.languageCode),
     );
+    final isEn = lang == 'en';
     final countryCode = ref.watch(
       settingsControllerProvider.select((s) => s.countryCode),
     );
@@ -74,10 +241,11 @@ class CalendarScreen extends ConsumerWidget {
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isDesktop = MediaQuery.of(context).size.width >= 980;
 
     return Scaffold(
       appBar: AppBar(
-        primary: !hideSafeAreaTop,
+        primary: !widget.hideSafeAreaTop,
         title: Text(
           AppStrings.formatMonthYear(selectedDate, lang: lang),
           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -97,20 +265,49 @@ class CalendarScreen extends ConsumerWidget {
           IconButton(
             key: const Key('calendar_prev_button'),
             icon: const Icon(Icons.chevron_left),
-            onPressed: () => _navigateDate(ref, viewMode, -1),
+            onPressed: () => _navigateDate(viewMode, -1),
           ),
           IconButton(
             key: const Key('calendar_next_button'),
             icon: const Icon(Icons.chevron_right),
-            onPressed: () => _navigateDate(ref, viewMode, 1),
+            onPressed: () => _navigateDate(viewMode, 1),
           ),
-          // Topbar-Bugmeldung sowie V2-Chat & Mitteilungsglocke (da Dashboard-AppBar hier ausgeblendet ist)
+          // Desktop: Seitenleiste für Workout-Datenbank ein-/ausblenden
+          if (isV2Enabled && isDesktop && viewMode == CalendarViewMode.week)
+            IconButton(
+              key: const Key('calendar_toggle_template_sidebar_button'),
+              icon: Icon(
+                _showTemplateSidebar
+                    ? Icons.view_sidebar
+                    : Icons.view_sidebar_outlined,
+              ),
+              tooltip: isEn
+                  ? 'Toggle Workout Library sidebar'
+                  : 'Workout-Datenbank (R 01–L 32) ein-/ausblenden',
+              onPressed: () =>
+                  setState(() => _showTemplateSidebar = !_showTemplateSidebar),
+            ),
+          // Mobile: Schnellzugriff auf Workout-Datenbank
+          if (isV2Enabled && !isDesktop)
+            IconButton(
+              key: const Key('calendar_mobile_library_button'),
+              icon: const Icon(Icons.library_books_outlined),
+              tooltip: isEn ? 'Workout Library' : 'Workout-Datenbank',
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => WorkoutTemplateLibraryScreen(
+                    athleteId: activeAthleteId,
+                    targetLocalDate: _toIsoDateKey(selectedDate),
+                  ),
+                ),
+              ),
+            ),
           const BetaBugReportIconButton(),
           if (isV2Enabled)
             IconButton(
               key: const Key('calendar_chat_icon_button'),
               icon: const Icon(Icons.chat_bubble_outline_rounded),
-              tooltip: lang == 'en' ? '1:1 Chat' : '1:1 Nachrichten',
+              tooltip: isEn ? '1:1 Chat' : '1:1 Nachrichten',
               onPressed: () => context.push('/chats'),
             ),
           if (isV2Enabled) const NotificationBellIconButton(),
@@ -160,18 +357,24 @@ class CalendarScreen extends ConsumerWidget {
           // Hauptinhalt je nach aktivem Ansichtsmodus
           Expanded(
             child: switch (viewMode) {
-              CalendarViewMode.week => _buildWeekView(
-                  context,
-                  ref,
-                  activeAthleteId,
-                  selectedDate,
-                  lang: lang,
-                  countryCode: countryCode,
-                  isV2Enabled: isV2Enabled,
-                ),
+              CalendarViewMode.week => isDesktop && isV2Enabled
+                  ? _buildDesktopWeekBoard(
+                      context,
+                      activeAthleteId,
+                      selectedDate,
+                      lang: lang,
+                      isDark: isDark,
+                    )
+                  : _buildWeekView(
+                      context,
+                      activeAthleteId,
+                      selectedDate,
+                      lang: lang,
+                      countryCode: countryCode,
+                      isV2Enabled: isV2Enabled,
+                    ),
               CalendarViewMode.month => _buildMonthView(
                   context,
-                  ref,
                   activeAthleteId,
                   selectedDate,
                   lang: lang,
@@ -180,7 +383,6 @@ class CalendarScreen extends ConsumerWidget {
                 ),
               CalendarViewMode.list => _buildListView(
                   context,
-                  ref,
                   activeAthleteId,
                   lang: lang,
                   isV2Enabled: isV2Enabled,
@@ -189,7 +391,6 @@ class CalendarScreen extends ConsumerWidget {
           ),
         ],
       ),
-      // Planungs-FAB ausschließlich in V2.0.0 sichtbar
       floatingActionButton: isV2Enabled
           ? FloatingActionButton.extended(
               key: const Key('calendar_plan_workout_fab'),
@@ -199,14 +400,14 @@ class CalendarScreen extends ConsumerWidget {
                 initialDate: selectedDate,
               ),
               icon: const Icon(Icons.add),
-              label: const Text('Training planen'),
+              label: Text(isEn ? 'Plan Workout' : 'Training planen'),
             )
           : null,
     );
   }
 
   /// Verschiebt das ausgewählte Kalenderdatum um einen Monat oder eine Woche.
-  void _navigateDate(WidgetRef ref, CalendarViewMode viewMode, int direction) {
+  void _navigateDate(CalendarViewMode viewMode, int direction) {
     final current = ref.read(selectedCalendarDateProvider);
     if (viewMode == CalendarViewMode.month) {
       ref.read(selectedCalendarDateProvider.notifier).state =
@@ -225,9 +426,8 @@ class CalendarScreen extends ConsumerWidget {
     WeekSummary summary,
   ) {
     final compliance = summary.durationCompliancePercentage;
-    final cardBg = isDark ? AppColors.anthraciteCard : AppColors.white;
-    final cardBorder =
-        isDark ? AppColors.darkSubtleBorder : AppColors.cardBorder;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final cardBorder = AppColors.cardBorderFor(isDark: isDark);
 
     final plannedHours = (summary.plannedDurationSec / 3600).toStringAsFixed(1);
     final actualHours = (summary.actualDurationSec / 3600).toStringAsFixed(1);
@@ -293,10 +493,707 @@ class CalendarScreen extends ConsumerWidget {
     );
   }
 
-  /// Wochenansicht: 7 Tage (Mo–So) mit Sportart-Farbpunkten und Trainings-Vorschaukarten.
+  /// Desktop-Wochenboard (`>= 980px`): 7 Spalten (`Mo`–`So`) mit `DragTarget<Object>`
+  /// sowie ein-/ausklappbarer rechter Workout-Datenbank-Seitenleiste (`R 01`–`L 32`).
+  Widget _buildDesktopWeekBoard(
+    BuildContext context,
+    String activeAthleteId,
+    DateTime selectedDate, {
+    required String lang,
+    required bool isDark,
+  }) {
+    final isEn = lang == 'en';
+    final workouts = ref
+            .watch(athleteCurrentWeekWorkoutsProvider(activeAthleteId))
+            .valueOrNull ??
+        const <PlannedWorkout>[];
+    final activities = ref.watch(
+      activitiesProvider.select((a) => a.valueOrNull ?? const <Activity>[]),
+    );
+
+    final monday =
+        selectedDate.subtract(Duration(days: selectedDate.weekday - 1));
+    final days = List<DateTime>.generate(7, (i) => monday.add(Duration(days: i)));
+    final todayIso = _toIsoDateKey(DateTime.now());
+    final selectedIso = _toIsoDateKey(selectedDate);
+    final weekdayLabels = AppStrings.weekdayShortLabels(lang: lang);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+
+    return Row(
+      key: const Key('calendar_desktop_week_board'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 7-Spalten-Wochenboard (Mo–So nebeneinander)
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int i = 0; i < 7; i++)
+                  Expanded(
+                    child: _buildDesktopDayColumn(
+                      context,
+                      day: days[i],
+                      weekdayShort: weekdayLabels[i],
+                      dayWorkouts: workouts
+                          .where((w) => w.localDate == _toIsoDateKey(days[i]))
+                          .toList(),
+                      dayActivities: activities
+                          .where((a) => a.localDate == _toIsoDateKey(days[i]))
+                          .toList(),
+                      isToday: _toIsoDateKey(days[i]) == todayIso,
+                      isSelected: _toIsoDateKey(days[i]) == selectedIso,
+                      activeAthleteId: activeAthleteId,
+                      isDark: isDark,
+                      isEn: isEn,
+                      accent: accent,
+                      cardBg: cardBg,
+                      subtleBg: subtleBg,
+                      borderColor: borderColor,
+                      primaryText: primaryText,
+                      secondaryText: secondaryText,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+
+        // Ein-/ausklappbare rechte Workout-Datenbank-Seitenleiste (R 01–L 32)
+        if (_showTemplateSidebar) ...[
+          VerticalDivider(width: 1, color: borderColor),
+          SizedBox(
+            width: 320,
+            child: _buildTemplateSidebar(
+              activeAthleteId: activeAthleteId,
+              selectedDate: selectedDate,
+              isDark: isDark,
+              isEn: isEn,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Rendert eine einzelne Tagesspalte des Desktop-7-Spalten-Boards mit `DragTarget<Object>`.
+  Widget _buildDesktopDayColumn(
+    BuildContext context, {
+    required DateTime day,
+    required String weekdayShort,
+    required List<PlannedWorkout> dayWorkouts,
+    required List<Activity> dayActivities,
+    required bool isToday,
+    required bool isSelected,
+    required String activeAthleteId,
+    required bool isDark,
+    required bool isEn,
+    required Color accent,
+    required Color cardBg,
+    required Color subtleBg,
+    required Color borderColor,
+    required Color primaryText,
+    required Color secondaryText,
+  }) {
+    final dayIso = _toIsoDateKey(day);
+
+    return DragTarget<Object>(
+      key: Key('calendar_desktop_day_target_$dayIso'),
+      onWillAcceptWithDetails: (details) =>
+          details.data is PlannedWorkout || details.data is WorkoutTemplate,
+      onAcceptWithDetails: (details) {
+        final payload = details.data;
+        if (payload is PlannedWorkout) {
+          _handleRescheduleWorkout(
+            workout: payload,
+            targetDay: day,
+            activeAthleteId: activeAthleteId,
+            isEn: isEn,
+          );
+        } else if (payload is WorkoutTemplate) {
+          _handleAssignTemplateToDay(
+            template: payload,
+            targetDay: day,
+            activeAthleteId: activeAthleteId,
+            isEn: isEn,
+          );
+        }
+      },
+      builder: (context, candidateData, rejectedData) {
+        final isHovered = candidateData.isNotEmpty;
+        return Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(
+            color: isHovered
+                ? accent.withValues(alpha: isDark ? 0.16 : 0.08)
+                : cardBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isHovered
+                  ? accent
+                  : (isToday || isSelected
+                      ? accent.withValues(alpha: 0.7)
+                      : borderColor),
+              width: (isHovered || isToday) ? 1.6 : 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Spalten-Kopf: Wochentag, Datum (dd.mm.yy) & Schnell-Plus
+              InkWell(
+                onTap: () => ref
+                    .read(selectedCalendarDateProvider.notifier)
+                    .state = day,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(11)),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isToday
+                        ? accent.withValues(alpha: isDark ? 0.22 : 0.10)
+                        : subtleBg,
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(11)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              weekdayShort,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: isToday ? accent : primaryText,
+                              ),
+                            ),
+                            Text(
+                              _formatDdMmYy(day),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: secondaryText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.add, size: 16, color: accent),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        tooltip: isEn ? 'Add workout' : 'Einheit planen',
+                        onPressed: () => showCreateWorkoutDialog(
+                          context,
+                          athleteId: activeAthleteId,
+                          initialDate: day,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Divider(height: 1, color: borderColor),
+
+              // Kartenliste des Tages (Absolvierte + ziehbare geplante Workouts)
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(6),
+                  children: [
+                    for (final act in dayActivities)
+                      _buildCompactDesktopActivityCard(
+                        act,
+                        isDark: isDark,
+                        primaryText: primaryText,
+                        secondaryText: secondaryText,
+                        borderColor: borderColor,
+                      ),
+                    for (final w in dayWorkouts)
+                      Draggable<PlannedWorkout>(
+                        data: w,
+                        feedback: Material(
+                          elevation: 6,
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox(
+                            width: 190,
+                            child: _buildCompactDesktopWorkoutCard(
+                              w,
+                              isDark: isDark,
+                              accent: accent,
+                              primaryText: primaryText,
+                              secondaryText: secondaryText,
+                              borderColor: borderColor,
+                            ),
+                          ),
+                        ),
+                        childWhenDragging: Opacity(
+                          opacity: 0.35,
+                          child: _buildCompactDesktopWorkoutCard(
+                            w,
+                            isDark: isDark,
+                            accent: accent,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            borderColor: borderColor,
+                          ),
+                        ),
+                        child: InkWell(
+                          onTap: () => showWorkoutDetailSheet(context, w),
+                          borderRadius: BorderRadius.circular(10),
+                          child: _buildCompactDesktopWorkoutCard(
+                            w,
+                            isDark: isDark,
+                            accent: accent,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            borderColor: borderColor,
+                          ),
+                        ),
+                      ),
+                    if (dayWorkouts.isEmpty && dayActivities.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Text(
+                          isHovered
+                              ? (isEn ? 'Drop here' : 'Hier ablegen')
+                              : (isEn ? 'Rest day' : 'Ruhetag'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isHovered ? accent : secondaryText,
+                            fontWeight: isHovered
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Kompakte Desktop-Karte für ein geplantes Workout im 7-Spalten-Board.
+  Widget _buildCompactDesktopWorkoutCard(
+    PlannedWorkout workout, {
+    required bool isDark,
+    required Color accent,
+    required Color primaryText,
+    required Color secondaryText,
+    required Color borderColor,
+  }) {
+    final sportColor =
+        AppColors.resolveSportColor(workout.sport, isDark: isDark);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: AppColors.subtleSurface(isDark: isDark),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+          color: workout.isCompleted
+              ? AppColors.statusSuccess(isDark: isDark).withValues(alpha: 0.6)
+              : borderColor,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: sportColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+              if (workout.templateCode != null &&
+                  workout.templateCode!.trim().isNotEmpty) ...[
+                Text(
+                  workout.templateCode!.trim(),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              Expanded(
+                child: Text(
+                  workout.formattedDuration,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: secondaryText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            workout.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: primaryText,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Kompakte Desktop-Karte für eine absolvierte Aktivität im 7-Spalten-Board.
+  Widget _buildCompactDesktopActivityCard(
+    Activity activity, {
+    required bool isDark,
+    required Color primaryText,
+    required Color secondaryText,
+    required Color borderColor,
+  }) {
+    final sportColor =
+        AppColors.resolveSportColor(activity.sport, isDark: isDark);
+    return InkWell(
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ActivityDetailScreen(activity: activity),
+        ),
+      ),
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: sportColor.withValues(alpha: isDark ? 0.16 : 0.10),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: sportColor.withValues(alpha: 0.45)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.check_circle,
+                  size: 12,
+                  color: AppColors.statusSuccess(isDark: isDark),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    '${(activity.durationSec / 60).round()} min',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: secondaryText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              activity.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.bold,
+                color: primaryText,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Rechte Seitenleiste am Desktop: Workout-Datenbank (`R 01`–`L 32`) mit Drag & Drop & 1-Klick.
+  Widget _buildTemplateSidebar({
+    required String activeAthleteId,
+    required DateTime selectedDate,
+    required bool isDark,
+    required bool isEn,
+  }) {
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final templatesAsync = ref.watch(workoutTemplatesProvider);
+
+    return Container(
+      key: const Key('calendar_template_sidebar'),
+      color: cardBg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.library_books_outlined, size: 16, color: accent),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        isEn
+                            ? 'Workout Library (R 01–L 32)'
+                            : 'Workout-Datenbank (R 01–L 32)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: primaryText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isEn
+                      ? 'Drag onto any day or tap + for ${_formatDdMmYy(selectedDate)}'
+                      : 'Auf einen Tag ziehen oder + für ${_formatDdMmYy(selectedDate)}',
+                  style: TextStyle(fontSize: 11, color: secondaryText),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _sidebarSearchController,
+                  style: TextStyle(fontSize: 13, color: primaryText),
+                  decoration: InputDecoration(
+                    hintText: isEn ? 'Search R 14, L 27...' : 'Suche R 14, L 27...',
+                    hintStyle: TextStyle(fontSize: 12, color: secondaryText),
+                    prefixIcon: Icon(Icons.search, size: 18, color: secondaryText),
+                    isDense: true,
+                    filled: true,
+                    fillColor: subtleBg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: borderColor),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  onChanged: (val) => setState(() => _sidebarSearchQuery = val),
+                ),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final item in [
+                        ('ALL', isEn ? 'All' : 'Alle'),
+                        ('BIKE', isEn ? 'Bike' : 'Rad'),
+                        ('RUN', isEn ? 'Run' : 'Lauf'),
+                        ('SWIM', isEn ? 'Swim' : 'Schwimmen'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(
+                              item.$2,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: _sidebarSportFilter == item.$1
+                                    ? onAccent
+                                    : primaryText,
+                                fontWeight: _sidebarSportFilter == item.$1
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                            selected: _sidebarSportFilter == item.$1,
+                            selectedColor: accent,
+                            backgroundColor: subtleBg,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) =>
+                                setState(() => _sidebarSportFilter = item.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: borderColor),
+          Expanded(
+            child: templatesAsync.when(
+              data: (allTemplates) {
+                final filtered =
+                    WorkoutTemplateRepository.filterTemplatesInMemory(
+                  allTemplates,
+                  sport: _sidebarSportFilter,
+                  searchQuery: _sidebarSearchQuery,
+                );
+                if (filtered.isEmpty) {
+                  return Center(
+                    child: Text(
+                      isEn ? 'No templates found' : 'Keine Vorlagen gefunden',
+                      style: TextStyle(fontSize: 12, color: secondaryText),
+                    ),
+                  );
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.all(10),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, idx) {
+                    final tmpl = filtered[idx];
+                    return Draggable<WorkoutTemplate>(
+                      data: tmpl,
+                      feedback: Material(
+                        elevation: 6,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          width: 240,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            tmpl.displayTitleWithCode,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: onAccent,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: subtleBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                if (tmpl.code != null &&
+                                    tmpl.code!.trim().isNotEmpty) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: accent,
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      tmpl.code!.trim(),
+                                      style: TextStyle(
+                                        color: onAccent,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    tmpl.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: Icon(
+                                    Icons.add_circle_outline,
+                                    size: 18,
+                                    color: accent,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  tooltip: isEn
+                                      ? 'Assign to ${_formatDdMmYy(selectedDate)}'
+                                      : 'Auf ${_formatDdMmYy(selectedDate)} einplanen',
+                                  onPressed: () => _handleAssignTemplateToDay(
+                                    template: tmpl,
+                                    targetDay: selectedDate,
+                                    activeAthleteId: activeAthleteId,
+                                    isEn: isEn,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: WorkoutProfileChart(
+                                structure: tmpl.structure,
+                                height: 34,
+                                showLabels: false,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+              loading: () => Center(
+                child: CircularProgressIndicator(color: accent),
+              ),
+              error: (err, _) => Center(
+                child: Text(
+                  '$err',
+                  style: TextStyle(fontSize: 11, color: secondaryText),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Mobile-Wochenansicht (`< 980px`): Vertikale 7-Tage-Liste mit `+`-Button & Vorlagen-Zugriff.
   Widget _buildWeekView(
     BuildContext context,
-    WidgetRef ref,
     String athleteId,
     DateTime selectedDate, {
     required String lang,
@@ -346,7 +1243,7 @@ class CalendarScreen extends ConsumerWidget {
     );
   }
 
-  /// Rendert einen einzelnen Tag in der Wochenansicht inkl. Sportart-Farbpunkten.
+  /// Rendert einen einzelnen Tag in der mobilen Wochenansicht inkl. Vorlagen-Schnellzugriff.
   Widget _buildDaySection(
     BuildContext context,
     DateTime date,
@@ -360,6 +1257,7 @@ class CalendarScreen extends ConsumerWidget {
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
     final weekdayLabels = AppStrings.weekdayShortLabels(lang: lang);
     final weekdayShort = weekdayLabels[(date.weekday - 1).clamp(0, 6)];
     final formattedDate =
@@ -377,8 +1275,8 @@ class CalendarScreen extends ConsumerWidget {
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: isToday
-                      ? (isDark ? AppColors.volt : AppColors.navy)
-                      : (isDark ? AppColors.white : AppColors.lightTextPrimary),
+                      ? accent
+                      : AppColors.primaryText(isDark: isDark),
                 ),
               ),
               if (isToday) ...[
@@ -387,8 +1285,7 @@ class CalendarScreen extends ConsumerWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: AppColors.primaryAccent(isDark: isDark)
-                        .withValues(alpha: isDark ? 0.22 : 0.12),
+                    color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
@@ -396,13 +1293,12 @@ class CalendarScreen extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.primaryAccent(isDark: isDark),
+                      color: accent,
                     ),
                   ),
                 ),
               ],
               const Spacer(),
-              // Sportart-Farbpunkte für alle absolvierten Einheiten des Tages
               if (activities.isNotEmpty)
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -422,6 +1318,35 @@ class CalendarScreen extends ConsumerWidget {
                       ),
                   ],
                 ),
+              if (isV2Enabled) ...[
+                const SizedBox(width: 6),
+                IconButton(
+                  icon: Icon(Icons.library_books_outlined, size: 18, color: accent),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  tooltip: lang == 'en' ? 'From library' : 'Aus Vorlage',
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => WorkoutTemplateLibraryScreen(
+                        athleteId: athleteId,
+                        targetLocalDate: _toIsoDateKey(date),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  icon: Icon(Icons.add_circle_outline, size: 18, color: accent),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  tooltip: lang == 'en' ? 'Plan workout' : 'Einheit planen',
+                  onPressed: () => showCreateWorkoutDialog(
+                    context,
+                    athleteId: athleteId,
+                    initialDate: date,
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 6),
@@ -439,15 +1364,18 @@ class CalendarScreen extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
                         border: Border.all(
-                          color: Colors.grey.withValues(alpha: 0.2),
+                          color: AppColors.cardBorderFor(isDark: isDark),
                         ),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Center(
                         child: Text(
-                          '+ Ruhetag / Einheit planen',
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: Colors.grey),
+                          lang == 'en'
+                              ? '+ Rest day / Plan session'
+                              : '+ Ruhetag / Einheit planen',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.secondaryText(isDark: isDark),
+                          ),
                         ),
                       ),
                     ),
@@ -466,8 +1394,8 @@ class CalendarScreen extends ConsumerWidget {
               TrainingPreviewCard(
                 activity: a,
                 onOpenCockpit: isV2Enabled
-                    ? () => Navigator.of(context).push(
-                          MaterialPageRoute(
+                    ? () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
                             builder: (_) => ActivityDetailScreen(activity: a),
                           ),
                         )
@@ -488,7 +1416,6 @@ class CalendarScreen extends ConsumerWidget {
   /// Monatsansicht: Monatsraster mit Sportart-Farbpunkten und darunter die Trainings-Vorschaukarten.
   Widget _buildMonthView(
     BuildContext context,
-    WidgetRef ref,
     String athleteId,
     DateTime selectedDate, {
     required String lang,
@@ -505,6 +1432,7 @@ class CalendarScreen extends ConsumerWidget {
       activitiesProvider.select((a) => a.valueOrNull ?? const <Activity>[]),
     );
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primaryAccent(isDark: isDark);
 
     final firstDayOfMonth = DateTime(selectedDate.year, selectedDate.month, 1);
     final lastDayOfMonth =
@@ -521,7 +1449,6 @@ class CalendarScreen extends ConsumerWidget {
 
     return Column(
       children: [
-        // Wochentags-Header (Mo - So bzw. Mon - Sun)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
@@ -535,8 +1462,6 @@ class CalendarScreen extends ConsumerWidget {
             ],
           ),
         ),
-
-        // Monats-Grid mit Sportart-Farbpunkten an Trainingstagen
         Expanded(
           flex: 2,
           child: GridView.builder(
@@ -563,40 +1488,29 @@ class CalendarScreen extends ConsumerWidget {
               final dayActivities =
                   activities.where((a) => a.localDate == dayStr).toList();
 
-              Color? cellBg;
-              Border? cellBorder;
+              Color cellBg;
+              Border cellBorder;
               Color textColor;
 
               if (isToday) {
-                cellBg = isDark ? AppColors.volt : AppColors.navy;
+                cellBg = accent;
                 textColor = isDark ? AppColors.navy : AppColors.white;
-                cellBorder = Border.all(
-                  color: isDark ? AppColors.volt : AppColors.navy,
-                  width: 2,
-                );
+                cellBorder = Border.all(color: accent, width: 2);
               } else if (isSelected) {
                 cellBg = isDark
                     ? AppColors.anthraciteCard
                     : AppColors.navy.withValues(alpha: 0.08);
-                textColor =
-                    isDark ? AppColors.white : AppColors.lightTextPrimary;
-                cellBorder = Border.all(
-                  color: isDark ? AppColors.volt : AppColors.navy,
-                  width: 1.5,
-                );
+                textColor = AppColors.primaryText(isDark: isDark);
+                cellBorder = Border.all(color: accent, width: 1.5);
               } else {
-                cellBg = isDark ? AppColors.anthraciteCard : AppColors.white;
-                textColor =
-                    isDark ? AppColors.white : AppColors.lightTextPrimary;
+                cellBg = AppColors.cardBg(isDark: isDark);
+                textColor = AppColors.primaryText(isDark: isDark);
                 cellBorder = Border.all(
-                  color: isDark
-                      ? AppColors.darkSubtleBorder
-                      : AppColors.cardBorder,
+                  color: AppColors.cardBorderFor(isDark: isDark),
                   width: 0.75,
                 );
               }
 
-              // Sportart-Farbpunkte (absolvierte Einheiten gefüllt, geplante in V2 hohl)
               final dotEntries = <({Color color, bool filled})>[
                 for (final a in dayActivities)
                   (
@@ -673,10 +1587,7 @@ class CalendarScreen extends ConsumerWidget {
             },
           ),
         ),
-
         const Divider(height: 1),
-
-        // Liste der Einheiten des ausgewählten Tages (mit ListView.builder)
         Expanded(
           flex: 2,
           child: (selectedDayWorkouts.isEmpty && selectedDayActivities.isEmpty)
@@ -712,8 +1623,8 @@ class CalendarScreen extends ConsumerWidget {
                       return TrainingPreviewCard(
                         activity: a,
                         onOpenCockpit: isV2Enabled
-                            ? () => Navigator.of(context).push(
-                                  MaterialPageRoute(
+                            ? () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
                                     builder: (_) =>
                                         ActivityDetailScreen(activity: a),
                                   ),
@@ -734,10 +1645,9 @@ class CalendarScreen extends ConsumerWidget {
     );
   }
 
-  /// Listenansicht: Chronologische `ListView.builder`-Liste aller absolvierten Trainings.
+  /// Listenansicht: Chronologische `ListView.builder`-Liste aller Trainings.
   Widget _buildListView(
     BuildContext context,
-    WidgetRef ref,
     String athleteId, {
     required String lang,
     required bool isV2Enabled,
@@ -784,8 +1694,8 @@ class CalendarScreen extends ConsumerWidget {
           return TrainingPreviewCard(
             activity: a,
             onOpenCockpit: isV2Enabled
-                ? () => Navigator.of(context).push(
-                      MaterialPageRoute(
+                ? () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
                         builder: (_) => ActivityDetailScreen(activity: a),
                       ),
                     )
@@ -800,13 +1710,5 @@ class CalendarScreen extends ConsumerWidget {
         );
       },
     );
-  }
-
-  /// Konvertiert ein [DateTime] in das interne ISO-Format `yyyy-MM-dd`.
-  static String _toIsoDateKey(DateTime dt) {
-    final d = dt.day.toString().padLeft(2, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    final y = dt.year.toString().padLeft(4, '0');
-    return '$y-$m-$d';
   }
 }

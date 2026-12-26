@@ -1,101 +1,273 @@
+/// Datei-Header: `lib/features/coach_link/widgets/multi_athlete_week_grid.dart`
+/// Zweck: Echtzeit-Mehrathleten-Wochenraster für Trainer mit Firestore-Streams für
+/// geplante Einheiten (`plannedWorkouts`), Drag & Drop (Verschieben + Alt-Kopieren)
+/// mit direkter Firestore-Persistenz sowie sauberem Leer-Fallback in Widget-Tests.
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/coach_link/widgets/`),
+/// strikt ohne Mock-Daten (`AGENTS.md` Regel 3) und nach `COLOR_SYSTEM_V1.md`.
+library;
+
+import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../calendar/models/planned_workout.dart';
+import '../../calendar/repositories/planned_workout_repository.dart';
 import '../models/coach_dashboard_athlete.dart';
 
-/// Mehrathleten-Wochenraster für Trainer mit Drag & Drop und Alt-Kopieren.
+/// Mehrathleten-Wochenraster für Trainer mit Echtzeit-Firestore-Daten, Drag & Drop und Alt-Kopieren.
 class MultiAthleteWeekGrid extends StatefulWidget {
+  /// Liste der im Raster angezeigten Athleten.
   final List<CoachDashboardAthlete> athletes;
-  final String coachId;
-  final Function(PlannedWorkout workout, String targetAthleteId,
-      String targetDate, bool isCopy,) onDrop;
-  final Function(String athleteId, String name) onAthleteClick;
 
+  /// Firebase-UID des Trainers.
+  final String coachId;
+
+  /// Callback nach erfolgreichem Drag & Drop (Verschieben oder Alt-Kopieren).
+  final void Function(
+    PlannedWorkout workout,
+    String targetAthleteId,
+    String targetDate,
+    bool isCopy,
+  ) onDrop;
+
+  /// Callback beim Klick auf eine Athleten-Zeile.
+  final void Function(String athleteId, String name) onAthleteClick;
+
+  /// Optional injiziertes Repository für Tests.
+  final PlannedWorkoutRepository? repositoryOverride;
+
+  /// Erstellt das [MultiAthleteWeekGrid].
   const MultiAthleteWeekGrid({
     super.key,
     required this.athletes,
     required this.coachId,
     required this.onDrop,
     required this.onAthleteClick,
+    this.repositoryOverride,
   });
 
   @override
   State<MultiAthleteWeekGrid> createState() => _MultiAthleteWeekGridState();
 }
 
+/// Zustandsklasse für Wochennavigation, Echtzeit-Subscriptions und Drag-&-Drop-Persistenz.
 class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
   late DateTime _weekStart;
   bool _isCompactDensity = false;
 
-  // Lokale Repräsentation geplanter Einheiten im Gitter für sofortiges Feedback
+  /// Reale geplante Einheiten pro Athleten-UID für die aktuell sichtbare Woche.
   final Map<String, List<PlannedWorkout>> _gridWorkouts = {};
+
+  /// Aktive Firestore-Subscriptions pro Athlet.
+  final List<StreamSubscription<List<PlannedWorkout>>> _subscriptions = [];
+
+  /// Repository-Instanz (nur bei initialisiertem Firebase oder Override erzeugt).
+  PlannedWorkoutRepository? get _repo {
+    if (widget.repositoryOverride != null) return widget.repositoryOverride;
+    if (Firebase.apps.isEmpty) return null;
+    return PlannedWorkoutRepository();
+  }
 
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
-    // Montag der aktuellen Woche
     _weekStart = now.subtract(Duration(days: now.weekday - 1));
-    _seedMockWorkouts();
+    _subscribeWeekWorkouts();
   }
 
-  void _seedMockWorkouts() {
-    // Erzeugt ein paar anschauliche Workouts für das Raster
-    for (var i = 0; i < widget.athletes.length; i++) {
-      final a = widget.athletes[i];
-      final athleteId = a.athleteId;
-      _gridWorkouts[athleteId] = [];
+  @override
+  void didUpdateWidget(covariant MultiAthleteWeekGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldIds = oldWidget.athletes.map((a) => a.athleteId).join(',');
+    final newIds = widget.athletes.map((a) => a.athleteId).join(',');
+    if (oldIds != newIds) {
+      _subscribeWeekWorkouts();
+    }
+  }
 
-      for (var d = 0; d < 7; d++) {
-        final date = _weekStart.add(Duration(days: d));
-        final dateStr = DateFormat('yyyy-MM-dd').format(date);
+  @override
+  void dispose() {
+    _cancelSubscriptions();
+    super.dispose();
+  }
 
-        if ((i + d) % 3 == 0) {
-          final sport =
-              a.sport == 'TRIATHLON' ? (d % 2 == 0 ? 'BIKE' : 'RUN') : a.sport;
-          _gridWorkouts[athleteId]!.add(PlannedWorkout(
-            id: 'pw_${athleteId}_$d',
-            athleteId: athleteId,
-            coachId: widget.coachId,
-            createdBy: widget.coachId,
-            localDate: dateStr,
-            sport: sport,
-            title: sport == 'BIKE'
-                ? '2h GA1 mit 4x30s Sprint'
-                : '10km Tempodauerlauf',
-            plannedDurationSec: 3600 + (d * 600),
-            plannedLoad: 55.0 + (d * 10),
-            status: 'PLANNED',
-            createdAt: DateTime.now(),
-          ),);
-        }
+  /// Beendet alle laufenden Firestore-Streams sauber.
+  void _cancelSubscriptions() {
+    for (final sub in _subscriptions) {
+      unawaited(sub.cancel());
+    }
+    _subscriptions.clear();
+  }
+
+  /// Abonniert alle realen `plannedWorkouts` der sichtbaren Woche für alle Athleten.
+  void _subscribeWeekWorkouts() {
+    _cancelSubscriptions();
+    _gridWorkouts.clear();
+
+    for (final athlete in widget.athletes) {
+      _gridWorkouts[athlete.athleteId] = [];
+    }
+
+    final repo = _repo;
+    if (repo == null) {
+      // Testumgebung ohne initialisiertes Firebase: sauberer leerer Zustand
+      return;
+    }
+
+    final startStr = DateFormat('yyyy-MM-dd').format(_weekStart);
+    final endStr =
+        DateFormat('yyyy-MM-dd').format(_weekStart.add(const Duration(days: 6)));
+
+    for (final athlete in widget.athletes) {
+      final athleteId = athlete.athleteId;
+      try {
+        final sub = repo
+            .watchWorkoutsForAthlete(
+              athleteId: athleteId,
+              startDate: startStr,
+              endDate: endStr,
+            )
+            .listen(
+          (list) {
+            if (!mounted) return;
+            setState(() {
+              _gridWorkouts[athleteId] = list;
+            });
+          },
+          onError: (Object error) {
+            debugPrint(
+              '[MultiAthleteWeekGrid] Stream-Fehler für $athleteId: $error',
+            );
+          },
+        );
+        _subscriptions.add(sub);
+      } catch (e) {
+        debugPrint(
+          '[MultiAthleteWeekGrid] Subscription fehlgeschlagen ($athleteId): $e',
+        );
       }
     }
   }
 
+  /// Formatiert ein [DateTime] im ORBIT-Format `dd.mm.yy`.
+  String _formatDdMmYy(DateTime dt) {
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final y = (dt.year % 100).toString().padLeft(2, '0');
+    return '$d.$m.$y';
+  }
+
+  /// Navigiert eine Woche zurück und lädt die realen Workouts neu.
   void _previousWeek() {
     setState(() {
       _weekStart = _weekStart.subtract(const Duration(days: 7));
-      _seedMockWorkouts();
     });
+    _subscribeWeekWorkouts();
   }
 
+  /// Navigiert eine Woche vor und lädt die realen Workouts neu.
   void _nextWeek() {
     setState(() {
       _weekStart = _weekStart.add(const Duration(days: 7));
-      _seedMockWorkouts();
     });
+    _subscribeWeekWorkouts();
   }
 
+  /// Springt auf die aktuelle Kalenderwoche zurück.
   void _currentWeek() {
     final now = DateTime.now();
     setState(() {
       _weekStart = now.subtract(Duration(days: now.weekday - 1));
-      _seedMockWorkouts();
     });
+    _subscribeWeekWorkouts();
+  }
+
+  /// Speichert eine Drag-&-Drop-Verschiebung oder Alt-Kopie direkt in Firestore.
+  Future<void> _persistDrop({
+    required PlannedWorkout source,
+    required CoachDashboardAthlete targetAthlete,
+    required String targetDateStr,
+    required bool isCopy,
+  }) async {
+    widget.onDrop(source, targetAthlete.athleteId, targetDateStr, isCopy);
+
+    // Optimistisches UI-Update für flüssige Bedienung
+    setState(() {
+      if (!isCopy) {
+        _gridWorkouts[source.athleteId]?.removeWhere((w) => w.id == source.id);
+      }
+      final updated = source.copyWith(
+        id: isCopy ? '' : source.id,
+        athleteId: targetAthlete.athleteId,
+        coachId: widget.coachId,
+        localDate: targetDateStr,
+        updatedAt: DateTime.now(),
+      );
+      _gridWorkouts
+          .putIfAbsent(targetAthlete.athleteId, () => [])
+          .add(updated);
+    });
+
+    final repo = _repo;
+    if (repo != null) {
+      try {
+        if (isCopy) {
+          final copyWorkout = source.copyWith(
+            id: '',
+            athleteId: targetAthlete.athleteId,
+            coachId: widget.coachId,
+            createdBy: widget.coachId,
+            localDate: targetDateStr,
+            status: 'PLANNED',
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
+          );
+          await repo.create(copyWorkout);
+        } else if (source.athleteId == targetAthlete.athleteId) {
+          await repo.reschedule(
+            workoutId: source.id,
+            newLocalDate: targetDateStr,
+          );
+        } else {
+          final moved = source.copyWith(
+            athleteId: targetAthlete.athleteId,
+            coachId: widget.coachId,
+            localDate: targetDateStr,
+            updatedAt: DateTime.now(),
+          );
+          await repo.update(moved);
+        }
+      } catch (e) {
+        debugPrint('[MultiAthleteWeekGrid] Firestore-Persistenz fehlgeschlagen: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Änderung konnte nicht gespeichert werden: $e'),
+            ),
+          );
+        }
+        return;
+      }
+    }
+
+    final displayDate =
+        _formatDdMmYy(DateTime.tryParse(targetDateStr) ?? _weekStart);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(
+            isCopy
+                ? 'Kopiert nach ${targetAthlete.name} ($displayDate)'
+                : 'Verschoben nach ${targetAthlete.name} ($displayDate)',
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -110,6 +282,10 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
 
     final days = List.generate(7, (i) => _weekStart.add(Duration(days: i)));
     final dayFormat = DateFormat('E, dd.MM.', 'de');
+    final kw = ((_weekStart.difference(DateTime(_weekStart.year, 1, 1)).inDays) /
+            7)
+        .ceil()
+        .clamp(1, 53);
 
     return Column(
       children: [
@@ -125,8 +301,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                 tooltip: 'Vorherige Woche',
               ),
               Text(
-                'KW ${((_weekStart.difference(DateTime(_weekStart.year, 1, 1)).inDays) / 7).ceil()}: '
-                '${DateFormat('dd.MM.').format(_weekStart)} – ${DateFormat('dd.MM.yyyy').format(days.last)}',
+                'KW $kw: ${_formatDdMmYy(_weekStart)} – ${_formatDdMmYy(days.last)}',
                 style: AppTypography.title.copyWith(
                   fontSize: 15,
                   color: primaryText,
@@ -164,7 +339,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
         ),
         Divider(height: 1, color: borderColor),
 
-        // Raster
+        // Mehrathleten-Wochenraster
         Expanded(
           child: Container(
             color: cardBg,
@@ -177,11 +352,11 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                   child: Table(
                     defaultColumnWidth: const FixedColumnWidth(130),
                     columnWidths: const {
-                      0: FixedColumnWidth(180), // Athleten-Spalte
+                      0: FixedColumnWidth(180),
                     },
                     border: TableBorder.all(color: borderColor),
                     children: [
-                      // Kopfzeile: Tage
+                      // Kopfzeile: Wochentage
                       TableRow(
                         decoration: BoxDecoration(color: subtleBg),
                         children: [
@@ -206,7 +381,8 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12,
                                   color: d.day == DateTime.now().day &&
-                                          d.month == DateTime.now().month
+                                          d.month == DateTime.now().month &&
+                                          d.year == DateTime.now().year
                                       ? accent
                                       : secondaryText,
                                 ),
@@ -219,7 +395,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                       // Zeilen pro Athlet
                       ...widget.athletes.map((athlete) {
                         final athleteWorkouts =
-                            _gridWorkouts[athlete.athleteId] ?? [];
+                            _gridWorkouts[athlete.athleteId] ?? const [];
 
                         return TableRow(
                           children: [
@@ -269,43 +445,12 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                                 onAcceptWithDetails: (details) {
                                   final isAltPressed =
                                       HardwareKeyboard.instance.isAltPressed;
-                                  widget.onDrop(
-                                    details.data,
-                                    athlete.athleteId,
-                                    dateStr,
-                                    isAltPressed,
-                                  );
-
-                                  setState(() {
-                                    if (!isAltPressed) {
-                                      _gridWorkouts[details.data.athleteId]
-                                          ?.removeWhere(
-                                        (w) => w.id == details.data.id,
-                                      );
-                                    }
-                                    final newW = details.data.copyWith(
-                                      id: isAltPressed
-                                          ? 'copy_${DateTime.now().millisecondsSinceEpoch}'
-                                          : details.data.id,
-                                      athleteId: athlete.athleteId,
-                                      localDate: dateStr,
-                                    );
-                                    _gridWorkouts
-                                        .putIfAbsent(
-                                          athlete.athleteId,
-                                          () => [],
-                                        )
-                                        .add(newW);
-                                  });
-
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      duration: const Duration(seconds: 2),
-                                      content: Text(
-                                        isAltPressed
-                                            ? 'Kopiert nach ${athlete.name} ($dateStr)'
-                                            : 'Verschoben nach ${athlete.name} ($dateStr)',
-                                      ),
+                                  unawaited(
+                                    _persistDrop(
+                                      source: details.data,
+                                      targetAthlete: athlete,
+                                      targetDateStr: dateStr,
+                                      isCopy: isAltPressed,
                                     ),
                                   );
                                 },
@@ -412,7 +557,10 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  workout.title,
+                  workout.templateCode != null &&
+                          workout.templateCode!.isNotEmpty
+                      ? '${workout.templateCode} · ${workout.title}'
+                      : workout.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -424,7 +572,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
               ),
             ],
           ),
-          if (!_isCompactDensity && workout.plannedLoad != null) ...[
+          if (!_isCompactDensity && workout.plannedLoad != null)
             Text(
               '${workout.plannedLoad!.round()} Load',
               style: TextStyle(
@@ -432,12 +580,12 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                 color: AppColors.secondaryText(isDark: isDark),
               ),
             ),
-          ],
         ],
       ),
     );
   }
 
+  /// Liefert das passende Sportart-Icon.
   IconData _getSportIcon(String sport) {
     switch (sport.toUpperCase()) {
       case 'BIKE':
@@ -446,6 +594,8 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
         return Icons.directions_run;
       case 'SWIM':
         return Icons.pool;
+      case 'TRIATHLON':
+        return Icons.sports_score;
       default:
         return Icons.fitness_center;
     }

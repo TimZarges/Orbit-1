@@ -154,10 +154,18 @@ class WorkoutCalculator {
             singleDurationSec = ((singleDistanceM / 100.0) * 120).round();
           }
         } else if (structure.sport.toUpperCase() == 'RUN') {
-          // Laufen mit Distanzziel ohne explizite Pace
+          // Laufen mit Distanzziel: skaliert über % vVO2max (falls angegeben) und Schwellenpace
+          double speedScale = 1.0;
+          if (step.intensity is PctVvo2maxIntensity) {
+            final v = step.intensity as PctVvo2maxIntensity;
+            // Schwellenpace entspricht ca. 88 % vVO2max
+            final avgPct = ((v.low + v.high) / 2.0).clamp(45.0, 140.0);
+            speedScale = (88.0 / avgPct).clamp(0.65, 1.55);
+          }
           if (thresholds.runThresholdPaceSecPerKm != null) {
             final pace = thresholds.runThresholdPaceSecPerKm!;
-            singleDurationSec = ((singleDistanceM / 1000.0) * pace).round();
+            singleDurationSec =
+                ((singleDistanceM / 1000.0) * pace * speedScale).round();
             final paceMin = pace ~/ 60;
             final paceSec = pace % 60;
             assumptions.add(
@@ -168,7 +176,7 @@ class WorkoutCalculator {
               'Keine Lauf-Schwellenpace hinterlegt: Dauer für ${singleDistanceM}m Lauf geschätzt mit 5:00/km.',
             );
             singleDurationSec =
-                ((singleDistanceM / 100.0) * 30).round(); // 5:00/km = 300s/km
+                ((singleDistanceM / 100.0) * 30 * speedScale).round();
           }
         } else {
           // Fallback
@@ -238,6 +246,21 @@ class WorkoutCalculator {
         if (avgPct <= 94) return 3;
         if (avgPct <= 105) return 4;
         return 5;
+      case final PctVvo2maxIntensity v:
+        final avgPct = (v.low + v.high) / 2.0;
+        if (avgPct <= 60) return 2;
+        if (avgPct <= 78) return 3;
+        if (avgPct <= 90) return 4;
+        if (avgPct <= 102) return 5;
+        if (avgPct <= 115) return 6;
+        return 7;
+      case final PctHrMaxIntensity h:
+        final avgPct = (h.low + h.high) / 2.0;
+        if (avgPct < 65) return 1;
+        if (avgPct <= 75) return 2;
+        if (avgPct <= 84) return 3;
+        if (avgPct <= 92) return 4;
+        return 5;
       case final CssOffsetIntensity c:
         if (c.offsetSecPer100m > 5) return 2;
         if (c.offsetSecPer100m > 0) return 3;
@@ -278,6 +301,12 @@ class WorkoutCalculator {
         return ((f.low + f.high) / 2.0) / 100.0;
       case final PctLthrIntensity l:
         return ((l.low + l.high) / 2.0) / 100.0;
+      case final PctVvo2maxIntensity v:
+        // 88 % vVO2max entspricht ungefähr der anaeroben Schwelle (IF = 1.00)
+        return (((v.low + v.high) / 2.0) / 88.0).clamp(0.45, 1.65);
+      case final PctHrMaxIntensity h:
+        // 88 % HRmax entspricht näherungsweise IF = 1.00
+        return (((h.low + h.high) / 2.0) / 88.0).clamp(0.45, 1.25);
       case final CssOffsetIntensity c:
         // CSS = Schwellenbelastung (IF = 1.00)
         return 1.0 - (c.offsetSecPer100m * 0.03);

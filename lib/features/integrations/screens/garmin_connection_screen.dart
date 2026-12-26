@@ -1,8 +1,8 @@
 /// @file garmin_connection_screen.dart
-/// @description Einstellungs- und Status-Screen für die Garmin-Connect-Integration.
+/// @description Einstellungs- und Status-Screen für die offizielle Garmin-Connect-OAuth-2.0-PKCE-Integration.
 ///
-/// Steuert den vollständigen OAuth-1.0a-Verbindungsprozess über App (Android Deep-Link &
-/// Lifecycle-Resumption) und Web (BroadcastChannel / postMessage / Storage-Bridge),
+/// Steuert den vollständigen OAuth-2.0-PKCE-Verbindungsprozess (inkl. Legacy-OAuth-1.0a-Fallback)
+/// über App (Android Deep-Link & Lifecycle-Resumption) und Web (BroadcastChannel / postMessage / Storage-Bridge),
 /// verhindert ein Hängenbleiben im Zustand „Warte auf Bestätigung...“ durch Timeouts,
 /// explizite Abbruch-Aktionen und bereinigte Status-Übergänge gemäß `COLOR_SYSTEM_V1`.
 library;
@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../activities/providers/activities_provider.dart';
 import '../../home/providers/home_dashboard_provider.dart';
+import '../../settings/providers/settings_provider.dart';
 import '../models/garmin_status.dart';
 import '../providers/garmin_provider.dart';
 import '../services/garmin_web_callback_bridge.dart';
@@ -29,10 +30,16 @@ const Duration _kStaleConnectingThreshold = Duration(minutes: 5);
 
 /// Screen zur Verwaltung der Garmin-Connect-Kopplung, manueller Sync-Läufe und Backfills.
 class GarminConnectionScreen extends ConsumerStatefulWidget {
-  /// Optionaler `oauth_verifier` aus Deep-Link oder Web-Callback.
+  /// Optionaler OAuth-2.0-Autorisierungscode (`code`) aus Deep-Link oder Web-Callback.
+  final String? initialCode;
+
+  /// Optionaler zugehöriger OAuth-2.0-CSRF-State (`state`) aus dem Callback.
+  final String? initialState;
+
+  /// Optionaler Legacy-`oauth_verifier` aus Deep-Link oder Web-Callback.
   final String? initialVerifier;
 
-  /// Optionales zugehöriges `oauth_token` aus dem Callback.
+  /// Optionales zugehöriges Legacy-`oauth_token` aus dem Callback.
   final String? initialToken;
 
   /// Optionaler Abbruch-/Fehlergrund aus dem Callback (z. B. `'cancelled'`).
@@ -41,6 +48,8 @@ class GarminConnectionScreen extends ConsumerStatefulWidget {
   /// Erstellt den Garmin-Verbindungsscreen.
   const GarminConnectionScreen({
     super.key,
+    this.initialCode,
+    this.initialState,
     this.initialVerifier,
     this.initialToken,
     this.initialError,
@@ -58,6 +67,8 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
   bool _isSubmittingVerifier = false;
   bool _returnedWithoutConfirmation = false;
   String? _pendingOauthToken;
+  String? _pendingOauthState;
+  bool _pendingIsOAuth2 = false;
   String? _pendingAuthUrl;
   String? _localErrorMessage;
   String? _lastHandledErrorKey;
@@ -77,6 +88,8 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _processRouteParameters(
+        code: widget.initialCode,
+        state: widget.initialState,
         verifier: widget.initialVerifier,
         token: widget.initialToken,
         error: widget.initialError,
@@ -87,12 +100,16 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
   @override
   void didUpdateWidget(GarminConnectionScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialVerifier != oldWidget.initialVerifier ||
+    if (widget.initialCode != oldWidget.initialCode ||
+        widget.initialState != oldWidget.initialState ||
+        widget.initialVerifier != oldWidget.initialVerifier ||
         widget.initialToken != oldWidget.initialToken ||
         widget.initialError != oldWidget.initialError) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _processRouteParameters(
+          code: widget.initialCode,
+          state: widget.initialState,
           verifier: widget.initialVerifier,
           token: widget.initialToken,
           error: widget.initialError,
@@ -141,24 +158,27 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
     super.dispose();
   }
 
-  /// Prüft, ob ein übergebener Verifier gültig ist (schließt `'null'`/`'denied'` aus).
+  /// Prüft, ob ein übergebener Code/Verifier gültig ist (schließt `'null'`/`'denied'`/`'access_denied'` aus).
   bool _isValidVerifierString(String? raw) {
     if (raw == null) return false;
     final trimmed = raw.trim().toLowerCase();
     return trimmed.isNotEmpty &&
         trimmed != 'null' &&
         trimmed != 'undefined' &&
-        trimmed != 'denied';
+        trimmed != 'denied' &&
+        trimmed != 'access_denied';
   }
 
-  /// Verarbeitet eingehende Router-Parameter (`oauth_verifier`, `error`) bzw. Web-Storage-Reste.
+  /// Verarbeitet eingehende Router-Parameter (`code`, `state`, `oauth_verifier`, `error`) bzw. Web-Storage-Reste.
   Future<void> _processRouteParameters({
+    String? code,
+    String? state,
     String? verifier,
     String? token,
     String? error,
   }) async {
     if (error != null && error.trim().isNotEmpty) {
-      final errorKey = '$error|${token ?? ""}';
+      final errorKey = '$error|${state ?? token ?? ""}';
       if (_lastHandledErrorKey == errorKey) return;
       _lastHandledErrorKey = errorKey;
       await _handleCancelledFlow(
@@ -167,10 +187,19 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
       return;
     }
 
+    if (_isValidVerifierString(code)) {
+      _verifierController.text = code!.trim();
+      _pendingOauthState = state ?? _pendingOauthState;
+      _pendingIsOAuth2 = true;
+      await _submitVerifier(forceOAuth2: true);
+      return;
+    }
+
     if (_isValidVerifierString(verifier)) {
       _verifierController.text = verifier!.trim();
       _pendingOauthToken = token;
-      await _submitVerifier();
+      _pendingIsOAuth2 = false;
+      await _submitVerifier(forceOAuth2: false);
       return;
     }
 
@@ -193,6 +222,18 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
       );
       return;
     }
+    final code = event.code?.trim();
+    if (_isValidVerifierString(code)) {
+      _resumeCheckTimer?.cancel();
+      _verifierController.text = code!;
+      if (event.state != null && event.state!.isNotEmpty) {
+        _pendingOauthState = event.state;
+      }
+      _pendingIsOAuth2 = true;
+      unawaited(_submitVerifier(forceOAuth2: true));
+      return;
+    }
+
     final verifier = event.oauthVerifier?.trim();
     if (_isValidVerifierString(verifier)) {
       _resumeCheckTimer?.cancel();
@@ -200,7 +241,8 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
       if (event.oauthToken != null && event.oauthToken!.isNotEmpty) {
         _pendingOauthToken = event.oauthToken;
       }
-      unawaited(_submitVerifier());
+      _pendingIsOAuth2 = false;
+      unawaited(_submitVerifier(forceOAuth2: false));
     }
   }
 
@@ -308,7 +350,9 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
       }
 
       setState(() {
-        _pendingOauthToken = session.oauthToken ?? 'pending';
+        _pendingOauthState = session.state ?? session.oauthToken;
+        _pendingOauthToken = session.oauthToken ?? session.state ?? 'pending';
+        _pendingIsOAuth2 = session.authVersion == 'OAUTH2';
         _pendingAuthUrl = session.authUrl;
         _isLoading = false;
       });
@@ -376,13 +420,13 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
     await _submitVerifier();
   }
 
-  /// Sendet den `oauth_verifier` genau einmal an `garminAuthCallback` und startet danach den Sync.
-  Future<void> _submitVerifier() async {
+  /// Sendet den OAuth-2.0-Autorisierungscode (bzw. Legacy-Verifier) genau einmal an `garminAuthCallback`.
+  Future<void> _submitVerifier({bool? forceOAuth2}) async {
     final verifier = _verifierController.text.trim();
     if (!_isValidVerifierString(verifier)) {
       setState(() {
         _localErrorMessage =
-            'Bitte gib einen gültigen Garmin-Bestätigungscode ein.';
+            'Bitte gib einen gültigen Garmin-Autorisierungscode ein.';
       });
       return;
     }
@@ -396,16 +440,28 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
       _returnedWithoutConfirmation = false;
     });
 
+    final useOAuth2 =
+        forceOAuth2 ?? (_pendingIsOAuth2 && _pendingOauthState != null);
+
     try {
-      await ref.read(garminServiceProvider).completeGarminAuth(
-            oauthVerifier: verifier,
-            oauthToken: _pendingOauthToken,
-          );
+      if (useOAuth2) {
+        await ref.read(garminServiceProvider).completeGarminOAuth2(
+              code: verifier,
+              state: _pendingOauthState,
+            );
+      } else {
+        await ref.read(garminServiceProvider).completeGarminAuth(
+              oauthVerifier: verifier,
+              oauthToken: _pendingOauthToken,
+            );
+      }
 
       // Verbindung steht in Firestore -> sofort offenen Wartestatus aufräumen.
       if (mounted) {
         setState(() {
           _pendingOauthToken = null;
+          _pendingOauthState = null;
+          _pendingIsOAuth2 = false;
           _pendingAuthUrl = null;
           _verifierController.clear();
         });
@@ -680,6 +736,9 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
     );
 
     final statusAsync = ref.watch(garminStatusStreamProvider);
+    final isEn = ref.watch(
+      settingsControllerProvider.select((s) => s.languageCode == 'en'),
+    );
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
@@ -871,7 +930,9 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                       ListTile(
                         leading: Icon(Icons.sync, color: successColor),
                         title: Text(
-                          'Automatische Synchronisation aktiv',
+                          isEn
+                              ? 'Automatic OAuth 2.0 sync active'
+                              : 'Automatische Synchronisation aktiv (${status.authVersion == "OAUTH1" ? "Legacy OAuth 1.0a" : "OAuth 2.0 PKCE"})',
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             color: theme.colorScheme.onSurface,
@@ -880,12 +941,49 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                         subtitle: Text(
                           status.garminUserId != null
                               ? 'Garmin ID: ${status.garminUserId}'
-                              : 'Neue Aktivitäten werden automatisch importiert',
+                              : (isEn
+                                  ? 'New workouts are imported automatically'
+                                  : 'Neue Aktivitäten werden automatisch importiert'),
                           style: TextStyle(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
+                      if (status.permissions.isNotEmpty) ...[
+                        const Divider(height: 1),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: status.permissions
+                                .map(
+                                  (perm) => Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: successColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: successColor.withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      perm,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: successColor,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
+                      ],
                       if (status.isBackfillInProgress) ...[
                         const Divider(height: 1),
                         ListTile(
@@ -1066,11 +1164,13 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                   const SizedBox(height: 20),
                 ],
 
-                // Nicht verbundener Zustand
+                // Nicht verbundener Zustand (Offizieller Garmin OAuth 2.0 PKCE Standard)
                 Text(
-                  'Verbinde dein Garmin Connect™ Konto per OAuth 1.0a, um aufgezeichnete Ausdauertrainings '
-                  '(Schwimmen, Radfahren, Laufen) in ORBIT zu synchronisieren, im Kalender einzusehen und '
-                  'optional für deinen Coach freizugeben. Dein Garmin-Passwort wird dabei niemals gespeichert.',
+                  isEn
+                      ? 'Connect your Garmin Connect™ account securely via OAuth 2.0 (PKCE) to synchronize endurance workouts (swimming, cycling, running) and health metrics into ORBIT and optionally share them with your coach. Your Garmin password is never stored.'
+                      : 'Verbinde dein Garmin Connect™ Konto sicher per OAuth 2.0 (PKCE), um aufgezeichnete Ausdauertrainings '
+                          '(Schwimmen, Radfahren, Laufen) und Gesundheitsmetriken in ORBIT zu synchronisieren, im Kalender einzusehen und '
+                          'optional für deinen Coach freizugeben. Dein Garmin-Passwort wird dabei niemals gespeichert.',
                   style: TextStyle(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 15,
@@ -1153,10 +1253,12 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                         TextField(
                           key: const Key('garmin_verifier_textfield'),
                           controller: _verifierController,
-                          decoration: const InputDecoration(
-                            labelText: 'Bestätigungscode (oauth_verifier)',
+                          decoration: InputDecoration(
+                            labelText: isEn
+                                ? 'Authorization code (OAuth 2.0 code)'
+                                : 'Autorisierungscode (OAuth 2.0 Code)',
                             hintText: 'z. B. 1a2b3c4d...',
-                            prefixIcon: Icon(Icons.check),
+                            prefixIcon: const Icon(Icons.check),
                           ),
                         ),
                         const SizedBox(height: 16),

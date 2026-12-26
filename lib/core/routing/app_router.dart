@@ -104,9 +104,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final uriStr = uri.toString();
       if (uri.scheme == 'orbit' ||
           uri.path.contains('garmin') ||
-          uriStr.contains('oauth_verifier')) {
+          uriStr.contains('oauth_verifier') ||
+          (uri.queryParameters.containsKey('code') &&
+              uriStr.contains('garmin'))) {
         final params = parseGarminCallbackUri(uri);
         return GarminConnectionScreen(
+          initialCode: params.code,
+          initialState: params.state,
           initialVerifier: params.verifier,
           initialToken: params.token,
           initialError: params.error,
@@ -219,6 +223,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) {
                   final params = parseGarminCallbackUri(state.uri);
                   return GarminConnectionScreen(
+                    initialCode: params.code,
+                    initialState: params.state,
                     initialVerifier: params.verifier,
                     initialToken: params.token,
                     initialError: params.error,
@@ -234,6 +240,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final params = parseGarminCallbackUri(state.uri);
           return GarminConnectionScreen(
+            initialCode: params.code,
+            initialState: params.state,
             initialVerifier: params.verifier,
             initialToken: params.token,
             initialError: params.error,
@@ -245,6 +253,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final params = parseGarminCallbackUri(state.uri);
           return GarminConnectionScreen(
+            initialCode: params.code,
+            initialState: params.state,
             initialVerifier: params.verifier,
             initialToken: params.token,
             initialError: params.error,

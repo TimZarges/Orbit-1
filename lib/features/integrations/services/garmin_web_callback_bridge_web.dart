@@ -1,5 +1,5 @@
 /// @file garmin_web_callback_bridge_web.dart
-/// @description Browser-Implementierung der Garmin-OAuth-Callback-Bridge für ORBIT Web (Safari & Chrome).
+/// @description Browser-Implementierung der Garmin-OAuth-2.0-Callback-Bridge für ORBIT Web (Safari & Chrome).
 ///
 /// Verbindet `/callback/garmin/index.html` über `BroadcastChannel`, `window.postMessage`,
 /// `localStorage`-Events sowie Fenster-Fokus-Prüfungen zuverlässig mit dem offenen Flutter-Web-Tab.
@@ -48,6 +48,15 @@ void clearPendingWebCallback() {
   }
 }
 
+bool _isValidAuthValue(String raw) {
+  final lower = raw.toLowerCase();
+  return lower.isNotEmpty &&
+      lower != 'null' &&
+      lower != 'undefined' &&
+      lower != 'denied' &&
+      lower != 'access_denied';
+}
+
 /// Parst ein strukturiertes Payload-Objekt aus `BroadcastChannel`, `postMessage` oder `localStorage`.
 GarminWebCallbackEvent? _parsePayload(Object? raw) {
   if (raw is! Map) return null;
@@ -61,33 +70,45 @@ GarminWebCallbackEvent? _parsePayload(Object? raw) {
     }
   }
 
+  final state = raw['state']?.toString().trim();
+  final cleanState = (state != null && state.isNotEmpty) ? state : null;
   final token = raw['oauthToken']?.toString().trim();
   final cleanToken = (token != null && token.isNotEmpty) ? token : null;
 
   if (type == 'GARMIN_AUTH_CANCELLED') {
     return GarminWebCallbackEvent(
+      state: cleanState,
       oauthToken: cleanToken,
       isCancelled: true,
       errorReason: raw['reason']?.toString(),
     );
   }
 
-  if (type == 'GARMIN_AUTH_CALLBACK' || raw.containsKey('oauthVerifier')) {
-    final verifier = raw['oauthVerifier']?.toString().trim() ?? '';
-    final lower = verifier.toLowerCase();
-    if (verifier.isEmpty ||
-        lower == 'null' ||
-        lower == 'undefined' ||
-        lower == 'denied') {
+  if (type == 'GARMIN_AUTH_CALLBACK' ||
+      raw.containsKey('code') ||
+      raw.containsKey('oauthVerifier')) {
+    final code = raw['code']?.toString().trim() ?? '';
+    if (_isValidAuthValue(code)) {
       return GarminWebCallbackEvent(
+        code: code,
+        state: cleanState,
         oauthToken: cleanToken,
-        isCancelled: true,
-        errorReason: 'cancelled',
       );
     }
+
+    final verifier = raw['oauthVerifier']?.toString().trim() ?? '';
+    if (_isValidAuthValue(verifier)) {
+      return GarminWebCallbackEvent(
+        oauthVerifier: verifier,
+        oauthToken: cleanToken,
+      );
+    }
+
     return GarminWebCallbackEvent(
-      oauthVerifier: verifier,
+      state: cleanState,
       oauthToken: cleanToken,
+      isCancelled: true,
+      errorReason: 'cancelled',
     );
   }
 
@@ -113,7 +134,6 @@ void Function() listenGarminWebCallbacks(GarminWebCallbackListener onEvent) {
 
   void dispatchIfValid(GarminWebCallbackEvent? event) {
     if (isDisposed || event == null) return;
-    // Gespeichertes Storage-Item direkt konsumieren, damit derselbe Code nicht mehrfach verarbeitet wird
     try {
       web.window.localStorage.removeItem(_kCallbackStorageKey);
     } catch (_) {}
@@ -160,7 +180,6 @@ void Function() listenGarminWebCallbacks(GarminWebCallbackListener onEvent) {
   }).toJS;
   web.window.addEventListener('focus', jsFocusListener);
 
-  // Vollständiges Aufräumen beim Verlassen des Screens (verhindert Memory-Leaks)
   return () {
     isDisposed = true;
     try {

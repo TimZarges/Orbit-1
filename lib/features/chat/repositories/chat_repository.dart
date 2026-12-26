@@ -9,6 +9,7 @@ library;
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import '../models/chat_conversation.dart';
 import '../models/chat_message.dart';
 import '../models/training_comment.dart';
@@ -58,7 +59,7 @@ class ChatRepository {
   }
 
   /// Stream der neuesten Nachrichten einer Konversation (neueste zuerst).
-  Stream<List<ChatMessage>> watchMessages(String chatId, {int limit = 40}) {
+  Stream<List<ChatMessage>> watchMessages(String chatId, {int limit = 50}) {
     return _firestore
         .collection('chats')
         .doc(chatId)
@@ -151,8 +152,11 @@ class ChatRepository {
         {'lastReadAt': FieldValue.serverTimestamp()},
         SetOptions(merge: true),
       );
-    } catch (_) {
-      // Offline- oder Berechtigungsfehler tolerant fangen
+    } catch (e) {
+      // Offline- oder Berechtigungsfehler ohne personenbezogene Daten protokollieren
+      debugPrint(
+        'ChatRepository.markChatAsRead fehlgeschlagen: ${e.runtimeType}',
+      );
     }
   }
 

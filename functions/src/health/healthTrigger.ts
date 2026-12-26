@@ -1,6 +1,8 @@
 /**
- * Cloud Function Trigger für tägliche Gesundheits- und Erholungs-Scores.
- * Schreibt bei Änderungen in users/{uid}/dailyMetrics/{date} die berechneten Scores zurück.
+ * @file healthTrigger.ts
+ * @description Cloud Function Trigger für tägliche Gesundheits- und Erholungs-Scores.
+ * Schreibt bei Änderungen in `users/{uid}/dailyMetrics/{date}` die berechneten Scores
+ * (30-Tage-Baselines, Erholung, Tagesbelastung, Schlafbedarf/-schuld, ORBIT Score) zurück.
  */
 
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
@@ -15,7 +17,11 @@ import { DailyHealthInput } from "./types";
 
 /**
  * Führt die vollständige Score-Berechnung für einen Tag aus und speichert
- * die aggregierten Scores im Tagesdokument users/{uid}/dailyMetrics/{date}.
+ * die aggregierten Scores im Tagesdokument `users/{uid}/dailyMetrics/{date}`.
+ *
+ * Lädt gezielt die jüngsten 35 Kalendertage `<= targetDate` absteigend sortiert,
+ * damit auch bei > 90 Tagen Historie (z. B. nach 365-Tage-Garmin-Backfill) stets die
+ * echten letzten 30 Tage statt der ältesten Jahreseinträge ausgewertet werden.
  */
 export async function computeDailyHealthScores(
   db: FirebaseFirestore.Firestore,
@@ -24,23 +30,39 @@ export async function computeDailyHealthScores(
 ): Promise<void> {
   const metricsCol = db.collection("users").doc(uid).collection("dailyMetrics");
 
-  // Letzte 30 Tage Historie bis einschließlich targetDate laden (ohne absteigenden __name__-Index)
-  const historySnap = await metricsCol.limit(90).get();
+  // Jüngste 35 Tage <= targetDate absteigend laden (mit Fallback für einfache Unit-Test-Mocks)
+  let rawDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  if (typeof metricsCol.where === "function" && typeof metricsCol.orderBy === "function") {
+    const snap = await metricsCol
+      .where(admin.firestore.FieldPath.documentId(), "<=", targetDate)
+      .orderBy(admin.firestore.FieldPath.documentId(), "desc")
+      .limit(35)
+      .get();
+    rawDocs = snap.docs;
+  } else {
+    const snap = await metricsCol.limit(90).get();
+    rawDocs = snap.docs;
+  }
 
-  if (historySnap.empty) {
+  if (!rawDocs || rawDocs.length === 0) {
     return;
   }
 
-  // Chronologisch sortieren (älteste zuerst) und bis targetDate begrenzen
-  const historyDocs = historySnap.docs
+  // Chronologisch sortieren (älteste zuerst) und auf 30 Tage bis targetDate begrenzen
+  const historyDocs = [...rawDocs]
     .filter((doc) => doc.id <= targetDate)
     .sort((a, b) => a.id.localeCompare(b.id))
     .slice(-30);
   if (historyDocs.length === 0) {
     return;
   }
+
+  const storedRecoveryByDate = new Map<string, number>();
   const history: DailyHealthInput[] = historyDocs.map((doc) => {
     const d = doc.data();
+    if (typeof d.recovery?.score === "number") {
+      storedRecoveryByDate.set(doc.id, d.recovery.score);
+    }
     return {
       date: doc.id,
       restingHrBpm: d.restingHrBpm,
@@ -51,10 +73,11 @@ export async function computeDailyHealthScores(
       awakeSleepSeconds: d.awakeSleepSeconds,
       timeInBedSeconds: d.timeInBedSeconds,
       sleepScore: d.sleepScore,
-      respirationRate: d.respirationRate,
+      respirationRate:
+        d.respirationSleepAvg ?? d.respirationWakingAvg ?? d.respirationRate,
       bodyBattery: d.bodyBattery,
       avgStress: d.stress ?? d.avgStress,
-      activeCalories: d.activeCalories,
+      activeCalories: d.activeKcal ?? d.activeCalories,
       activitiesTss: d.activitiesTss ?? d.tss,
       bedtimeIso: d.bedtimeIso,
       wakeTimeIso: d.wakeTimeIso,
@@ -68,6 +91,7 @@ export async function computeDailyHealthScores(
 
   // 2. ORBIT Erholungs-Score
   const recovery = calculateRecoveryScore(todayInput, baselines);
+  storedRecoveryByDate.set(todayInput.date, recovery.score);
 
   // 3. Tagesbelastung & dynamischer Zielkorridor
   const strain = calculateDailyStrain(
@@ -82,7 +106,7 @@ export async function computeDailyHealthScores(
     const durHours = (h.sleepSeconds ?? 0) / 3600;
     return {
       durationHours: durHours,
-      needHours: 7.75, // Standard Basisbedarf
+      needHours: 7.75,
     };
   });
   const { accumulatedDebtHours } = calculate7DaySleepDebt(sleepDebtHistory);
@@ -112,18 +136,35 @@ export async function computeDailyHealthScores(
     remHours,
   });
 
-  // 5. Finaler ORBIT Score
-  // Konsistenz aus aktiven Tagen der letzten 7 Tage
+  // 5. Finaler ORBIT Score (nutzt echte Erholungs-Historie + TSB aus `aggregates/{targetDate}`, falls vorhanden)
   const recent7 = history.slice(-7);
   const activeDays = recent7.filter((h) => (h.activitiesTss ?? 0) > 0).length;
-  const consistencyRatio = Math.min(1.0, activeDays / 5.0); // 5 aktive Tage = 100 % Konsistenz
+  const consistencyRatio = Math.min(1.0, activeDays / 5.0);
 
+  const recoveryValues = recent7.map(
+    (h) => storedRecoveryByDate.get(h.date) ?? calculateRecoveryScore(h, baselines).score
+  );
   const recoveryAvg7d =
-    recent7.reduce((acc, h) => acc + (h.hrvMs ? 65 : 50), 0) / (recent7.length || 1);
+    recoveryValues.reduce((acc, val) => acc + val, 0) / (recoveryValues.length || 1);
+
+  let currentTsb = 0;
+  try {
+    const aggDoc = await db
+      .collection("users")
+      .doc(uid)
+      .collection("aggregates")
+      .doc(targetDate)
+      .get();
+    if (aggDoc?.exists && typeof aggDoc.data()?.tsb === "number") {
+      currentTsb = aggDoc.data()!.tsb;
+    }
+  } catch (_) {
+    // Fallback auf neutrales TSB = 0, falls noch keine Aggregate berechnet wurden
+  }
 
   const orbitScoreResult = calculateOrbitScore({
     consistencyRatio,
-    tsb: 0, // Fallback falls kein PMC im Daily Doc
+    tsb: currentTsb,
     recoveryAvg7d,
     sleepAvg7d: sleepScoreResult.score,
     accumulatedDebt7dHours: accumulatedDebtHours,
@@ -180,14 +221,14 @@ export async function computeDailyHealthScores(
 }
 
 /**
- * Trigger: Wird aufgerufen, wenn in users/{uid}/dailyMetrics/{date} geschrieben wird.
+ * Trigger: Wird aufgerufen, wenn in `users/{uid}/dailyMetrics/{date}` geschrieben wird.
  */
 export const onDailyMetricsWritten = onDocumentWritten(
   "users/{uid}/dailyMetrics/{date}",
   async (event) => {
     if (!event.data) return;
     const after = event.data.after;
-    if (!after.exists) return; // Gelöscht
+    if (!after.exists) return;
 
     const data = after.data();
     if (!data) return;
@@ -200,9 +241,11 @@ export const onDailyMetricsWritten = onDocumentWritten(
         data.hrvMs !== beforeData.hrvMs ||
         data.sleepSeconds !== beforeData.sleepSeconds ||
         data.stress !== beforeData.stress ||
+        data.activeKcal !== beforeData.activeKcal ||
+        data.respirationSleepAvg !== beforeData.respirationSleepAvg ||
         data.activitiesTss !== beforeData.activitiesTss;
       if (!rawChanged) {
-        return; // Keine Änderung der Rohmetriken
+        return;
       }
     }
 

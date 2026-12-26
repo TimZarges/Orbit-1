@@ -4,6 +4,10 @@ import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import axios from "axios";
 import * as crypto from "crypto";
+import {
+  getGarminRequestHeaders,
+  hasValidGarminCredentials,
+} from "./oauth2Client";
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const OAuth = require("oauth-1.0a");
@@ -104,7 +108,7 @@ export async function executeGarminBackfill(
   const tokenDoc = await db.collection("users").doc(uid).collection("private").doc("integrations").get();
   const garminData = tokenDoc.data()?.garmin;
 
-  if (!garminData || !garminData.oauthToken || !garminData.oauthTokenSecret) {
+  if (!hasValidGarminCredentials(garminData)) {
     throw new HttpsError("failed-precondition", "Garmin is not connected.");
   }
 
@@ -114,8 +118,6 @@ export async function executeGarminBackfill(
   if (!key || !secret) {
     throw new HttpsError("failed-precondition", "Garmin secrets are not configured in Secret Manager.");
   }
-
-  const oauth = getOAuthClient(key, secret);
 
   const nowSec = options?.nowSec ?? Math.floor(Date.now() / 1000);
   const delayMs = options?.delayMs ?? 50;
@@ -146,11 +148,11 @@ export async function executeGarminBackfill(
 
       try {
         const requestData = { url, method: "GET" };
-        const authHeader = oauth.toHeader(
-          oauth.authorize(requestData, {
-            key: garminData.oauthToken,
-            secret: garminData.oauthTokenSecret,
-          })
+        const authHeader = await getGarminRequestHeaders(
+          uid,
+          requestData,
+          { key, secret },
+          garminData
         );
 
         // Garmin Backfill antwortet regulär mit HTTP 202 Accepted (leerer Body); 5s-Timeout schützt vor Hängern
@@ -342,7 +344,7 @@ export async function executeGarminHistorySync(
   // 2. Offizielle Garmin Backfill API (≤ 30-Tage-Fenster mit Rate-Limit-Schutz & Status-Tracking)
   const tokenDoc = await db.collection("users").doc(uid).collection("private").doc("integrations").get();
   const garminData = tokenDoc.data()?.garmin;
-  if (!garminData || !garminData.oauthToken || !garminData.oauthTokenSecret) {
+  if (!hasValidGarminCredentials(garminData)) {
     throw new HttpsError("failed-precondition", "Garmin is not connected.");
   }
 
@@ -352,7 +354,6 @@ export async function executeGarminHistorySync(
     throw new HttpsError("failed-precondition", "Garmin secrets are not configured in Secret Manager.");
   }
 
-  const oauth = getOAuthClient(key, secret);
   const delayMs = options?.delayMs ?? 75;
   const endpointTypes = ["activities", "activityDetails", "dailies", "sleeps", "hrv"];
 
@@ -391,11 +392,11 @@ export async function executeGarminHistorySync(
         `?summaryStartTimeInSeconds=${win.startSec}&summaryEndTimeInSeconds=${win.endSec}`;
 
       try {
-        const authHeader = oauth.toHeader(
-          oauth.authorize({ url, method: "GET" }, {
-            key: garminData.oauthToken,
-            secret: garminData.oauthTokenSecret,
-          })
+        const authHeader = await getGarminRequestHeaders(
+          uid,
+          { url, method: "GET" },
+          { key, secret },
+          garminData
         );
         await axios.get(url, {
           headers: authHeader,

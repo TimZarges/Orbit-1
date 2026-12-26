@@ -1,5 +1,6 @@
 /// @file garmin_status.dart
-/// @description Datenmodell für den Verbindungs- und Synchronisationsstatus von Garmin Connect.
+/// @description Datenmodell für den Verbindungs- und Synchronisationsstatus von Garmin Connect
+/// inklusive OAuth-2.0-PKCE-Metadaten (`authVersion`, `permissions`, `code`, `state`).
 library;
 
 /// Verbindungszustände der Garmin-Connect-Integration in Firestore (`integrationStatus/garmin`).
@@ -7,7 +8,7 @@ enum GarminConnectionState {
   /// Keine aktive Verknüpfung vorhanden.
   disconnected,
 
-  /// OAuth-1.0a-Anfrage wurde gestartet; Wartezeit auf Nutzerbestätigung im Browser.
+  /// OAuth-2.0-PKCE-Anfrage wurde gestartet; Wartezeit auf Nutzerbestätigung im Browser.
   connecting,
 
   /// Dauerhafte OAuth-Tokens hinterlegt; Synchronisation aktiv.
@@ -24,6 +25,12 @@ class GarminStatus {
 
   /// Eindeutige Garmin-Nutzer-ID (für Push-Webhook-Zuordnung).
   final String? garminUserId;
+
+  /// Verwendete Authentifizierungs-Generation (`'OAUTH2'` oder Legacy `'OAUTH1'`).
+  final String authVersion;
+
+  /// Vom Athleten in Garmin Connect erteilte Datenfreigaben (z. B. `ACTIVITY_EXPORT`, `HEALTH_EXPORT`).
+  final List<String> permissions;
 
   /// Zeitpunkt der erfolgreichen Kopplung.
   final DateTime? connectedAt;
@@ -80,6 +87,8 @@ class GarminStatus {
   const GarminStatus({
     this.state = GarminConnectionState.disconnected,
     this.garminUserId,
+    this.authVersion = 'OAUTH2',
+    this.permissions = const [],
     this.connectedAt,
     this.authStartedAt,
     this.lastSyncAt,
@@ -105,7 +114,6 @@ class GarminStatus {
     if (raw is DateTime) return raw;
     if (raw is String) return DateTime.tryParse(raw);
     try {
-      // Firestore `Timestamp` stellt `.toDate()` bereit ohne direkte Cloud-Firestore-Abhängigkeit im Modell.
       final dynamic converted = (raw as dynamic).toDate();
       if (converted is DateTime) return converted;
     } catch (_) {
@@ -149,9 +157,19 @@ class GarminStatus {
             (backfillData?['chunksRequested'] as num?)?.toInt() ??
             0;
 
+    final rawPerms = data['permissions'];
+    final permissions = rawPerms is List
+        ? rawPerms
+            .map((e) => e?.toString().trim() ?? '')
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const <String>[];
+
     return GarminStatus(
       state: state,
       garminUserId: data['garminUserId'] as String?,
+      authVersion: (data['authVersion'] as String?) ?? 'OAUTH2',
+      permissions: permissions,
       connectedAt: _parseTimestamp(data['connectedAt']),
       authStartedAt: _parseTimestamp(data['authStartedAt']),
       lastSyncAt: _parseTimestamp(data['lastSyncAt']),
@@ -173,49 +191,72 @@ class GarminStatus {
   }
 }
 
-/// Normalisierte Parameter eines Garmin-OAuth-Callbacks aus Deep-Link oder Web-URL.
+/// Normalisierte Parameter eines Garmin-OAuth-2.0- (bzw. Legacy-1.0a-) Callbacks aus Deep-Link oder Web-URL.
 class GarminCallbackParams {
-  /// Bereinigter `oauth_verifier` (null bei Abbruch, fehlendem Parameter oder `'null'`).
+  /// Offizieller OAuth-2.0-Autorisierungscode (`code`).
+  final String? code;
+
+  /// Zugehöriger OAuth-2.0-CSRF-State (`state`).
+  final String? state;
+
+  /// Abwärtskompatibler Legacy-`oauth_verifier` (null bei Abbruch, fehlendem Parameter oder `'null'`).
   final String? verifier;
 
-  /// Optionaler `oauth_token`.
+  /// Optionaler Legacy-`oauth_token`.
   final String? token;
 
-  /// Verständlicher Abbruch-/Fehlercode (z. B. `'cancelled'`), falls der Vorgang abgebrochen wurde.
+  /// Verständlicher Abbruch-/Fehlercode (z. B. `'cancelled'` oder `'access_denied'`).
   final String? error;
 
   /// Erzeugt ein unveränderliches Ergebnis-Objekt.
   const GarminCallbackParams({
+    this.code,
+    this.state,
     this.verifier,
     this.token,
     this.error,
   });
 
-  /// Gibt `true` zurück, wenn ein valider Bestätigungscode vorliegt.
+  /// Gibt `true` zurück, wenn ein valider OAuth-2.0-Autorisierungscode vorliegt.
+  bool get hasValidCode => code != null && code!.isNotEmpty;
+
+  /// Gibt `true` zurück, wenn ein valider Legacy-Verifier vorliegt.
   bool get hasValidVerifier => verifier != null && verifier!.isNotEmpty;
+
+  /// Gibt `true` zurück, wenn entweder ein OAuth-2.0-`code` oder ein Legacy-`verifier` vorliegt.
+  bool get hasValidAuthorization => hasValidCode || hasValidVerifier;
 
   /// Gibt `true` zurück, wenn der Vorgang explizit abgebrochen oder fehlerhaft war.
   bool get isCancelledOrError => error != null && error!.isNotEmpty;
 }
 
-/// Extrahiert und bereinigt Garmin-Callback-Parameter (`oauth_verifier`, `oauth_token`, `error`/`denied`)
+/// Extrahiert und bereinigt Garmin-Callback-Parameter (`code`, `state`, `oauth_verifier`, `oauth_token`, `error`/`denied`)
 /// deterministisch aus einer eingehenden Deep-Link- oder Web-Router-URI.
 GarminCallbackParams parseGarminCallbackUri(Uri uri) {
+  final rawCode = (uri.queryParameters['code'] ?? '').trim();
+  final rawState = (uri.queryParameters['state'] ?? '').trim();
   final rawToken = (uri.queryParameters['oauth_token'] ?? '').trim();
   final rawVerifier = (uri.queryParameters['oauth_verifier'] ?? '').trim();
   final rawDenied = (uri.queryParameters['denied'] ?? '').trim();
   final rawError = (uri.queryParameters['error'] ?? '').trim();
 
+  final cleanState = rawState.isNotEmpty ? rawState : null;
   final cleanToken = rawToken.isNotEmpty ? rawToken : null;
-  final lowerVerifier = rawVerifier.toLowerCase();
-  final isInvalidVerifierString = lowerVerifier == 'null' ||
-      lowerVerifier == 'undefined' ||
-      lowerVerifier == 'denied';
+
+  bool isInvalidValue(String val) {
+    final lower = val.toLowerCase();
+    return lower == 'null' ||
+        lower == 'undefined' ||
+        lower == 'denied' ||
+        lower == 'access_denied';
+  }
 
   if (rawDenied.isNotEmpty ||
       rawError.isNotEmpty ||
-      (rawVerifier.isNotEmpty && isInvalidVerifierString)) {
+      (rawCode.isNotEmpty && isInvalidValue(rawCode)) ||
+      (rawVerifier.isNotEmpty && isInvalidValue(rawVerifier))) {
     return GarminCallbackParams(
+      state: cleanState,
       token: cleanToken,
       error: rawError.isNotEmpty
           ? rawError
@@ -224,6 +265,8 @@ GarminCallbackParams parseGarminCallbackUri(Uri uri) {
   }
 
   return GarminCallbackParams(
+    code: rawCode.isNotEmpty ? rawCode : null,
+    state: cleanState,
     verifier: rawVerifier.isNotEmpty ? rawVerifier : null,
     token: cleanToken,
   );
