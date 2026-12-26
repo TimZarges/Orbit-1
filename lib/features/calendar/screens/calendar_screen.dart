@@ -601,6 +601,53 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
   }
 
+  /// Rendert einen kompakten Standort-Termin-Banner im Kalender, wenn der Athlet an [day]
+  /// nicht Zuhause ist (`useAlternativeLocation == true` im gewählten Zeitraum).
+  Widget? _buildAwayLocationEventBanner(
+    AthleteTrainingContext? ctx,
+    DateTime day, {
+    required bool isDark,
+    required bool isEn,
+  }) {
+    if (ctx == null || !ctx.isAlternativeLocationOnDay(day)) return null;
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final label = ctx.alternativeLocation.displayLabel(includeDates: false);
+    final tooltipText = ctx.alternativeLocation.displayLabel(includeDates: true);
+
+    return Tooltip(
+      message: isEn ? 'Away location: $tooltipText' : 'Aufenthaltsort: $tooltipText',
+      child: Container(
+        key: Key('calendar_away_location_event_${_toIsoDateKey(day)}'),
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: isDark ? 0.22 : 0.10),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: accent.withValues(alpha: 0.55)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.flight_takeoff_outlined, size: 13, color: accent),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: accent,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Verschiebt das ausgewählte Kalenderdatum um einen Monat oder eine Woche.
   void _navigateDate(CalendarViewMode viewMode, int direction) {
     final current = ref.read(selectedCalendarDateProvider);
@@ -797,10 +844,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required Color secondaryText,
   }) {
     final dayIso = _toIsoDateKey(day);
-    final dayAvail = ref
-        .watch(athleteTrainingContextProvider(activeAthleteId))
-        .valueOrNull
-        ?.availabilityForWeekday(day.weekday);
+    final trainingCtx =
+        ref.watch(athleteTrainingContextProvider(activeAthleteId)).valueOrNull;
+    final dayAvail = trainingCtx?.availabilityForWeekday(day.weekday);
+    final awayBanner = _buildAwayLocationEventBanner(
+      trainingCtx,
+      day,
+      isDark: isDark,
+      isEn: isEn,
+    );
 
     return DragTarget<Object>(
       key: Key('calendar_desktop_day_target_$dayIso'),
@@ -918,11 +970,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ),
               Divider(height: 1, color: borderColor),
 
-              // Kartenliste des Tages (Absolvierte + ziehbare geplante Workouts)
+              // Kartenliste des Tages (Standort-Termin + Absolvierte + ziehbare geplante Workouts)
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.all(6),
                   children: [
+                    if (awayBanner != null) awayBanner,
                     for (final act in dayActivities)
                       _buildCompactDesktopActivityCard(
                         act,
@@ -1683,6 +1736,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (_buildAwayLocationEventBanner(
+                          ref
+                              .watch(
+                                athleteTrainingContextProvider(activeAthleteId),
+                              )
+                              .valueOrNull,
+                          day,
+                          isDark: isDark,
+                          isEn: isEn,
+                        )
+                        case final Widget awayBanner)
+                      awayBanner,
                     for (final act in dayActivities)
                       _buildCompactDesktopActivityCard(
                         act,
@@ -1951,9 +2016,25 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           Expanded(
                             child: Padding(
                               padding: const EdgeInsets.all(10),
-                              child: (dayWorkouts.isEmpty &&
-                                      dayActivities.isEmpty)
-                                  ? Align(
+                              child: Builder(
+                                builder: (context) {
+                                  final awayBanner =
+                                      _buildAwayLocationEventBanner(
+                                    ref
+                                        .watch(
+                                          athleteTrainingContextProvider(
+                                            activeAthleteId,
+                                          ),
+                                        )
+                                        .valueOrNull,
+                                    day,
+                                    isDark: isDark,
+                                    isEn: isEn,
+                                  );
+                                  if (awayBanner == null &&
+                                      dayWorkouts.isEmpty &&
+                                      dayActivities.isEmpty) {
+                                    return Align(
                                       alignment: Alignment.centerLeft,
                                       child: Text(
                                         isHovered
@@ -1973,12 +2054,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                               : FontWeight.normal,
                                         ),
                                       ),
-                                    )
-                                  : Wrap(
-                                      spacing: 10,
-                                      runSpacing: 6,
-                                      children: [
-                                        for (final act in dayActivities)
+                                    );
+                                  }
+                                  return Wrap(
+                                    spacing: 10,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (awayBanner != null)
+                                        SizedBox(
+                                          width: 240,
+                                          child: awayBanner,
+                                        ),
+                                      for (final act in dayActivities)
                                           SizedBox(
                                             width: 240,
                                             child:
@@ -2046,7 +2133,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                             ),
                                           ),
                                       ],
-                                    ),
+                                    );
+                                },
+                              ),
                             ),
                           ),
                         ],
@@ -2233,6 +2322,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ],
           ),
           const SizedBox(height: 6),
+          if (isV2Enabled)
+            if (_buildAwayLocationEventBanner(
+                  ref
+                      .watch(athleteTrainingContextProvider(athleteId))
+                      .valueOrNull,
+                  date,
+                  isDark: isDark,
+                  isEn: lang == 'en',
+                )
+                case final Widget mobileAwayBanner)
+              mobileAwayBanner,
           if (workouts.isEmpty && activities.isEmpty)
             isV2Enabled
                 ? InkWell(

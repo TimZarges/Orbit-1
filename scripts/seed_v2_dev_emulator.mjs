@@ -251,10 +251,10 @@ async function main() {
         homeLocation: { city: "München", lat: 48.1351, lng: 11.5820 },
         alternativeLocation: {
           city: "Mallorca",
-          fromDateIso: "2027-03-01",
-          toDateIso: "2027-03-14",
+          fromDateIso: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+          toDateIso: new Date(Date.now() + 4 * 86400000).toISOString().split("T")[0],
         },
-        useAlternativeLocation: false,
+        useAlternativeLocation: true,
       },
       thresholds: {
         restingHrBpm: 46,

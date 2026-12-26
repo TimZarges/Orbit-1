@@ -395,16 +395,44 @@ class AthleteTrainingContext {
     );
   }
 
-  /// Liefert die aktuelle aktive Ortsbezeichnung (alternativer Ort bevorzugt, wenn aktiv).
+  /// Liefert die aktuelle aktive Ortsbezeichnung:
+  /// - Zuhause: `"Zuhause, <Ort>"` (EN: `"Home, <City>"`)
+  /// - Alternativer Ort aktiv: nur der reine Ortsname (z. B. `"Mallorca"`),
+  ///   da der Zeitraum separat als Termin im Kalender gekennzeichnet wird.
   String activeLocationLabel({required bool isEn}) {
     if (useAlternativeLocation && alternativeLocation.hasValue) {
-      final label = alternativeLocation.displayLabel(includeDates: true);
-      return isEn ? '$label (Away)' : '$label (Alternativ)';
+      return alternativeLocation.displayLabel(includeDates: false);
     }
     if (homeLocation.hasValue) {
-      return homeLocation.displayLabel();
+      final home = homeLocation.displayLabel(includeDates: false);
+      return isEn ? 'Home, $home' : 'Zuhause, $home';
     }
     return '';
+  }
+
+  /// Prüft, ob am gegebenen Kalendertag [day] ein aktiver alternativer Aufenthaltsort
+  /// (z. B. Trainingslager/Reise) als Termin im Kalender angezeigt werden soll.
+  bool isAlternativeLocationOnDay(DateTime day) {
+    if (!useAlternativeLocation || !alternativeLocation.hasValue) return false;
+    final target = DateTime(day.year, day.month, day.day);
+    final fromRaw = alternativeLocation.fromDateIso;
+    final toRaw = alternativeLocation.toDateIso;
+    final fromParsed = fromRaw != null ? DateTime.tryParse(fromRaw) : null;
+    final toParsed = toRaw != null ? DateTime.tryParse(toRaw) : null;
+
+    if (fromParsed != null && toParsed != null) {
+      final start = DateTime(fromParsed.year, fromParsed.month, fromParsed.day);
+      final end = DateTime(toParsed.year, toParsed.month, toParsed.day);
+      return !target.isBefore(start) && !target.isAfter(end);
+    }
+    if (fromParsed != null) {
+      final start = DateTime(fromParsed.year, fromParsed.month, fromParsed.day);
+      return !target.isBefore(start);
+    }
+    // Ohne expliziten Zeitraum: am heutigen Tag als aktiver Aufenthaltsort-Termin markieren
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return target == today;
   }
 
   /// Summiert die insgesamt verfügbare Wochen-Trainingszeit in Minuten.

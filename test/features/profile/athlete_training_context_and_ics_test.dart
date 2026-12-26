@@ -38,10 +38,16 @@ void main() {
       expect(restored.equipmentNotes, 'Powermeter am Rennrad');
       expect(restored.homeLocation.city, 'München');
       expect(restored.useAlternativeLocation, isTrue);
+      // Wenn nicht Zuhause: nur der Ortsname; Zuhause: "Zuhause, <Ort>"
+      expect(restored.activeLocationLabel(isEn: false), 'Mallorca');
       expect(
-        restored.activeLocationLabel(isEn: false),
-        'Mallorca (01.03.27–14.03.27) (Alternativ)',
+        restored
+            .copyWith(useAlternativeLocation: false)
+            .activeLocationLabel(isEn: false),
+        'Zuhause, München',
       );
+      expect(restored.isAlternativeLocationOnDay(DateTime(2027, 3, 5)), isTrue);
+      expect(restored.isAlternativeLocationOnDay(DateTime(2027, 3, 20)), isFalse);
       expect(restored.totalWeeklyAvailableMinutes, 720);
     });
   });
