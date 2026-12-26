@@ -435,6 +435,20 @@ class AthleteTrainingContext {
     return target == today;
   }
 
+  /// Liefert die exakte Ortsbezeichnung für einen ausgewählten Kalendertag [day]:
+  /// - Liegt [day] im Zeitraum eines alternativen Aufenthaltsorts: nur der Ortsname (z. B. `"Mallorca"`).
+  /// - Sonst (Zuhause): `"Zuhause, <Ort>"` (EN: `"Home, <City>"`).
+  String locationLabelForDay(DateTime day, {required bool isEn}) {
+    if (isAlternativeLocationOnDay(day)) {
+      return alternativeLocation.displayLabel(includeDates: false);
+    }
+    if (homeLocation.hasValue) {
+      final home = homeLocation.displayLabel(includeDates: false);
+      return isEn ? 'Home, $home' : 'Zuhause, $home';
+    }
+    return '';
+  }
+
   /// Summiert die insgesamt verfügbare Wochen-Trainingszeit in Minuten.
   int get totalWeeklyAvailableMinutes {
     var sum = 0;

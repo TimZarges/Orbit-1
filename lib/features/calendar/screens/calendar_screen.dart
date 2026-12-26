@@ -335,6 +335,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ),
       body: Column(
         children: [
+          // Informationszeile für den aktuell ausgewählten Tag (über Woche / Monat / Liste)
+          if (isV2Enabled &&
+              trainingContext != null &&
+              trainingContext.hasAnyConfiguredData)
+            _buildTrainingContextStrip(
+              context,
+              trainingContext,
+              selectedDate: selectedDate,
+              lang: lang,
+              isDark: isDark,
+              isEn: isEn,
+            ),
+
           // Umschalter zwischen Woche, Monat und Liste
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -372,17 +385,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               theme,
               isDark,
               ref.watch(weekSummaryProvider(activeAthleteId)),
-            ),
-
-          // Kompakter Athleten-Planungskontext (Standort, Kapazität & Trainingsmöglichkeiten)
-          if (isV2Enabled &&
-              trainingContext != null &&
-              trainingContext.hasAnyConfiguredData)
-            _buildTrainingContextStrip(
-              context,
-              trainingContext,
-              isDark: isDark,
-              isEn: isEn,
             ),
 
           // Hauptinhalt je nach aktivem Ansichtsmodus
@@ -506,11 +508,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
   }
 
-  /// Rendert einen kompakten, dezenten Planungskontext-Streifen für Coach & Athlet
-  /// (Standort/Trainingslager, Wochen-Kapazität & Trainingsmöglichkeiten).
+  /// Rendert die kompakte Tages-Informationszeile für den aktuell ausgewählten Tag
+  /// direkt über Woche / Monat / Liste (Datum, Aufenthaltsort an diesem Tag,
+  /// Tages-Verfügbarkeit, ggf. Kalender-Blocker & Trainingsmöglichkeiten).
   Widget _buildTrainingContextStrip(
     BuildContext context,
     AthleteTrainingContext ctx, {
+    required DateTime selectedDate,
+    required String lang,
     required bool isDark,
     required bool isEn,
   }) {
@@ -520,12 +525,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final borderColor = AppColors.cardBorderFor(isDark: isDark);
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
-    final locationLabel = ctx.activeLocationLabel(isEn: isEn);
-    final totalHours = (ctx.totalWeeklyAvailableMinutes / 60).toStringAsFixed(1);
+    final weekdayLabels = AppStrings.weekdayShortLabels(lang: lang);
+    final weekdayShort =
+        weekdayLabels[(selectedDate.weekday - 1).clamp(0, 6)];
+    final isAwayOnSelectedDay = ctx.isAlternativeLocationOnDay(selectedDate);
+    final locationLabel = ctx.locationLabelForDay(selectedDate, isEn: isEn);
+    final dayAvail = ctx.availabilityForWeekday(selectedDate.weekday);
 
     return Container(
       key: const Key('calendar_training_context_strip'),
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 2),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: cardBg,
@@ -533,18 +542,35 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         border: Border.all(color: borderColor),
       ),
       child: Wrap(
-        spacing: 10,
+        spacing: 12,
         runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
+          // Ausgewählter Tag (Wochentag + dd.mm.yy)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.22 : 0.10),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              '$weekdayShort, ${_formatDdMmYy(selectedDate)}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+          ),
+          // Aufenthaltsort genau für diesen Tag
           if (locationLabel.isNotEmpty)
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  ctx.useAlternativeLocation
+                  isAwayOnSelectedDay
                       ? Icons.flight_takeoff_outlined
-                      : Icons.location_on_outlined,
+                      : Icons.home_outlined,
                   size: 15,
                   color: accent,
                 ),
@@ -559,23 +585,43 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
               ],
             ),
+          // Verfügbarkeit genau für diesen Tag
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.schedule_outlined, size: 14, color: secondaryText),
+              Icon(
+                Icons.schedule_outlined,
+                size: 14,
+                color: dayAvail.available
+                    ? secondaryText
+                    : AppColors.statusWarning(isDark: isDark),
+              ),
               const SizedBox(width: 4),
               Text(
-                isEn
-                    ? 'Available: $totalHours h/wk'
-                    : 'Verfügbar: $totalHours h/Wo',
+                dayAvail.available
+                    ? '${dayAvail.maxMinutes} min · ${dayAvail.preferredSlot.label(isEn: isEn)}'
+                    : (isEn ? 'Unavailable / Rest day' : 'Nicht verfügbar / Ruhetag'),
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: secondaryText,
+                  color: dayAvail.available
+                      ? primaryText
+                      : AppColors.statusWarning(isDark: isDark),
                 ),
               ),
             ],
           ),
+          // Optionale importierte .ics-Belegtzeiten dieses Tages
+          if (dayAvail.busyWindows.isNotEmpty)
+            Text(
+              '${isEn ? 'Busy:' : 'Belegt:'} ${dayAvail.busyWindows.take(2).join(', ')}',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.statusWarning(isDark: isDark),
+              ),
+            ),
+          // Trainingsmöglichkeiten
           for (final f in ctx.facilities.take(6))
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
