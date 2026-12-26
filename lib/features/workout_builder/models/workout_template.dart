@@ -5,6 +5,7 @@
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'workout_block.dart';
 import 'workout_intensity.dart';
 import 'workout_nutrition.dart';
@@ -80,10 +81,13 @@ class WorkoutTemplate {
   bool get isSharedWithAthletes => visibility == 'SHARED_WITH_MY_ATHLETES';
 
   /// Liefert den Titel optional vorangestellt mit dem Kurzcode (z. B. `"R 14 · 8x1'30\" stehend"`).
+  /// Vermeidet doppelte Code-Ausgabe, wenn der Titel bereits dem Code entspricht (z. B. `"R 03"`).
   String get displayTitleWithCode {
     final c = code?.trim();
     if (c == null || c.isEmpty) return title;
-    if (title.toUpperCase().startsWith(c.toUpperCase())) return title;
+    final normTitle = title.toUpperCase().replaceAll(' ', '');
+    final normCode = c.toUpperCase().replaceAll(' ', '');
+    if (normTitle == normCode || normTitle.startsWith(normCode)) return title;
     return '$c · $title';
   }
 
@@ -214,17 +218,26 @@ class WorkoutTemplate {
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? {};
+    final sportUpper = (data['sport'] as String? ?? 'BIKE').toUpperCase();
     final rawStructure = data['structure'] as Map<String, dynamic>? ?? {};
-    final struct = rawStructure.isNotEmpty
-        ? WorkoutStructure.migrateStructure(
-            rawStructure.containsKey('schemaVersion')
-                ? rawStructure
-                : <String, dynamic>{'schemaVersion': 1, ...rawStructure},
-          )
-        : WorkoutStructure(
-            sport: data['sport'] as String? ?? 'BIKE',
-            blocks: const [],
-          );
+    WorkoutStructure struct;
+    if (rawStructure.isNotEmpty) {
+      try {
+        struct = WorkoutStructure.migrateStructure(
+          rawStructure.containsKey('schemaVersion')
+              ? rawStructure
+              : <String, dynamic>{'schemaVersion': 1, ...rawStructure},
+        );
+      } catch (e) {
+        // Legacy- oder fehlerhafte Struktur einzelner Dokumente blockiert niemals die gesamte Bibliothek
+        debugPrint(
+          '[WorkoutTemplate] Struktur-Fallback für ${doc.id}: $e',
+        );
+        struct = WorkoutStructure(sport: sportUpper, blocks: const []);
+      }
+    } else {
+      struct = WorkoutStructure(sport: sportUpper, blocks: const []);
+    }
 
     final tagsList =
         (data['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??

@@ -52,44 +52,71 @@ class WorkoutTemplateRepository {
     return [...firestoreList, ...catalog];
   }
 
+  /// Parst Firestore-Vorlagen fehlertolerant, sodass ein einzelnes fehlerhaftes Dokument
+  /// niemals die restlichen Vorlagen oder den 52er-ORBIT-Katalog blockiert.
+  List<WorkoutTemplate> _parseDocsSafely(
+    Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final parsed = <WorkoutTemplate>[];
+    for (final doc in docs) {
+      try {
+        parsed.add(WorkoutTemplate.fromFirestore(doc));
+      } catch (e) {
+        debugPrint(
+          '[WorkoutTemplateRepository] Überspringe fehlerhafte Vorlage ${doc.id}: $e',
+        );
+      }
+    }
+    return parsed;
+  }
+
   /// Stream aller für den Nutzer relevanten Vorlagen (eigene Vorlagen, geteilte Coach-Vorlagen
   /// sowie die 52 offiziellen ORBIT-Katalog-Einheiten `R 01`–`R 41` & `L 01`–`L 32`).
   Stream<List<WorkoutTemplate>> watchTemplates({
     required String userId,
     String? coachId,
-  }) {
-    return _collection
-        .where('ownerId', isEqualTo: userId)
-        .limit(150)
-        .snapshots()
-        .asyncMap((snapshot) async {
-      final userTemplates = snapshot.docs
-          .map((doc) => WorkoutTemplate.fromFirestore(doc))
-          .toList();
+  }) async* {
+    // Sofortiger lokaler Startwert mit dem 52er-Katalog, damit die Bibliothek ohne Verzögerung
+    // und auch bei kurzzeitigen Firestore-Verbindungsfehlern sofort bedienbar bleibt.
+    if (includeSystemCatalog) {
+      yield OrbitPdfWorkoutCatalog.getAllTemplates();
+    }
 
-      if (coachId != null && coachId.isNotEmpty) {
-        try {
-          final coachSnapshot = await _collection
-              .where('ownerId', isEqualTo: coachId)
-              .where('visibility', isEqualTo: 'SHARED_WITH_MY_ATHLETES')
-              .limit(150)
-              .get();
+    try {
+      await for (final snapshot in _collection
+          .where('ownerId', isEqualTo: userId)
+          .limit(150)
+          .snapshots()) {
+        final userTemplates = _parseDocsSafely(snapshot.docs);
 
-          final coachTemplates = coachSnapshot.docs
-              .map((doc) => WorkoutTemplate.fromFirestore(doc))
-              .toList();
+        if (coachId != null && coachId.isNotEmpty) {
+          try {
+            final coachSnapshot = await _collection
+                .where('ownerId', isEqualTo: coachId)
+                .where('visibility', isEqualTo: 'SHARED_WITH_MY_ATHLETES')
+                .limit(150)
+                .get();
 
-          return _mergeWithCatalog([...userTemplates, ...coachTemplates]);
-        } catch (e) {
-          debugPrint(
-            '[WorkoutTemplateRepository] Coach-Vorlagen nicht geladen: $e',
-          );
-          return _mergeWithCatalog(userTemplates);
+            final coachTemplates = _parseDocsSafely(coachSnapshot.docs);
+            yield _mergeWithCatalog([...userTemplates, ...coachTemplates]);
+            continue;
+          } catch (e) {
+            debugPrint(
+              '[WorkoutTemplateRepository] Coach-Vorlagen nicht geladen: $e',
+            );
+          }
         }
-      }
 
-      return _mergeWithCatalog(userTemplates);
-    });
+        yield _mergeWithCatalog(userTemplates);
+      }
+    } catch (e) {
+      debugPrint(
+        '[WorkoutTemplateRepository] Firestore-Stream-Fehler, Fallback auf ORBIT-Katalog: $e',
+      );
+      if (includeSystemCatalog) {
+        yield OrbitPdfWorkoutCatalog.getAllTemplates();
+      }
+    }
   }
 
   /// Lädt Vorlagen einmalig mit optionalen Filtern (Sportart, Kurzcode `R 14`/`L 27`, Suchbegriff, Favoriten).

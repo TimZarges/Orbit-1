@@ -8,6 +8,7 @@
 library;
 
 import '../models/workout_builder_models.dart';
+import '../models/workout_nutrition.dart';
 import '../models/workout_template.dart';
 
 /// Stellt alle 52 offiziellen Rad- und Lauf-Trainingsvorlagen als typsichere, validierte
@@ -160,6 +161,99 @@ class OrbitPdfWorkoutCatalog {
     );
   }
 
+  /// Erzeugt eine kompakte, praxistaugliche Verpflegungs- und Material-Empfehlung
+  /// anhand Sportart, Dauer und Trainingsfokus (Tags).
+  static ({WorkoutNutrition nutrition, String nutritionText, String gearText})
+      _buildGuidance({
+    required String sport,
+    required int durationSec,
+    required List<String> tags,
+  }) {
+    final tagLower = tags.map((t) => t.toLowerCase()).join(' ');
+    final isHighIntensity = tagLower.contains('vo2') ||
+        tagLower.contains('hit') ||
+        tagLower.contains('schwelle') ||
+        tagLower.contains('ftp') ||
+        tagLower.contains('sprint') ||
+        tagLower.contains('anaerob') ||
+        tagLower.contains('tempo');
+    final isLong = durationSec >= 5400; // >= 90 min
+
+    final int carbs;
+    final int fluids;
+    final String nutritionNote;
+    if (sport == 'BIKE') {
+      if (isLong) {
+        carbs = 70;
+        fluids = 750;
+        nutritionNote =
+            '60–80 g KH/h (Iso-Getränk, Riegel/Gel), ca. 750 ml/h Flüssigkeit.';
+      } else if (isHighIntensity) {
+        carbs = 60;
+        fluids = 700;
+        nutritionNote =
+            'Vorab leicht verdauliche KH, während der Intervalle 50–60 g KH/h & 600–750 ml/h.';
+      } else {
+        carbs = 30;
+        fluids = 550;
+        nutritionNote =
+            'Wasser oder leichtes Elektrolytgetränk (500–600 ml/h), optional 20–30 g KH/h.';
+      }
+    } else {
+      if (isLong) {
+        carbs = 60;
+        fluids = 600;
+        nutritionNote =
+            '50–60 g KH/h (Gel/Iso-Drink) ab Min. 40, ca. 500–600 ml/h Flüssigkeit.';
+      } else if (isHighIntensity) {
+        carbs = 40;
+        fluids = 500;
+        nutritionNote =
+            'Gut gefüllte Speicher vor dem Start, danach zügig KH + Elektrolyte auffüllen.';
+      } else {
+        carbs = 0;
+        fluids = 400;
+        nutritionNote =
+            'Bei unter 60 min reicht Wasser/Elektrolyte nach der Einheit.';
+      }
+    }
+
+    final String gearText;
+    if (sport == 'BIKE') {
+      if (tagLower.contains('kraft') || tagLower.contains('cad')) {
+        gearText =
+            'Rennrad oder Smart-Trainer (ERG/freier Modus) mit Powermeter & Trittfrequenzsensor; gleichmäßige Steigung (4–7 %) oder Rolle.';
+      } else if (isHighIntensity) {
+        gearText =
+            'Rennrad/TT-Rad oder Rolle mit Powermeter, 2 Trinkflaschen und gut belüftetem Setup (Ventilator indoor).';
+      } else {
+        gearText =
+            'Rennrad oder Gravelbike, 2 Flaschen, windgeschützte Kleidung nach Wetterlage.';
+      }
+    } else {
+      if (isHighIntensity || tagLower.contains('intervall') || tagLower.contains('bahn')) {
+        gearText =
+            'Leichte, reaktive Temposchuhe; Laufbahn oder flache, exakt vermessene Asphaltstrecke.';
+      } else if (tagLower.contains('berg') || tagLower.contains('kraft')) {
+        gearText =
+            'Griffige Laufschuhe, gleichmäßiger Anstieg (4–8 %) mit sauberem Untergrund.';
+      } else {
+        gearText =
+            'Gut gedämpfte Alltags-Laufschuhe, flache bis leicht wellige Strecke (Asphalt/Waldweg).';
+      }
+    }
+
+    return (
+      nutrition: WorkoutNutrition(
+        carbsGramsPerHour: carbs > 0 ? carbs : null,
+        fluidsMlPerHour: fluids,
+        notes: nutritionNote,
+      ),
+      nutritionText: nutritionNote,
+      gearText: gearText,
+    );
+  }
+
   static WorkoutTemplate _makeBike({
     required String code,
     required String title,
@@ -168,15 +262,30 @@ class OrbitPdfWorkoutCatalog {
     required List<String> tags,
   }) {
     final normId = 'pdf_${code.toLowerCase().replaceAll(' ', '_')}';
+    final estSec = WorkoutTemplate.estimateBlocksDurationSec(
+      blocks,
+      sport: 'BIKE',
+    );
+    final guidance = _buildGuidance(
+      sport: 'BIKE',
+      durationSec: estSec,
+      tags: tags,
+    );
+    final fullDescription = 'Nutzen & Fokus: $title\n'
+        'Ablauf: $description\n'
+        'Verpflegung: ${guidance.nutritionText}\n'
+        'Materialwahl: ${guidance.gearText}';
     return WorkoutTemplate(
       id: normId,
       code: code,
       ownerId: catalogOwnerId,
       visibility: 'PUBLIC',
       sport: 'BIKE',
-      title: title,
-      description: description,
+      title: code,
+      description: fullDescription,
       structure: WorkoutStructure(sport: 'BIKE', blocks: blocks),
+      nutrition: guidance.nutrition,
+      estimatedDurationSec: estSec,
       tags: [code, 'ORBIT Katalog', ...tags],
       isSystemTemplate: true,
     );
@@ -190,15 +299,30 @@ class OrbitPdfWorkoutCatalog {
     required List<String> tags,
   }) {
     final normId = 'pdf_${code.toLowerCase().replaceAll(' ', '_')}';
+    final estSec = WorkoutTemplate.estimateBlocksDurationSec(
+      blocks,
+      sport: 'RUN',
+    );
+    final guidance = _buildGuidance(
+      sport: 'RUN',
+      durationSec: estSec,
+      tags: tags,
+    );
+    final fullDescription = 'Nutzen & Fokus: $title\n'
+        'Ablauf: $description\n'
+        'Verpflegung: ${guidance.nutritionText}\n'
+        'Materialwahl: ${guidance.gearText}';
     return WorkoutTemplate(
       id: normId,
       code: code,
       ownerId: catalogOwnerId,
       visibility: 'PUBLIC',
       sport: 'RUN',
-      title: title,
-      description: description,
+      title: code,
+      description: fullDescription,
       structure: WorkoutStructure(sport: 'RUN', blocks: blocks),
+      nutrition: guidance.nutrition,
+      estimatedDurationSec: estSec,
       tags: [code, 'ORBIT Katalog', ...tags],
       isSystemTemplate: true,
     );
