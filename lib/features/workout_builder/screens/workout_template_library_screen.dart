@@ -684,6 +684,18 @@ class _WorkoutTemplateLibraryScreenState
                     ),
                   ),
                 IconButton(
+                  key: Key('library_card_edit_${template.id}'),
+                  icon: Icon(
+                    Icons.edit_outlined,
+                    color: accent,
+                    size: 19,
+                  ),
+                  padding: const EdgeInsets.only(left: 4),
+                  constraints: const BoxConstraints(),
+                  tooltip: isEn ? 'Edit' : 'Bearbeiten',
+                  onPressed: () => _openInBuilder(template),
+                ),
+                IconButton(
                   icon: Icon(
                     template.isFavorite
                         ? Icons.favorite
@@ -1067,31 +1079,22 @@ class _WorkoutTemplateLibraryScreenState
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
+          key: Key('library_edit_template_${template.id}'),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 12),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          icon: const Icon(Icons.construction_outlined, size: 16),
+          icon: const Icon(Icons.edit_outlined, size: 16),
           label: Text(
-            isEn
-                ? 'Open Copy in Builder'
-                : 'Als Kopie im Builder öffnen',
+            isEn ? 'Edit in Builder' : 'Im Builder bearbeiten',
           ),
           onPressed: () {
             if (closeSheetBeforeAction) Navigator.of(context).pop();
-            final editableCopy = template.isSystemTemplate
-                ? template.copyWith(
-                    id: '',
-                    ownerId: ownerUid,
-                    clearCode: true,
-                    isSystemTemplate: false,
-                    title:
-                        '${template.displayTitleWithCode}${isEn ? ' (Copy)' : ' (Kopie)'}',
-                  )
-                : template;
-            _openInBuilder(editableCopy);
+            // Auch offizielle R- und L-Katalog-Einheiten direkt inkl. Code, Nutzen,
+            // Verpflegung & Materialwahl im Builder bearbeitbar öffnen.
+            _openInBuilder(template);
           },
         ),
       ],

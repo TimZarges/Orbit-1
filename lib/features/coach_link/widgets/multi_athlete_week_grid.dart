@@ -8,6 +8,7 @@ library;
 
 import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -339,21 +340,28 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
         ),
         Divider(height: 1, color: borderColor),
 
-        // Mehrathleten-Wochenraster
+        // Mehrathleten-Wochenraster (füllt die volle Desktop-Breite aus)
         Expanded(
           child: Container(
             color: cardBg,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.vertical,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 1000),
-                  child: Table(
-                    defaultColumnWidth: const FixedColumnWidth(130),
-                    columnWidths: const {
-                      0: FixedColumnWidth(180),
-                    },
+            width: double.infinity,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final gridMinWidth = math.max(1000.0, constraints.maxWidth);
+                return SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minWidth: gridMinWidth,
+                        maxWidth: gridMinWidth,
+                      ),
+                      child: Table(
+                        defaultColumnWidth: const FlexColumnWidth(1),
+                        columnWidths: const {
+                          0: FixedColumnWidth(200),
+                        },
                     border: TableBorder.all(color: borderColor),
                     children: [
                       // Kopfzeile: Wochentage
@@ -529,6 +537,8 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                   ),
                 ),
               ),
+            );
+              },
             ),
           ),
         ),

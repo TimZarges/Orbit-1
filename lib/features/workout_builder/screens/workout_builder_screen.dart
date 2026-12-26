@@ -18,6 +18,7 @@ import '../controllers/workout_builder_controller.dart';
 import '../models/workout_builder_models.dart';
 import '../models/workout_nutrition.dart';
 import '../models/workout_template.dart';
+import '../providers/workout_templates_provider.dart';
 import '../repositories/workout_template_repository.dart';
 import '../widgets/v2_schedule_workout_dialog.dart';
 import '../widgets/workout_profile_chart.dart';
@@ -49,6 +50,7 @@ class WorkoutBuilderScreen extends ConsumerStatefulWidget {
 class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
   late final TextEditingController _textController;
   late final TextEditingController _titleController;
+  late final TextEditingController _descriptionController;
   late final TextEditingController _carbsController;
   late final TextEditingController _fluidsController;
   late final TextEditingController _nutritionNotesController;
@@ -69,6 +71,9 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     _titleController = TextEditingController(
       text: widget.initialTemplate?.title ?? '',
     );
+    _descriptionController = TextEditingController(
+      text: widget.initialTemplate?.description ?? '',
+    );
     final initNutrition = widget.initialTemplate?.nutrition;
     _carbsController = TextEditingController(
       text: initNutrition?.carbsGramsPerHour?.toString() ?? '',
@@ -85,6 +90,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
   void dispose() {
     _textController.dispose();
     _titleController.dispose();
+    _descriptionController.dispose();
     _carbsController.dispose();
     _fluidsController.dispose();
     _nutritionNotesController.dispose();
@@ -122,128 +128,208 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = AppColors.primaryAccent(isDark: isDark);
     final onAccent = isDark ? AppColors.navy : AppColors.white;
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
     final lang = ref.watch(
       settingsControllerProvider.select((s) => s.languageCode),
     );
     final isEn = lang == 'en';
+    final isDesktop = MediaQuery.of(context).size.width >= 960;
+
+    // Linke Studio-Hauptfläche: Kopfzeile, Hero-Profilgrafik, KPIs & Baustein-Editor
+    final mainWorkspace = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 0. Titel/Code + Sportart + Modus in einer klaren Studio-Kopfzeile
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.cardBg(isDark: isDark),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('builder_title_field'),
+                controller: _titleController,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryText(isDark: isDark),
+                ),
+                decoration: InputDecoration(
+                  labelText:
+                      isEn ? 'Workout title / code' : 'Titel / Code (z. B. R 14, L 21)',
+                  hintText: isEn
+                      ? 'e.g. R 14 or 4x4 min Threshold'
+                      : 'z. B. R 14 oder 4×4 min Schwelle',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _buildSportSelector(state.sport, notifier),
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment<bool>(
+                        value: false,
+                        icon: const Icon(Icons.view_agenda_outlined, size: 16),
+                        label: Text(isEn ? 'Blocks' : 'Visuelle Blöcke'),
+                      ),
+                      ButtonSegment<bool>(
+                        value: true,
+                        icon: const Icon(Icons.code, size: 16),
+                        label: Text(isEn ? 'Text' : 'Text-Code'),
+                      ),
+                    ],
+                    selected: {_showTextEditor},
+                    onSelectionChanged: (set) {
+                      if (set.isNotEmpty) {
+                        setState(() => _showTextEditor = set.first);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 1. Live-Profilgrafik + Kennzahlen-Leiste (Zwift/MyWhoosh/icTrainer-Stil)
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.cardBg(isDark: isDark),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              WorkoutProfileChart(
+                structure: state.structure,
+                height: isDesktop ? 172 : 136,
+              ),
+              const SizedBox(height: 10),
+              _buildMetricsSummaryBar(state, isDark: isDark),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 2. Haupt-Editor (Visuelle Bausteine oder Text-Code)
+        if (_showTextEditor)
+          _buildTextInputCard(state, notifier)
+        else
+          _buildDirectBlockEditor(context, state, notifier),
+      ],
+    );
+
+    // Rechte Details-Spalte (Desktop) bzw. unterhalb (Mobile): Nutzen/Material, Verpflegung, Zonen
+    final detailsPanel = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildDescriptionCard(isDark: isDark, isEn: isEn),
+        const SizedBox(height: 14),
+        _buildNutritionCard(isDark: isDark, isEn: isEn),
+        const SizedBox(height: 14),
+        _buildZoneDistributionCard(state, isDark: isDark),
+        if (state.calculation.assumptions.isNotEmpty ||
+            state.calculation.missingThresholdWarnings.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _buildAssumptionsCard(state),
+        ],
+      ],
+    );
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg(isDark: isDark),
       appBar: AppBar(
-        title: const Text('Workout Builder'),
+        title: Text(
+          widget.initialTemplate != null
+              ? '${isEn ? 'Edit' : 'Bearbeiten'}: ${widget.initialTemplate!.displayTitleWithCode}'
+              : 'Workout Builder',
+        ),
         actions: [
           // Undo
           IconButton(
             icon: const Icon(Icons.undo),
-            tooltip: 'Rückgängig',
+            tooltip: isEn ? 'Undo' : 'Rückgängig',
             onPressed: state.canUndo ? () => notifier.undo() : null,
           ),
           // Redo
           IconButton(
             icon: const Icon(Icons.redo),
-            tooltip: 'Wiederherstellen',
+            tooltip: isEn ? 'Redo' : 'Wiederherstellen',
             onPressed: state.canRedo ? () => notifier.redo() : null,
           ),
-          // Als Vorlage speichern
-          IconButton(
-            key: const Key('builder_save_template_button'),
-            icon: const Icon(Icons.bookmark_add_outlined),
-            tooltip: isEn ? 'Save as template' : 'Als Vorlage speichern',
-            onPressed: state.isValid
-                ? () => _showSaveTemplateDialog(context, state, isEn: isEn)
-                : null,
+          // Als Vorlage speichern / aktualisieren
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: TextButton.icon(
+              key: const Key('builder_save_template_button'),
+              style: TextButton.styleFrom(
+                backgroundColor: accent.withValues(alpha: isDark ? 0.2 : 0.1),
+                foregroundColor: accent,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.save_outlined, size: 18),
+              label: Text(
+                isEn ? 'Save' : 'Speichern',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              onPressed: state.isValid
+                  ? () => _showSaveTemplateDialog(context, state, isEn: isEn)
+                  : null,
+            ),
           ),
           const BetaBugReportIconButton(),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: double.infinity),
-            child: Column(
+      body: isDesktop
+          ? Row(
+              key: const Key('builder_desktop_studio_layout'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 0. Optionaler Workout-Titel
-                TextField(
-                  key: const Key('builder_title_field'),
-                  controller: _titleController,
-                  decoration: InputDecoration(
-                    labelText:
-                        isEn ? 'Workout title' : 'Titel der Trainingseinheit',
-                    hintText: isEn
-                        ? 'e.g. 4x4 min Threshold Intervals'
-                        : 'z. B. 4×4 min Schwellenintervalle',
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                    child: mainWorkspace,
                   ),
                 ),
-                const SizedBox(height: 12),
-
-                // 1. Sportart-Auswahl (inkl. Triathlon)
-                _buildSportSelector(state.sport, notifier),
-                const SizedBox(height: 12),
-
-                // Modus-Umschalter: Reiner visueller Block-Modus (Standard) vs. Text-Code
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment<bool>(
-                      value: false,
-                      icon: Icon(Icons.view_agenda_outlined, size: 16),
-                      label: Text('Visuelle Blöcke'),
-                    ),
-                    ButtonSegment<bool>(
-                      value: true,
-                      icon: Icon(Icons.code, size: 16),
-                      label: Text('Text-Code'),
-                    ),
-                  ],
-                  selected: {_showTextEditor},
-                  onSelectionChanged: (set) {
-                    if (set.isNotEmpty) {
-                      setState(() => _showTextEditor = set.first);
-                    }
-                  },
+                VerticalDivider(width: 1, color: borderColor),
+                SizedBox(
+                  width: 390,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                    child: detailsPanel,
+                  ),
                 ),
-                const SizedBox(height: 14),
-
-                // 2. Live-Profilgrafik (proportionale Z1–Z7 Balken)
-                WorkoutProfileChart(
-                  structure: state.structure,
-                  height: 136,
-                ),
-                const SizedBox(height: 12),
-
-                // 3. Kennzahlen-Leiste (Dauer, Distanz, ORBIT Load)
-                _buildMetricsSummaryBar(state, isDark: isDark),
-                const SizedBox(height: 14),
-
-                // 4. Haupt-Editor je nach Modus
-                if (_showTextEditor)
-                  _buildTextInputCard(state, notifier)
-                else
-                  _buildDirectBlockEditor(context, state, notifier),
-
-                const SizedBox(height: 14),
-
-                // 5. Zonenverteilung (Z1–Z7 + LIT/MIT/HIT)
-                _buildZoneDistributionCard(state, isDark: isDark),
-                const SizedBox(height: 14),
-
-                // 6. Integriertes Ernährungs- & Verpflegungsfeld (Phase 2.5)
-                _buildNutritionCard(isDark: isDark, isEn: isEn),
-                const SizedBox(height: 12),
-
-                // 7. Berechnete Annahmen & Warnungen
-                if (state.calculation.assumptions.isNotEmpty ||
-                    state.calculation.missingThresholdWarnings.isNotEmpty) ...[
-                  _buildAssumptionsCard(state),
-                  const SizedBox(height: 12),
-                ],
-                const SizedBox(height: 24),
               ],
+            )
+          : SingleChildScrollView(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  mainWorkspace,
+                  const SizedBox(height: 14),
+                  detailsPanel,
+                  const SizedBox(height: 24),
+                ],
+              ),
             ),
-          ),
-        ),
-      ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
@@ -267,6 +353,64 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                 : null,
           ),
         ),
+      ),
+    );
+  }
+
+  /// Rendert die Karte für Beschreibung, Trainingsnutzen & Materialwahl (direkt im Builder editierbar).
+  Widget _buildDescriptionCard({required bool isDark, required bool isEn}) {
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    return Container(
+      key: const Key('builder_description_card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg(isDark: isDark),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.description_outlined, size: 18, color: accent),
+              const SizedBox(width: 8),
+              Text(
+                isEn
+                    ? 'Purpose, Notes & Gear'
+                    : 'Nutzen, Beschreibung & Materialwahl',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: primaryText,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isEn
+                ? 'Training purpose, execution cues and recommended equipment (bike, shoes, trainer).'
+                : 'Trainingsnutzen, Ausführungs-Hinweise sowie Empfehlungen zu Materialwahl & Strecke.',
+            style: TextStyle(fontSize: 11, color: secondaryText),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('builder_description_field'),
+            controller: _descriptionController,
+            maxLines: 5,
+            minLines: 3,
+            style: TextStyle(fontSize: 13, color: primaryText),
+            decoration: InputDecoration(
+              hintText: isEn
+                  ? 'Purpose, execution, fueling & gear...'
+                  : 'Nutzen & Fokus, Ablauf, Verpflegung & Materialwahl...',
+              isDense: true,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -789,101 +933,143 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _buildQuickAddButton(
-                key: const Key('quick_add_warmup'),
-                label: '+ Aufwärmen',
-                color: AppColors.zoneColor(2, isDark: isDark),
-                onTap: () => notifier.addBlock(
-                  const StepBlock(
-                    role: WorkoutRole.warmup,
-                    target: WorkoutTarget.duration(600), // 10 min
-                    intensity: ZoneIntensity.single(1),
-                  ),
+        // 1-Klick Zwift/MyWhoosh-Baustein-Palette (Wrap für sofortigen Überblick ohne Scrollen)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _buildQuickAddButton(
+              key: const Key('quick_add_warmup'),
+              label: '+ Aufwärmen',
+              color: AppColors.zoneColor(1, isDark: isDark),
+              onTap: () => notifier.addBlock(
+                const StepBlock(
+                  role: WorkoutRole.warmup,
+                  target: WorkoutTarget.duration(600),
+                  intensity: ZoneIntensity.single(1),
                 ),
               ),
-              const SizedBox(width: 8),
-              _buildQuickAddButton(
-                key: const Key('quick_add_work'),
-                label: '+ Intervall (Z4)',
-                color: AppColors.zoneColor(4, isDark: isDark),
-                textColor: Colors.white,
-                onTap: () => notifier.addBlock(
-                  const StepBlock(
-                    role: WorkoutRole.work,
-                    target: WorkoutTarget.duration(240), // 4 min
-                    intensity: ZoneIntensity.single(4),
-                  ),
+            ),
+            _buildQuickAddButton(
+              label: '+ Grundlage (Z2)',
+              color: AppColors.zoneColor(2, isDark: isDark),
+              onTap: () => notifier.addBlock(
+                const StepBlock(
+                  role: WorkoutRole.work,
+                  target: WorkoutTarget.duration(1200),
+                  intensity: ZoneIntensity.single(2),
                 ),
               ),
-              const SizedBox(width: 8),
-              _buildQuickAddButton(
-                key: const Key('quick_add_rest'),
-                label: '+ Pause (Z1)',
-                color: AppColors.zoneColor(1, isDark: isDark),
-                onTap: () => notifier.addBlock(
-                  const StepBlock(
-                    role: WorkoutRole.rest,
-                    target: WorkoutTarget.duration(120), // 2 min
-                    intensity: ZoneIntensity.single(1),
-                  ),
+            ),
+            _buildQuickAddButton(
+              label: '+ Tempo (Z3)',
+              color: AppColors.zoneColor(3, isDark: isDark),
+              onTap: () => notifier.addBlock(
+                const StepBlock(
+                  role: WorkoutRole.work,
+                  target: WorkoutTarget.duration(600),
+                  intensity: ZoneIntensity.single(3),
                 ),
               ),
-              const SizedBox(width: 8),
-              _buildQuickAddButton(
-                key: const Key('quick_add_repeat'),
-                label: '+ Wiederholungs-Serie (4x)',
-                color: AppColors.zoneColor(6, isDark: isDark),
-                onTap: () => notifier.addBlock(
-                  const RepeatBlock(
-                    count: 4,
-                    blocks: [
-                      StepBlock(
-                        role: WorkoutRole.work,
-                        target: WorkoutTarget.duration(180), // 3 min
-                        intensity: ZoneIntensity.single(4),
-                      ),
-                      StepBlock(
-                        role: WorkoutRole.rest,
-                        target: WorkoutTarget.duration(120), // 2 min
-                        intensity: ZoneIntensity.single(1),
-                      ),
-                    ],
-                  ),
+            ),
+            _buildQuickAddButton(
+              key: const Key('quick_add_work'),
+              label: '+ Intervall (Z4)',
+              color: AppColors.zoneColor(4, isDark: isDark),
+              textColor: Colors.white,
+              onTap: () => notifier.addBlock(
+                const StepBlock(
+                  role: WorkoutRole.work,
+                  target: WorkoutTarget.duration(240),
+                  intensity: ZoneIntensity.single(4),
                 ),
               ),
-              const SizedBox(width: 8),
-              _buildQuickAddButton(
-                key: const Key('quick_add_cooldown'),
-                label: '+ Ausrollen',
-                color: AppColors.zoneColor(3, isDark: isDark),
-                onTap: () => notifier.addBlock(
-                  const StepBlock(
-                    role: WorkoutRole.cooldown,
-                    target: WorkoutTarget.duration(600), // 10 min
-                    intensity: ZoneIntensity.single(1),
-                  ),
+            ),
+            _buildQuickAddButton(
+              label: '+ VO2max (Z5)',
+              color: AppColors.zoneColor(5, isDark: isDark),
+              textColor: Colors.white,
+              onTap: () => notifier.addBlock(
+                const StepBlock(
+                  role: WorkoutRole.work,
+                  target: WorkoutTarget.duration(180),
+                  intensity: ZoneIntensity.single(5),
                 ),
               ),
-              const SizedBox(width: 8),
-              _buildQuickAddButton(
-                key: const Key('quick_add_custom'),
-                label: '+ Eigener Block...',
-                color: accent,
-                textColor: onAccent,
-                onTap: () => _showBlockEditorSheet(
-                  context,
-                  null,
-                  null,
-                  notifier,
-                  state.sport,
+            ),
+            _buildQuickAddButton(
+              label: '+ Sprint (Z6)',
+              color: AppColors.zoneColor(6, isDark: isDark),
+              textColor: Colors.white,
+              onTap: () => notifier.addBlock(
+                const StepBlock(
+                  role: WorkoutRole.work,
+                  target: WorkoutTarget.duration(30),
+                  intensity: ZoneIntensity.single(6),
                 ),
               ),
-            ],
-          ),
+            ),
+            _buildQuickAddButton(
+              key: const Key('quick_add_rest'),
+              label: '+ Pause (Z1)',
+              color: AppColors.subtleSurface(isDark: isDark),
+              onTap: () => notifier.addBlock(
+                const StepBlock(
+                  role: WorkoutRole.rest,
+                  target: WorkoutTarget.duration(120),
+                  intensity: ZoneIntensity.single(1),
+                ),
+              ),
+            ),
+            _buildQuickAddButton(
+              key: const Key('quick_add_repeat'),
+              label: '+ Wiederholungs-Serie (4x)',
+              color: AppColors.zoneColor(6, isDark: isDark),
+              textColor: Colors.white,
+              onTap: () => notifier.addBlock(
+                const RepeatBlock(
+                  count: 4,
+                  blocks: [
+                    StepBlock(
+                      role: WorkoutRole.work,
+                      target: WorkoutTarget.duration(180),
+                      intensity: ZoneIntensity.single(4),
+                    ),
+                    StepBlock(
+                      role: WorkoutRole.rest,
+                      target: WorkoutTarget.duration(120),
+                      intensity: ZoneIntensity.single(1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _buildQuickAddButton(
+              key: const Key('quick_add_cooldown'),
+              label: '+ Ausrollen',
+              color: AppColors.zoneColor(1, isDark: isDark),
+              onTap: () => notifier.addBlock(
+                const StepBlock(
+                  role: WorkoutRole.cooldown,
+                  target: WorkoutTarget.duration(600),
+                  intensity: ZoneIntensity.single(1),
+                ),
+              ),
+            ),
+            _buildQuickAddButton(
+              key: const Key('quick_add_custom'),
+              label: '+ Eigener Block...',
+              color: accent,
+              textColor: onAccent,
+              onTap: () => _showBlockEditorSheet(
+                context,
+                null,
+                null,
+                notifier,
+                state.sport,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
 
@@ -1399,15 +1585,20 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     final structure = state.structure;
     if (structure == null) return;
 
-    final isEditingExisting =
-        widget.initialTemplate != null && widget.initialTemplate!.id.isNotEmpty;
+    final isSystemOverride =
+        widget.initialTemplate != null && widget.initialTemplate!.isSystemTemplate;
+    final isEditingExisting = widget.initialTemplate != null &&
+        widget.initialTemplate!.id.isNotEmpty &&
+        !isSystemOverride;
     final initialTitle = _titleController.text.trim().isNotEmpty
         ? _titleController.text.trim()
         : (widget.initialTemplate?.title ?? '${state.sport} Einheit');
 
     final titleController = TextEditingController(text: initialTitle);
     final descController = TextEditingController(
-      text: widget.initialTemplate?.description ?? '',
+      text: _descriptionController.text.trim().isNotEmpty
+          ? _descriptionController.text.trim()
+          : (widget.initialTemplate?.description ?? ''),
     );
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1509,8 +1700,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
         );
         await repo.updateTemplate(updated);
       } else {
+        // Bei Bearbeitung einer offiziellen R-/L-Katalog-Vorlage bleibt der Code erhalten,
+        // sodass die bearbeitete Version in der eigenen Datenbank die Standard-Vorlage ersetzt.
         final template = WorkoutTemplate(
           id: '',
+          code: isSystemOverride ? widget.initialTemplate!.code : null,
           ownerId: ownerId,
           visibility: 'SHARED_WITH_MY_ATHLETES',
           sport: state.sport,
@@ -1519,17 +1713,23 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           structure: structure,
           nutrition: nutrition,
           estimatedDurationSec: durationSec,
+          tags: isSystemOverride
+              ? widget.initialTemplate!.tags
+              : const <String>[],
+          isSystemTemplate: false,
           createdAt: now,
           updatedAt: now,
         );
         await repo.createTemplate(template);
       }
 
+      ref.invalidate(workoutTemplatesProvider);
+
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            isEditingExisting
+            (isEditingExisting || isSystemOverride)
                 ? (isEn
                     ? 'Template updated.'
                     : 'Vorlage erfolgreich aktualisiert!')
@@ -2072,6 +2272,49 @@ class _BlockEditorBottomSheetState extends State<_BlockEditorBottomSheet> {
                           color: accent,
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    // 1-Klick Zeit-Presets (Zwift/Garmin-Stil)
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final preset in const [
+                          (0, 30, '30"'),
+                          (1, 0, "1'"),
+                          (2, 0, "2'"),
+                          (3, 0, "3'"),
+                          (4, 0, "4'"),
+                          (5, 0, "5'"),
+                          (8, 0, "8'"),
+                          (10, 0, "10'"),
+                          (15, 0, "15'"),
+                          (20, 0, "20'"),
+                        ])
+                          ChoiceChip(
+                            label: Text(
+                              preset.$3,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: (_durationMin == preset.$1 &&
+                                        _durationSec == preset.$2)
+                                    ? onAccent
+                                    : primaryText,
+                              ),
+                            ),
+                            selected: _durationMin == preset.$1 &&
+                                _durationSec == preset.$2,
+                            selectedColor: accent,
+                            backgroundColor: cardBg,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) => setState(() {
+                              _durationMin = preset.$1;
+                              _durationSec = preset.$2;
+                            }),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Wrap(

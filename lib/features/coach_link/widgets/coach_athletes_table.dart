@@ -4,6 +4,7 @@
 /// Architektur-Einordnung: Präsentationsschicht (`lib/features/coach_link/widgets/`).
 library;
 
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
@@ -96,11 +97,15 @@ class CoachAthletesTable extends ConsumerWidget {
     return Container(
       key: const Key('coach_athletes_table_surface'),
       color: cardBg,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 920),
-          child: DataTable(
+      width: double.infinity,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final tableMinWidth = math.max(920.0, constraints.maxWidth);
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: tableMinWidth),
+              child: DataTable(
             headingRowColor: WidgetStateProperty.all(subtleBg),
             dataRowColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.selected)) {
@@ -545,6 +550,8 @@ class CoachAthletesTable extends ConsumerWidget {
             }).toList(),
           ),
         ),
+      );
+        },
       ),
     );
   }
