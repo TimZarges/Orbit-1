@@ -6,6 +6,7 @@
  */
 
 import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 
@@ -122,7 +123,7 @@ export async function createInAppNotification({
     body: body.slice(0, 1000),
     read: false,
     isRead: false,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
   };
   if (titleEn) payload.titleEn = titleEn.slice(0, 200);
   if (bodyEn) payload.bodyEn = bodyEn.slice(0, 1000);
