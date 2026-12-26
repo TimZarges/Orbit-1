@@ -23,6 +23,7 @@ import '../../coach_link/providers/athlete_context_provider.dart';
 import '../../home/providers/home_dashboard_provider.dart';
 import '../../home/widgets/home_recent_activity_card.dart';
 import '../../notifications/widgets/notification_bell_icon_button.dart';
+import '../../profile/models/athlete_training_context.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../workout_builder/models/workout_template.dart';
 import '../../workout_builder/providers/workout_templates_provider.dart';
@@ -31,6 +32,8 @@ import '../../workout_builder/screens/workout_template_library_screen.dart';
 import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../models/planned_workout.dart';
 import '../providers/calendar_provider.dart';
+import '../services/calendar_ics_service.dart';
+import '../services/ics_download_helper.dart';
 import '../widgets/create_workout_dialog.dart';
 import '../widgets/workout_card.dart';
 import '../widgets/workout_detail_sheet.dart';
@@ -242,6 +245,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isDesktop = MediaQuery.of(context).size.width >= 980;
+    final trainingContext = isV2Enabled
+        ? ref.watch(athleteTrainingContextProvider(activeAthleteId)).valueOrNull
+        : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -302,6 +308,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
               ),
             ),
+          // Kalender-Export als .ics (Google / Apple / Outlook Kalender)
+          if (isV2Enabled)
+            IconButton(
+              key: const Key('calendar_export_ics_button'),
+              icon: const Icon(Icons.download_outlined),
+              tooltip: isEn
+                  ? 'Export calendar (.ics for Google/Apple)'
+                  : 'Kalender exportieren (.ics für Google/Apple)',
+              onPressed: () => _exportVisibleWorkoutsAsIcs(
+                activeAthleteId: activeAthleteId,
+                viewMode: viewMode,
+                isEn: isEn,
+              ),
+            ),
           const BetaBugReportIconButton(),
           if (isV2Enabled)
             IconButton(
@@ -352,6 +372,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               theme,
               isDark,
               ref.watch(weekSummaryProvider(activeAthleteId)),
+            ),
+
+          // Kompakter Athleten-Planungskontext (Standort, Kapazität & Trainingsmöglichkeiten)
+          if (isV2Enabled &&
+              trainingContext != null &&
+              trainingContext.hasAnyConfiguredData)
+            _buildTrainingContextStrip(
+              context,
+              trainingContext,
+              isDark: isDark,
+              isEn: isEn,
             ),
 
           // Hauptinhalt je nach aktivem Ansichtsmodus
@@ -419,6 +450,154 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               label: Text(isEn ? 'Plan Workout' : 'Training planen'),
             )
           : null,
+    );
+  }
+
+  /// Exportiert die aktuell sichtbaren geplanten Einheiten als Standard-`.ics`-Datei
+  /// (direkt importierbar in Google Kalender, Apple Kalender & Outlook).
+  Future<void> _exportVisibleWorkoutsAsIcs({
+    required String activeAthleteId,
+    required CalendarViewMode viewMode,
+    required bool isEn,
+  }) async {
+    final workouts = viewMode == CalendarViewMode.week
+        ? (ref
+                .read(athleteCurrentWeekWorkoutsProvider(activeAthleteId))
+                .valueOrNull ??
+            const <PlannedWorkout>[])
+        : (ref
+                .read(athleteCurrentMonthWorkoutsProvider(activeAthleteId))
+                .valueOrNull ??
+            const <PlannedWorkout>[]);
+
+    if (workouts.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? 'No planned workouts in this view to export.'
+                  : 'Keine geplanten Einheiten in dieser Ansicht zum Exportieren.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    final ics = CalendarIcsService.buildIcsForWorkouts(workouts);
+    final downloaded = await downloadIcsFile(
+      filename: 'orbit_training_plan.ics',
+      icsContent: ics,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          downloaded
+              ? (isEn
+                  ? 'Exported ${workouts.length} workouts as orbit_training_plan.ics (Google/Apple Calendar).'
+                  : '${workouts.length} Einheiten als orbit_training_plan.ics exportiert (Google/Apple Kalender).')
+              : (isEn
+                  ? 'Tip: Open any workout to add it directly to Google Calendar.'
+                  : 'Tipp: Tippe auf eine Einheit, um sie direkt in Google Kalender zu öffnen.'),
+        ),
+      ),
+    );
+  }
+
+  /// Rendert einen kompakten, dezenten Planungskontext-Streifen für Coach & Athlet
+  /// (Standort/Trainingslager, Wochen-Kapazität & Trainingsmöglichkeiten).
+  Widget _buildTrainingContextStrip(
+    BuildContext context,
+    AthleteTrainingContext ctx, {
+    required bool isDark,
+    required bool isEn,
+  }) {
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final locationLabel = ctx.activeLocationLabel(isEn: isEn);
+    final totalHours = (ctx.totalWeeklyAvailableMinutes / 60).toStringAsFixed(1);
+
+    return Container(
+      key: const Key('calendar_training_context_strip'),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (locationLabel.isNotEmpty)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  ctx.useAlternativeLocation
+                      ? Icons.flight_takeoff_outlined
+                      : Icons.location_on_outlined,
+                  size: 15,
+                  color: accent,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  locationLabel,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: primaryText,
+                  ),
+                ),
+              ],
+            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.schedule_outlined, size: 14, color: secondaryText),
+              const SizedBox(width: 4),
+              Text(
+                isEn
+                    ? 'Available: $totalHours h/wk'
+                    : 'Verfügbar: $totalHours h/Wo',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: secondaryText,
+                ),
+              ),
+            ],
+          ),
+          for (final f in ctx.facilities.take(6))
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: subtleBg,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: borderColor),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(f.icon, size: 12, color: accent),
+                  const SizedBox(width: 4),
+                  Text(
+                    f.label(isEn: isEn),
+                    style: TextStyle(fontSize: 11, color: primaryText),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -618,6 +797,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required Color secondaryText,
   }) {
     final dayIso = _toIsoDateKey(day);
+    final dayAvail = ref
+        .watch(athleteTrainingContextProvider(activeAthleteId))
+        .valueOrNull
+        ?.availabilityForWeekday(day.weekday);
 
     return DragTarget<Object>(
       key: Key('calendar_desktop_day_target_$dayIso'),
@@ -700,6 +883,21 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 color: secondaryText,
                               ),
                             ),
+                            if (dayAvail != null)
+                              Text(
+                                dayAvail.available
+                                    ? '${dayAvail.maxMinutes}m · ${dayAvail.preferredSlot.label(isEn: isEn)}'
+                                    : (isEn ? 'Unavailable' : 'Nicht verf.'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: dayAvail.available
+                                      ? accent
+                                      : AppColors.statusWarning(isDark: isDark),
+                                ),
+                              ),
                           ],
                         ),
                       ),

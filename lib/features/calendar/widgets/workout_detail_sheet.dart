@@ -13,6 +13,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
@@ -28,6 +29,8 @@ import '../../workout_builder/domain/workout_calculator.dart';
 import '../../workout_builder/models/workout_structure.dart';
 import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../domain/workout_block_extractor.dart';
+import '../services/calendar_ics_service.dart';
+import '../services/ics_download_helper.dart';
 import '../models/planned_workout.dart';
 import '../providers/calendar_provider.dart';
 
@@ -466,6 +469,66 @@ class WorkoutDetailSheet extends ConsumerWidget {
                   ),
                 ),
               ],
+
+              // Google Kalender & .ics Export (direkt pro geplanter Einheit)
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    key: const Key('workout_detail_google_calendar_button'),
+                    icon: Icon(Icons.event_outlined, size: 16, color: accent),
+                    label: Text(
+                      isEn ? 'Add to Google Calendar' : 'In Google Kalender',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                    onPressed: () async {
+                      final uri =
+                          CalendarIcsService.buildGoogleCalendarUrl(workout);
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('workout_detail_ics_export_button'),
+                    icon: Icon(
+                      Icons.download_outlined,
+                      size: 16,
+                      color: accent,
+                    ),
+                    label: Text(
+                      isEn ? 'Export .ics' : '.ics herunterladen',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                    onPressed: () async {
+                      final ics =
+                          CalendarIcsService.buildIcsForWorkouts([workout]);
+                      final ok = await downloadIcsFile(
+                        filename: 'orbit_${workout.localDate}.ics',
+                        icsContent: ics,
+                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? (isEn
+                                      ? 'Downloaded orbit_${workout.localDate}.ics.'
+                                      : 'orbit_${workout.localDate}.ics heruntergeladen.')
+                                  : (isEn
+                                      ? 'Use "Add to Google Calendar" on mobile.'
+                                      : 'Nutze am Handy direkt „In Google Kalender“.'),
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
 
               const SizedBox(height: 18),
 

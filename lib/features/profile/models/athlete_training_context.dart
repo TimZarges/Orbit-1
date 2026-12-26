@@ -1,0 +1,521 @@
+/// Datei-Header: `lib/features/profile/models/athlete_training_context.dart`
+/// Zweck: Datenmodell für Athleten-Verfügbarkeiten (Mo–So), Trainingsmöglichkeiten
+/// (Rolle, Becken, Bahn, Studio etc.), Wohnort sowie optionalen alternativen Standort
+/// (z. B. Trainingslager/Reise) inkl. DSGVO-sparsamer Kalender-Blocker aus `.ics`-Import.
+/// Architektur-Einordnung: Domänen- & Datenschicht (`lib/features/profile/models/`),
+/// gespeichert unter `users/{uid}.trainingContext` für direkte Coach-Sicht im Kalender.
+library;
+
+import 'package:flutter/material.dart';
+
+/// Bevorzugtes Tageszeitfenster für das Training an einem Wochentag.
+enum AvailabilityTimeSlot {
+  /// Morgens (ca. 05:30–10:00 Uhr).
+  morning('MORNING', 'Morgens', 'Morning'),
+
+  /// Mittags (ca. 11:00–14:30 Uhr).
+  midday('MIDDAY', 'Mittags', 'Midday'),
+
+  /// Abends (ca. 17:00–21:30 Uhr).
+  evening('EVENING', 'Abends', 'Evening'),
+
+  /// Flexibel über den Tag verteilt.
+  flexible('FLEXIBLE', 'Flexibel', 'Flexible');
+
+  /// Stabiler Firestore-Schlüssel.
+  final String code;
+
+  /// Deutsche Bezeichnung.
+  final String labelDe;
+
+  /// Englische Bezeichnung.
+  final String labelEn;
+
+  const AvailabilityTimeSlot(this.code, this.labelDe, this.labelEn);
+
+  /// Liefert die lokalisierte Bezeichnung.
+  String label({required bool isEn}) => isEn ? labelEn : labelDe;
+
+  /// Parst einen Firestore-Code sicher auf ein [AvailabilityTimeSlot].
+  static AvailabilityTimeSlot fromCode(String? raw) {
+    final upper = (raw ?? '').trim().toUpperCase();
+    for (final slot in values) {
+      if (slot.code == upper) return slot;
+    }
+    return AvailabilityTimeSlot.flexible;
+  }
+}
+
+/// Verfügbare Trainingsmöglichkeiten & Infrastruktur eines Athleten.
+enum TrainingFacility {
+  /// Indoor-Rolle / Smart-Trainer (Zwift, MyWhoosh, icTrainer).
+  indoorTrainer(
+    'INDOOR_TRAINER',
+    'Rolle / Smart-Trainer',
+    'Indoor Trainer',
+    Icons.pedal_bike,
+  ),
+
+  /// Rennrad / Zeitfahrrad draußen.
+  roadBike('ROAD_BIKE', 'Rennrad / TT', 'Road / TT Bike', Icons.directions_bike),
+
+  /// Gravelbike oder Mountainbike.
+  gravelMtb('GRAVEL_MTB', 'Gravel / MTB', 'Gravel / MTB', Icons.terrain),
+
+  /// 25-Meter-Schwimmbecken.
+  pool25m('POOL_25M', '25m Becken', '25m Pool', Icons.pool),
+
+  /// 50-Meter-Langbahn.
+  pool50m('POOL_50M', '50m Becken', '50m Pool', Icons.waves),
+
+  /// Freiwasser (See / Meer).
+  openWater('OPEN_WATER', 'Freiwasser', 'Open Water', Icons.water),
+
+  /// 400m Laufbahn / Stadion.
+  runningTrack(
+    'RUNNING_TRACK',
+    '400m Laufbahn',
+    'Running Track',
+    Icons.directions_run,
+  ),
+
+  /// Laufband indoor.
+  treadmill('TREADMILL', 'Laufband', 'Treadmill', Icons.speed),
+
+  /// Fitnessstudio / Kraftraum.
+  gymStrength(
+    'GYM_STRENGTH',
+    'Kraftraum / Studio',
+    'Gym / Strength',
+    Icons.fitness_center,
+  ),
+
+  /// Berge / längere Anstiege in der Umgebung.
+  hillsMountains(
+    'HILLS_MOUNTAINS',
+    'Berge / Anstiege',
+    'Hills / Mountains',
+    Icons.landscape,
+  );
+
+  /// Stabiler Firestore-Schlüssel.
+  final String code;
+
+  /// Deutsche Bezeichnung.
+  final String labelDe;
+
+  /// Englische Bezeichnung.
+  final String labelEn;
+
+  /// Passendes Material-Icon.
+  final IconData icon;
+
+  const TrainingFacility(this.code, this.labelDe, this.labelEn, this.icon);
+
+  /// Liefert die lokalisierte Bezeichnung.
+  String label({required bool isEn}) => isEn ? labelEn : labelDe;
+
+  /// Löst einen Firestore-Code sicher auf ein [TrainingFacility] auf.
+  static TrainingFacility? fromCode(String? raw) {
+    final upper = (raw ?? '').trim().toUpperCase();
+    for (final f in values) {
+      if (f.code == upper) return f;
+    }
+    return null;
+  }
+}
+
+/// Trainingsverfügbarkeit für einen einzelnen Wochentag (`1 = Mo` bis `7 = So`).
+class DayAvailability {
+  /// ISO-Wochentag (`1 = Montag` .. `7 = Sonntag`).
+  final int weekday;
+
+  /// Gibt an, ob an diesem Tag grundsätzlich trainiert werden kann.
+  final bool available;
+
+  /// Maximal verfügbare Trainingszeit in Minuten (0 bei Ruhetag).
+  final int maxMinutes;
+
+  /// Bevorzugtes Tageszeitfenster.
+  final AvailabilityTimeSlot preferredSlot;
+
+  /// Optionale kurze Notiz (z. B. „Vereinsschwimmen 19:00“).
+  final String note;
+
+  /// Aus `.ics`-Import erkannte belegte Zeitfenster (ohne private Termin-Titel).
+  final List<String> busyWindows;
+
+  /// Erstellt eine [DayAvailability].
+  const DayAvailability({
+    required this.weekday,
+    this.available = true,
+    this.maxMinutes = 90,
+    this.preferredSlot = AvailabilityTimeSlot.flexible,
+    this.note = '',
+    this.busyWindows = const [],
+  });
+
+  /// Erstellt eine Kopie mit gezielt geänderten Feldern.
+  DayAvailability copyWith({
+    bool? available,
+    int? maxMinutes,
+    AvailabilityTimeSlot? preferredSlot,
+    String? note,
+    List<String>? busyWindows,
+  }) {
+    return DayAvailability(
+      weekday: weekday,
+      available: available ?? this.available,
+      maxMinutes: maxMinutes ?? this.maxMinutes,
+      preferredSlot: preferredSlot ?? this.preferredSlot,
+      note: note ?? this.note,
+      busyWindows: busyWindows ?? this.busyWindows,
+    );
+  }
+
+  /// Serialisiert die Tagesverfügbarkeit für Firestore.
+  Map<String, dynamic> toMap() {
+    return {
+      'weekday': weekday,
+      'available': available,
+      'maxMinutes': available ? maxMinutes : 0,
+      'preferredSlot': preferredSlot.code,
+      if (note.trim().isNotEmpty) 'note': note.trim(),
+      if (busyWindows.isNotEmpty) 'busyWindows': busyWindows,
+    };
+  }
+
+  /// Deserialisiert eine Tagesverfügbarkeit aus Firestore.
+  factory DayAvailability.fromMap(Map<String, dynamic> map, int fallbackDay) {
+    final day = (map['weekday'] as num?)?.toInt() ?? fallbackDay;
+    final avail = map['available'] as bool? ?? true;
+    final mins = (map['maxMinutes'] as num?)?.toInt() ?? (avail ? 90 : 0);
+    final rawBusy = (map['busyWindows'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .where((s) => s.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    return DayAvailability(
+      weekday: day.clamp(1, 7),
+      available: avail,
+      maxMinutes: mins.clamp(0, 600),
+      preferredSlot:
+          AvailabilityTimeSlot.fromCode(map['preferredSlot'] as String?),
+      note: (map['note'] as String?) ?? '',
+      busyWindows: rawBusy,
+    );
+  }
+}
+
+/// Ortsangabe (Wohnort oder alternativer Trainingsort wie Trainingslager/Reise).
+class TrainingLocationInfo {
+  /// Ortsname / Region (z. B. „München“ oder „Mallorca“).
+  final String city;
+
+  /// Optionale geografische Breite (nur nach explizitem Ortungs-Opt-in).
+  final double? lat;
+
+  /// Optionale geografische Länge (nur nach explizitem Ortungs-Opt-in).
+  final double? lng;
+
+  /// Optionaler Starttag für alternativen Ort (`yyyy-MM-dd`).
+  final String? fromDateIso;
+
+  /// Optionaler Endtag für alternativen Ort (`yyyy-MM-dd`).
+  final String? toDateIso;
+
+  /// Erstellt eine [TrainingLocationInfo].
+  const TrainingLocationInfo({
+    this.city = '',
+    this.lat,
+    this.lng,
+    this.fromDateIso,
+    this.toDateIso,
+  });
+
+  /// Gibt `true` zurück, wenn entweder Ortsname oder Koordinaten vorhanden sind.
+  bool get hasValue => city.trim().isNotEmpty || (lat != null && lng != null);
+
+  /// Formatiert den Ort kompakt inkl. optionaler Koordinaten-Kurzform.
+  String displayLabel({bool includeDates = false}) {
+    final base = city.trim().isNotEmpty
+        ? city.trim()
+        : (lat != null && lng != null
+            ? '${lat!.toStringAsFixed(2)}° N, ${lng!.toStringAsFixed(2)}° E'
+            : '');
+    if (!includeDates || base.isEmpty) return base;
+    if (fromDateIso != null &&
+        fromDateIso!.isNotEmpty &&
+        toDateIso != null &&
+        toDateIso!.isNotEmpty) {
+      return '$base (${_fmtDdMmYy(fromDateIso!)}–${_fmtDdMmYy(toDateIso!)})';
+    }
+    return base;
+  }
+
+  /// Wandelt `yyyy-MM-dd` in `dd.mm.yy` um.
+  static String _fmtDdMmYy(String iso) {
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return iso;
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final y = (dt.year % 100).toString().padLeft(2, '0');
+    return '$d.$m.$y';
+  }
+
+  /// Erstellt eine Kopie mit gezielt aktualisierten Feldern.
+  TrainingLocationInfo copyWith({
+    String? city,
+    double? lat,
+    double? lng,
+    bool clearCoordinates = false,
+    String? fromDateIso,
+    String? toDateIso,
+  }) {
+    return TrainingLocationInfo(
+      city: city ?? this.city,
+      lat: clearCoordinates ? null : (lat ?? this.lat),
+      lng: clearCoordinates ? null : (lng ?? this.lng),
+      fromDateIso: fromDateIso ?? this.fromDateIso,
+      toDateIso: toDateIso ?? this.toDateIso,
+    );
+  }
+
+  /// Serialisiert die Ortsangabe für Firestore.
+  Map<String, dynamic> toMap() {
+    return {
+      if (city.trim().isNotEmpty) 'city': city.trim(),
+      if (lat != null) 'lat': lat,
+      if (lng != null) 'lng': lng,
+      if (fromDateIso != null && fromDateIso!.isNotEmpty)
+        'fromDateIso': fromDateIso,
+      if (toDateIso != null && toDateIso!.isNotEmpty) 'toDateIso': toDateIso,
+    };
+  }
+
+  /// Deserialisiert eine Ortsangabe aus Firestore.
+  factory TrainingLocationInfo.fromMap(Map<String, dynamic>? map) {
+    if (map == null) return const TrainingLocationInfo();
+    return TrainingLocationInfo(
+      city: (map['city'] as String?) ?? '',
+      lat: (map['lat'] as num?)?.toDouble(),
+      lng: (map['lng'] as num?)?.toDouble(),
+      fromDateIso: map['fromDateIso'] as String?,
+      toDateIso: map['toDateIso'] as String?,
+    );
+  }
+}
+
+/// Vollständiger Planungskontext eines Athleten (`users/{uid}.trainingContext`).
+///
+/// Was: Bündelt Wochentags-Verfügbarkeiten (Mo–So), Trainingsmöglichkeiten,
+/// Wohnort/alternativen Standort sowie Zeitpunkt des letzten `.ics`-Imports.
+/// Warum: Ermöglicht Trainern eine realistische, lebensnahe Trainingsplanung
+/// ohne externe Kalender-Vollzugriffe und strikt datensparsam (DSGVO).
+class AthleteTrainingContext {
+  /// Verfügbarkeiten je Wochentag (`1 = Mo` .. `7 = So`).
+  final Map<int, DayAvailability> weeklyAvailability;
+
+  /// Ausgewählte Trainingsmöglichkeiten (z. B. Rolle, 25m-Becken, Laufbahn).
+  final List<TrainingFacility> facilities;
+
+  /// Optionale Zusatzhinweise zu Equipment, Vereinszeiten oder Besonderheiten.
+  final String equipmentNotes;
+
+  /// Regulärer Wohnort des Athleten.
+  final TrainingLocationInfo homeLocation;
+
+  /// Optionaler alternativer Aufenthaltsort (z. B. Trainingslager, Urlaub, Dienstreise).
+  final TrainingLocationInfo alternativeLocation;
+
+  /// Gibt an, ob aktuell der alternative Ort anstelle des Wohnorts gilt.
+  final bool useAlternativeLocation;
+
+  /// Optionaler ISO-Zeitstempel des letzten lokalen `.ics`-Kalenderimports.
+  final String? icsImportedAtIso;
+
+  /// Erstellt einen [AthleteTrainingContext].
+  const AthleteTrainingContext({
+    required this.weeklyAvailability,
+    this.facilities = const [],
+    this.equipmentNotes = '',
+    this.homeLocation = const TrainingLocationInfo(),
+    this.alternativeLocation = const TrainingLocationInfo(),
+    this.useAlternativeLocation = false,
+    this.icsImportedAtIso,
+  });
+
+  /// Erstellt sinnvolle Standard-Verfügbarkeiten (Mo–Fr 60–90 min, Sa/So 120–180 min).
+  factory AthleteTrainingContext.defaults() {
+    return const AthleteTrainingContext(
+      weeklyAvailability: {
+        1: DayAvailability(
+          weekday: 1,
+          available: true,
+          maxMinutes: 60,
+          preferredSlot: AvailabilityTimeSlot.evening,
+        ),
+        2: DayAvailability(
+          weekday: 2,
+          available: true,
+          maxMinutes: 90,
+          preferredSlot: AvailabilityTimeSlot.evening,
+        ),
+        3: DayAvailability(
+          weekday: 3,
+          available: true,
+          maxMinutes: 90,
+          preferredSlot: AvailabilityTimeSlot.evening,
+        ),
+        4: DayAvailability(
+          weekday: 4,
+          available: true,
+          maxMinutes: 90,
+          preferredSlot: AvailabilityTimeSlot.evening,
+        ),
+        5: DayAvailability(
+          weekday: 5,
+          available: true,
+          maxMinutes: 60,
+          preferredSlot: AvailabilityTimeSlot.evening,
+        ),
+        6: DayAvailability(
+          weekday: 6,
+          available: true,
+          maxMinutes: 180,
+          preferredSlot: AvailabilityTimeSlot.morning,
+        ),
+        7: DayAvailability(
+          weekday: 7,
+          available: true,
+          maxMinutes: 150,
+          preferredSlot: AvailabilityTimeSlot.morning,
+        ),
+      },
+    );
+  }
+
+  /// Liefert die aktuelle aktive Ortsbezeichnung (alternativer Ort bevorzugt, wenn aktiv).
+  String activeLocationLabel({required bool isEn}) {
+    if (useAlternativeLocation && alternativeLocation.hasValue) {
+      final label = alternativeLocation.displayLabel(includeDates: true);
+      return isEn ? '$label (Away)' : '$label (Alternativ)';
+    }
+    if (homeLocation.hasValue) {
+      return homeLocation.displayLabel();
+    }
+    return '';
+  }
+
+  /// Summiert die insgesamt verfügbare Wochen-Trainingszeit in Minuten.
+  int get totalWeeklyAvailableMinutes {
+    var sum = 0;
+    for (final day in weeklyAvailability.values) {
+      if (day.available) sum += day.maxMinutes;
+    }
+    return sum;
+  }
+
+  /// Liefert die Verfügbarkeit für einen Wochentag (`1..7`).
+  DayAvailability availabilityForWeekday(int weekday) {
+    return weeklyAvailability[weekday] ?? DayAvailability(weekday: weekday);
+  }
+
+  /// Prüft, ob überhaupt Planungskontext gepflegt wurde.
+  bool get hasAnyConfiguredData =>
+      facilities.isNotEmpty ||
+      equipmentNotes.trim().isNotEmpty ||
+      homeLocation.hasValue ||
+      alternativeLocation.hasValue ||
+      weeklyAvailability.isNotEmpty;
+
+  /// Erstellt eine Kopie mit gezielt aktualisierten Feldern.
+  AthleteTrainingContext copyWith({
+    Map<int, DayAvailability>? weeklyAvailability,
+    List<TrainingFacility>? facilities,
+    String? equipmentNotes,
+    TrainingLocationInfo? homeLocation,
+    TrainingLocationInfo? alternativeLocation,
+    bool? useAlternativeLocation,
+    String? icsImportedAtIso,
+  }) {
+    return AthleteTrainingContext(
+      weeklyAvailability: weeklyAvailability ?? this.weeklyAvailability,
+      facilities: facilities ?? this.facilities,
+      equipmentNotes: equipmentNotes ?? this.equipmentNotes,
+      homeLocation: homeLocation ?? this.homeLocation,
+      alternativeLocation: alternativeLocation ?? this.alternativeLocation,
+      useAlternativeLocation:
+          useAlternativeLocation ?? this.useAlternativeLocation,
+      icsImportedAtIso: icsImportedAtIso ?? this.icsImportedAtIso,
+    );
+  }
+
+  /// Serialisiert den Planungskontext für Firestore (`users/{uid}.trainingContext`).
+  Map<String, dynamic> toMap() {
+    final availMap = <String, dynamic>{};
+    for (int d = 1; d <= 7; d++) {
+      final entry = availabilityForWeekday(d);
+      availMap['$d'] = entry.toMap();
+    }
+    return {
+      'weeklyAvailability': availMap,
+      'facilities': facilities.map((f) => f.code).toList(),
+      if (equipmentNotes.trim().isNotEmpty)
+        'equipmentNotes': equipmentNotes.trim(),
+      'homeLocation': homeLocation.toMap(),
+      'alternativeLocation': alternativeLocation.toMap(),
+      'useAlternativeLocation': useAlternativeLocation,
+      if (icsImportedAtIso != null) 'icsImportedAtIso': icsImportedAtIso,
+    };
+  }
+
+  /// Deserialisiert den Planungskontext fehlertolerant aus Firestore.
+  factory AthleteTrainingContext.fromMap(Map<String, dynamic>? map) {
+    if (map == null || map.isEmpty) {
+      return AthleteTrainingContext.defaults();
+    }
+    final defaults = AthleteTrainingContext.defaults();
+    final rawAvail = map['weeklyAvailability'] as Map<String, dynamic>?;
+    final parsedAvail = <int, DayAvailability>{
+      for (int d = 1; d <= 7; d++) d: defaults.availabilityForWeekday(d),
+    };
+    if (rawAvail != null) {
+      for (final entry in rawAvail.entries) {
+        final dayInt = int.tryParse(entry.key);
+        if (dayInt != null &&
+            dayInt >= 1 &&
+            dayInt <= 7 &&
+            entry.value is Map<String, dynamic>) {
+          parsedAvail[dayInt] = DayAvailability.fromMap(
+            entry.value as Map<String, dynamic>,
+            dayInt,
+          );
+        }
+      }
+    }
+
+    final rawFacilities = map['facilities'] as List<dynamic>? ?? const [];
+    final parsedFacilities = <TrainingFacility>[];
+    for (final raw in rawFacilities) {
+      final f = TrainingFacility.fromCode(raw?.toString());
+      if (f != null && !parsedFacilities.contains(f)) {
+        parsedFacilities.add(f);
+      }
+    }
+
+    return AthleteTrainingContext(
+      weeklyAvailability: parsedAvail,
+      facilities: parsedFacilities,
+      equipmentNotes: (map['equipmentNotes'] as String?) ?? '',
+      homeLocation: TrainingLocationInfo.fromMap(
+        map['homeLocation'] as Map<String, dynamic>?,
+      ),
+      alternativeLocation: TrainingLocationInfo.fromMap(
+        map['alternativeLocation'] as Map<String, dynamic>?,
+      ),
+      useAlternativeLocation: map['useAlternativeLocation'] as bool? ?? false,
+      icsImportedAtIso: map['icsImportedAtIso'] as String?,
+    );
+  }
+}

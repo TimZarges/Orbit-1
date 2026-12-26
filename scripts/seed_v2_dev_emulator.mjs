@@ -230,6 +230,32 @@ async function main() {
         restingHrBpm: 46,
         maxHrBpm: 192,
       },
+      trainingContext: {
+        weeklyAvailability: {
+          "1": { weekday: 1, available: true, maxMinutes: 60, preferredSlot: "EVENING" },
+          "2": { weekday: 2, available: true, maxMinutes: 90, preferredSlot: "EVENING" },
+          "3": { weekday: 3, available: true, maxMinutes: 90, preferredSlot: "MORNING" },
+          "4": { weekday: 4, available: true, maxMinutes: 90, preferredSlot: "EVENING" },
+          "5": { weekday: 5, available: false, maxMinutes: 0, preferredSlot: "FLEXIBLE" },
+          "6": { weekday: 6, available: true, maxMinutes: 180, preferredSlot: "MORNING" },
+          "7": { weekday: 7, available: true, maxMinutes: 150, preferredSlot: "MORNING" },
+        },
+        facilities: [
+          "INDOOR_TRAINER",
+          "ROAD_BIKE",
+          "POOL_25M",
+          "RUNNING_TRACK",
+          "HILLS_MOUNTAINS",
+        ],
+        equipmentNotes: "Powermeter am Rennrad, Vereinsschwimmen Di/Do 19:00",
+        homeLocation: { city: "München", lat: 48.1351, lng: 11.5820 },
+        alternativeLocation: {
+          city: "Mallorca",
+          fromDateIso: "2027-03-01",
+          toDateIso: "2027-03-14",
+        },
+        useAlternativeLocation: false,
+      },
       thresholds: {
         restingHrBpm: 46,
         maxHrBpm: 192,

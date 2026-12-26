@@ -1,5 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../activities/providers/activities_provider.dart';
+import '../../profile/models/athlete_training_context.dart';
 import '../models/planned_workout.dart';
 import '../repositories/planned_workout_repository.dart';
 
@@ -135,6 +139,31 @@ final weekSummaryProvider =
     completedWorkoutsCount: workouts.where((w) => w.isCompleted).length,
     totalPlannedWorkoutsCount: workouts.length,
   );
+});
+
+/// Liefert den gepflegten Planungskontext (`trainingContext`: Verfügbarkeiten,
+/// Trainingsmöglichkeiten & Standort) eines Athleten reaktiv aus Firestore.
+/// Gibt `null` zurück, wenn Firebase nicht initialisiert ist oder noch kein Kontext vorliegt.
+final athleteTrainingContextProvider =
+    StreamProvider.family<AthleteTrainingContext?, String>((ref, athleteId) {
+  if (Firebase.apps.isEmpty) {
+    return Stream.value(null);
+  }
+  final resolvedUid = athleteId == 'me'
+      ? (FirebaseAuth.instance.currentUser?.uid ?? '')
+      : athleteId;
+  if (resolvedUid.isEmpty) {
+    return Stream.value(null);
+  }
+  return FirebaseFirestore.instance
+      .collection('users')
+      .doc(resolvedUid)
+      .snapshots()
+      .map((snap) {
+    final raw = snap.data()?['trainingContext'];
+    if (raw is! Map<String, dynamic> || raw.isEmpty) return null;
+    return AthleteTrainingContext.fromMap(raw);
+  });
 });
 
 class WeekSummary {

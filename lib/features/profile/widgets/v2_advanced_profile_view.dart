@@ -24,6 +24,8 @@ import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/advanced_profile_data.dart';
+import '../models/athlete_training_context.dart';
+import 'v2_training_context_card.dart';
 
 /// V2.0.0-Ansicht „Profil Fortgeschritten“ für Athleten und Coaches.
 ///
@@ -85,6 +87,7 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
   DateTime? _swimThresholdMeasuredAt;
   DateTime? _ftpMeasuredAt;
   Map<PrDistance, PersonalBestEntry> _personalBests = {};
+  AthleteTrainingContext _trainingContext = AthleteTrainingContext.defaults();
 
   bool _isSaving = false;
   bool _isLoading = false;
@@ -159,6 +162,9 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
     _ftpMeasuredAt = data.ftpMeasuredAt;
     _personalBests = Map<PrDistance, PersonalBestEntry>.from(
       data.personalBests,
+    );
+    _trainingContext = AthleteTrainingContext.fromMap(
+      userDoc['trainingContext'] as Map<String, dynamic>?,
     );
   }
 
@@ -245,7 +251,10 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
         ),
       );
 
-      final payload = model.toFirestorePayload();
+      final payload = <String, dynamic>{
+        ...model.toFirestorePayload(),
+        'trainingContext': _trainingContext.toMap(),
+      };
 
       if (widget.onSaveOverride != null) {
         await widget.onSaveOverride!(payload);
@@ -639,6 +648,16 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                   ),
                                 ),
                             ],
+                          ),
+                          const SizedBox(height: 16),
+
+                          // 3b. Verfügbarkeiten, Trainingsmöglichkeiten, Standort & .ics-Kalenderimport
+                          V2TrainingContextCard(
+                            initialContext: _trainingContext,
+                            readOnly: widget.readOnly,
+                            isEn: isEn,
+                            onChanged: (next) =>
+                                setState(() => _trainingContext = next),
                           ),
                           const SizedBox(height: 20),
 
