@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../activities/widgets/activity_gpx_or_pictogram_badge.dart';
 import '../models/chat_message.dart';
 
 /// Einzelne Chat-Nachrichtenblase mit optional eingebetteter Einheits-Karte.
@@ -343,77 +344,100 @@ class ChatBubble extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: sportColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    _getSportIcon(share.sport),
-                    size: 16,
-                    color: sportColor,
-                  ),
-                ),
-                const SizedBox(width: 8),
+                // Linke Kachelseite: Sportart-Icon, Titel, Datum & Kernmetriken
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        share.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.title.copyWith(
-                          fontSize: 13.5,
-                          color: primaryText,
-                        ),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: sportColor.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              _getSportIcon(share.sport),
+                              size: 16,
+                              color: sportColor,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  share.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.title.copyWith(
+                                    fontSize: 13.5,
+                                    color: primaryText,
+                                  ),
+                                ),
+                                Text(
+                                  '${_localizeSport(share.sport, isEn: isEn)} · ${share.formattedDateDdMmYy}',
+                                  style: AppTypography.label.copyWith(
+                                    fontSize: 11,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '${_localizeSport(share.sport, isEn: isEn)} · ${share.formattedDateDdMmYy}',
-                        style: AppTypography.label.copyWith(
-                          fontSize: 11,
-                          color: secondaryText,
-                        ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        children: [
+                          _StatItem(
+                            label: isEn ? 'Duration' : 'Dauer',
+                            value: share.formattedDuration,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                          ),
+                          if (share.distanceM > 0)
+                            _StatItem(
+                              label: isEn ? 'Distance' : 'Distanz',
+                              value: share.formattedDistance,
+                              primaryText: primaryText,
+                              secondaryText: secondaryText,
+                            ),
+                          if (share.avgPowerW != null && share.avgPowerW! > 0)
+                            _StatItem(
+                              label: isEn ? 'Avg Power' : 'Ø Leistung',
+                              value: '${share.avgPowerW!.round()} W',
+                              primaryText: primaryText,
+                              secondaryText: secondaryText,
+                            ),
+                          if (share.avgHr != null && share.avgHr! > 0)
+                            _StatItem(
+                              label: isEn ? 'Avg HR' : 'Ø Puls',
+                              value: '${share.avgHr!.round()} bpm',
+                              primaryText: primaryText,
+                              secondaryText: secondaryText,
+                            ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              children: [
-                _StatItem(
-                  label: isEn ? 'Duration' : 'Dauer',
-                  value: share.formattedDuration,
-                  primaryText: primaryText,
-                  secondaryText: secondaryText,
+                const SizedBox(width: 10),
+
+                // Rechte Kachelseite (COROS-Stil): Freigestellte GPX-Spur oder Sport-Piktogramm
+                ActivityGpxOrPictogramBadge(
+                  sport: share.sport,
+                  gpxPreviewPoints: share.gpxPreviewPoints,
+                  width: 74,
+                  height: 60,
+                  keySuffix: 'chat_${share.activityId}',
                 ),
-                if (share.distanceM > 0)
-                  _StatItem(
-                    label: isEn ? 'Distance' : 'Distanz',
-                    value: share.formattedDistance,
-                    primaryText: primaryText,
-                    secondaryText: secondaryText,
-                  ),
-                if (share.avgPowerW != null && share.avgPowerW! > 0)
-                  _StatItem(
-                    label: isEn ? 'Avg Power' : 'Ø Leistung',
-                    value: '${share.avgPowerW!.round()} W',
-                    primaryText: primaryText,
-                    secondaryText: secondaryText,
-                  ),
-                if (share.avgHr != null && share.avgHr! > 0)
-                  _StatItem(
-                    label: isEn ? 'Avg HR' : 'Ø Puls',
-                    value: '${share.avgHr!.round()} bpm',
-                    primaryText: primaryText,
-                    secondaryText: secondaryText,
-                  ),
               ],
             ),
             const SizedBox(height: 8),

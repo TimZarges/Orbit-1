@@ -847,6 +847,8 @@ class _V2ActivityDetailCockpitScreenState
                           distanceM: widget.activity.distanceM,
                           avgPowerW: widget.activity.summary?.avgPowerW,
                           avgHr: widget.activity.summary?.avgHr,
+                          gpxPreviewPoints: widget.activity.gpxPreviewPoints ??
+                              _extractStreamGpxPreview(stream.points),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -856,6 +858,18 @@ class _V2ActivityDetailCockpitScreenState
               ),
             ),
     );
+  }
+
+  /// Extrahiert eine kompakte GPX-Vorschau (max. 48 Punkte) aus dem 1-Hz-Stream.
+  List<GpxPreviewPoint>? _extractStreamGpxPreview(
+    List<ActivityStreamPoint> points,
+  ) {
+    final gps = points
+        .where((p) => p.lat != null && p.lng != null)
+        .map((p) => GpxPreviewPoint(lat: p.lat!, lng: p.lng!))
+        .toList(growable: false);
+    if (gps.length < 2) return null;
+    return GpxPreviewPoint.downsample(gps, maxPoints: 48);
   }
 
   /// Liefert das passende Sportart-Icon.

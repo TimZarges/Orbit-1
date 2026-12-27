@@ -1023,6 +1023,33 @@ export async function parseActivityAndSave(
     )
   );
 
+  // 2b. Kompakte GPX-Vorschau (max. 48 Punkte) für COROS-artige Kachel-Vorschauen extrahieren
+  const validGps: { lat: number; lng: number }[] = [];
+  const latArr = parsed.streams.positionLat || [];
+  const lngArr = parsed.streams.positionLng || [];
+  const gpsLen = Math.min(latArr.length, lngArr.length);
+  for (let i = 0; i < gpsLen; i++) {
+    const la = latArr[i];
+    const ln = lngArr[i];
+    if (typeof la === "number" && typeof ln === "number" && Number.isFinite(la) && Number.isFinite(ln)) {
+      validGps.push({ lat: Number(la.toFixed(5)), lng: Number(ln.toFixed(5)) });
+    }
+  }
+  let gpxPreviewPoints: { lat: number; lng: number }[] | undefined;
+  if (validGps.length >= 2) {
+    const maxPreview = 48;
+    if (validGps.length <= maxPreview) {
+      gpxPreviewPoints = validGps;
+    } else {
+      gpxPreviewPoints = [];
+      const step = (validGps.length - 1) / (maxPreview - 1);
+      for (let i = 0; i < maxPreview; i++) {
+        const idx = Math.min(validGps.length - 1, Math.round(i * step));
+        gpxPreviewPoints.push(validGps[idx]);
+      }
+    }
+  }
+
   // 3. Aktivitäts-Dokument in Firestore anlegen/aktualisieren
   const activityData: Record<string, any> = {
     athleteId: uid,
@@ -1045,6 +1072,7 @@ export async function parseActivityAndSave(
     laps: cleanLaps,
     streamsPath,
     rawFilePath,
+    ...(gpxPreviewPoints ? { gpxPreviewPoints } : {}),
     metricsVersion: null,
     createdAt: FieldValue.serverTimestamp(),
     processing: { state: "READY" },

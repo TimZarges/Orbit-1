@@ -26,6 +26,14 @@
 
 ## Einträge
 
+### [V2.0.0 COROS-Stil Kachel-Vorschau — Freigestellte GPX-Spur & Sportart-Piktogramm] · RISIKO-NIEDRIG
+- **Branch / Basis:** `main` (`release/v1.0.0` unverändert auf `e30bc84`, **kein** `firebase deploy` auf `orbit-app-mvp`)
+- **Umsetzung:**
+  - **Neues Widget (`lib/features/activities/widgets/activity_gpx_or_pictogram_badge.dart`):** Rendert rechts auf jeder Aktivitäts-Kachel eine **freigestellte GPX-Spur** (ohne Kachel-Box oder Kartenhintergrund) in Logo-Volt (`#CDFB17`) mit dunklem Kontrast-Halo sowie Start- (grün) und Ziel-Punkt, sobald die Aktivität GPX-Daten enthält; ohne GPS (Indoor/Laufband/Becken/Kraft) erscheint an derselben Position ein klares Sportart-Piktogramm.
+  - **Datenfluss & Parser (`activity.dart`, `chat_message.dart`, `functions/src/import/activityParser.ts`, `scripts/seed_v2_dev_emulator.mjs`):** Kompakte `gpxPreviewPoints` (max. 48 gleichmäßig reduzierte `{lat, lng}`-Punkte, ohne verschachtelte Arrays für Firestore) werden beim `.FIT`/`.GPX`/`.TCX`-Import, im Dev-Seed und beim Teilen im Chat automatisch mitgespeichert.
+  - **Überall eingebunden:** 1:1-Chat-Karten (`chat_bubble.dart`), Chat-Anhang-Vorschau (`chat_input_bar.dart`), Aktivitäts-Auswahl-Sheet (`activity_share_picker_sheet.dart`), Einheits-Teilen aus den Trainingsdetails (`v2_activity_detail_cockpit_screen.dart`) sowie alle Heute-, Home- und Kalender-Karten (Woche, Monat, Liste) über `TrainingPreviewCard` (`home_recent_activity_card.dart`, hinter `isV2Enabled` gekapselt — V1.0.3 bleibt unverändert).
+- **Nachweise:** `bash scripts/check_phase_ready.sh` (`0 Errors / 0 Warnings / 0 Infos`, `100 %` deutsche Kommentare, `349/349` Flutter-Tests bestanden), `npm --prefix functions test` (`16/16` Suiten, `166/166` Tests, `EXPORTS_COUNT=43`), GitHub Actions CI `success`.
+
 ### [V2.0.0 Strukturelle Nacharbeit — GPX-Topografie-Karte (`flutter_map`) & 2-Spalten-Desktop-Studio Workout Builder] · RISIKO-MITTEL
 - **Branch / Basis:** `main` (`release/v1.0.0` unverändert auf `e30bc84`, **kein** `firebase deploy` auf `orbit-app-mvp`)
 - **Umgesetzte Kern-Pakete:**

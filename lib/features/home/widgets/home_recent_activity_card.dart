@@ -16,6 +16,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
 import '../../activities/models/activity.dart';
 import '../../activities/services/fit_download_service.dart';
+import '../../activities/widgets/activity_gpx_or_pictogram_badge.dart';
 import '../../onboarding/widgets/triathlon_combined_icon.dart';
 import '../../settings/providers/settings_provider.dart';
 
@@ -194,74 +195,107 @@ class TrainingPreviewCard extends ConsumerWidget {
               ),
               const SizedBox(width: 12),
 
-              // Rechte Spalte (~32 % Breite): Direkter .FIT-Download-Button
+              // Rechte Spalte (~32 % Breite):
+              // - Ab V2.0.0: Freigestellte GPX-Spur (COROS-Stil) oder Sportart-Piktogramm
+              //   plus kompakter .FIT-Download-Button darunter.
+              // - In V1.0.0: unverändert direkter .FIT-Download-Button.
               Expanded(
                 flex: 32,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Tooltip(
-                    message: AppStrings.fitDownloadAction(lang: lang),
-                    child: Material(
-                      color: isDark ? AppColors.volt : AppColors.navy,
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        key: Key('fit_download_button_${activity.id}'),
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: isDownloading
-                            ? null
-                            : (onDownloadFit ??
-                                () => _handleFitDownload(
-                                      context,
-                                      ref,
-                                      lang: lang,
-                                    )),
-                        child: Container(
-                          constraints: const BoxConstraints(
-                            minHeight: 46,
-                            minWidth: 82,
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (isDownloading)
-                                SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: isDark
-                                        ? AppColors.navy
-                                        : AppColors.white,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (isV2Enabled) ...[
+                      ActivityGpxOrPictogramBadge(
+                        sport: activity.sport,
+                        gpxPreviewPoints: activity.gpxPreviewPoints,
+                        width: 82,
+                        height: 62,
+                        keySuffix: 'card_${activity.id}',
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Tooltip(
+                      message: AppStrings.fitDownloadAction(lang: lang),
+                      child: Material(
+                        color: isV2Enabled
+                            ? AppColors.subtleSurface(isDark: isDark)
+                            : (isDark ? AppColors.volt : AppColors.navy),
+                        borderRadius: BorderRadius.circular(isV2Enabled ? 10 : 12),
+                        child: InkWell(
+                          key: Key('fit_download_button_${activity.id}'),
+                          borderRadius:
+                              BorderRadius.circular(isV2Enabled ? 10 : 12),
+                          onTap: isDownloading
+                              ? null
+                              : (onDownloadFit ??
+                                  () => _handleFitDownload(
+                                        context,
+                                        ref,
+                                        lang: lang,
+                                      )),
+                          child: Container(
+                            constraints: BoxConstraints(
+                              minHeight: isV2Enabled ? 30 : 46,
+                              minWidth: isV2Enabled ? 64 : 82,
+                            ),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isV2Enabled ? 8 : 12,
+                              vertical: isV2Enabled ? 5 : 10,
+                            ),
+                            decoration: isV2Enabled
+                                ? BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: borderColor),
+                                  )
+                                : null,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (isDownloading)
+                                  SizedBox(
+                                    width: isV2Enabled ? 13 : 16,
+                                    height: isV2Enabled ? 13 : 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: isV2Enabled
+                                          ? primaryTextColor
+                                          : (isDark
+                                              ? AppColors.navy
+                                              : AppColors.white),
+                                    ),
+                                  )
+                                else
+                                  Icon(
+                                    Icons.download_rounded,
+                                    size: isV2Enabled ? 14 : 18,
+                                    color: isV2Enabled
+                                        ? secondaryTextColor
+                                        : (isDark
+                                            ? AppColors.navy
+                                            : AppColors.white),
                                   ),
-                                )
-                              else
-                                Icon(
-                                  Icons.download_rounded,
-                                  size: 18,
-                                  color:
-                                      isDark ? AppColors.navy : AppColors.white,
+                                const SizedBox(width: 4),
+                                Text(
+                                  '.FIT',
+                                  style: TextStyle(
+                                    fontSize: isV2Enabled ? 11 : 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: isV2Enabled
+                                        ? primaryTextColor
+                                        : (isDark
+                                            ? AppColors.navy
+                                            : AppColors.white),
+                                  ),
                                 ),
-                              const SizedBox(width: 5),
-                              Text(
-                                '.FIT',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color:
-                                      isDark ? AppColors.navy : AppColors.white,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ],

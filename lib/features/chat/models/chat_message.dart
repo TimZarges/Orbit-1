@@ -6,6 +6,7 @@
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../activities/models/activity.dart';
 
 /// Unterstützte Nachrichtentypen im 1:1-Coach-Athleten-Chat.
 enum MessageType {
@@ -88,6 +89,12 @@ class ActivityShareSnapshot {
   /// Optionaler ORBIT-Score / Belastungswert.
   final double? orbitScore;
 
+  /// Optionale reduzierte GPX-Spur für die freigestellte Strecken-Vorschau im Chat.
+  final List<GpxPreviewPoint>? gpxPreviewPoints;
+
+  /// Liefert `true`, wenn der Snapshot eine gültige GPX-Spur (>= 2 Punkte) enthält.
+  bool get hasGpxTrack => (gpxPreviewPoints?.length ?? 0) >= 2;
+
   /// Erstellt eine [ActivityShareSnapshot].
   const ActivityShareSnapshot({
     required this.activityId,
@@ -99,6 +106,7 @@ class ActivityShareSnapshot {
     this.avgPowerW,
     this.avgHr,
     this.orbitScore,
+    this.gpxPreviewPoints,
   });
 
   /// Erzeugt eine [ActivityShareSnapshot] aus einer Firestore-Map.
@@ -113,11 +121,18 @@ class ActivityShareSnapshot {
       avgPowerW: (map['avgPowerW'] as num?)?.toDouble(),
       avgHr: (map['avgHr'] as num?)?.toDouble(),
       orbitScore: (map['orbitScore'] as num?)?.toDouble(),
+      gpxPreviewPoints: GpxPreviewPoint.parseList(map['gpxPreviewPoints']),
     );
   }
 
   /// Konvertiert den Snapshot in eine Firestore-kompatible Map.
   Map<String, dynamic> toMap() {
+    final compactPreview = gpxPreviewPoints != null &&
+            gpxPreviewPoints!.length >= 2
+        ? GpxPreviewPoint.downsample(gpxPreviewPoints!, maxPoints: 48)
+            .map((p) => p.toMap())
+            .toList(growable: false)
+        : null;
     return {
       'activityId': activityId,
       'title': title,
@@ -128,6 +143,7 @@ class ActivityShareSnapshot {
       if (avgPowerW != null) 'avgPowerW': avgPowerW,
       if (avgHr != null) 'avgHr': avgHr,
       if (orbitScore != null) 'orbitScore': orbitScore,
+      if (compactPreview != null) 'gpxPreviewPoints': compactPreview,
     };
   }
 

@@ -118,11 +118,38 @@ async function saveDemoStream(bucket, athleteUid, activityId, durationSec, optio
     speed.push(options.baseSpeedMps ? Number((options.baseSpeedMps + Math.sin(i / 30) * 0.25).toFixed(2)) : null);
     // Optional fehlende Höhe demonstrieren (GAP darf niemals normale Pace einsetzen!)
     altitude.push(options.noAltitude ? null : Number((115 + Math.sin(i / 90) * 24 + i * 0.015).toFixed(1)));
-    // Realistische geschlossene GPX-Runde in Frankfurt (sichtbar als #CDFB17-Spur)
-    const angle = (i / Math.max(1, durationSec)) * Math.PI * 2;
-    positionLat.push(options.noGps ? null : Number((50.1109 + Math.sin(angle) * 0.012).toFixed(6)));
-    positionLng.push(options.noGps ? null : Number((8.6821 + Math.cos(angle) * 0.018).toFixed(6)));
+    // Realistische, erkennbare GPX-Runde in Frankfurt (je nach Aktivität leicht variiert)
+    const t = i / Math.max(1, durationSec - 1);
+    const angle = t * Math.PI * 2;
+    if (options.noGps) {
+      positionLat.push(null);
+      positionLng.push(null);
+    } else if (options.routeShape === "figure") {
+      positionLat.push(Number((50.1109 + Math.sin(angle) * 0.015 + Math.sin(angle * 2) * 0.004).toFixed(6)));
+      positionLng.push(Number((8.6821 + Math.cos(angle) * 0.022 + Math.sin(angle * 3) * 0.003).toFixed(6)));
+    } else if (options.routeShape === "river") {
+      positionLat.push(Number((50.1065 + Math.sin(angle) * 0.006 + Math.cos(angle * 2) * 0.003).toFixed(6)));
+      positionLng.push(Number((8.6750 + Math.cos(angle) * 0.018).toFixed(6)));
+    } else {
+      positionLat.push(Number((50.1109 + Math.sin(angle) * 0.012).toFixed(6)));
+      positionLng.push(Number((8.6821 + Math.cos(angle) * 0.018).toFixed(6)));
+    }
     emptyNulls.push(null);
+  }
+
+  // Kompakte GPX-Vorschau (max. 48 Punkte) für COROS-artige Kachel-Vorschauen
+  let gpxPreviewPoints = null;
+  if (!options.noGps && positionLat.length >= 2) {
+    const maxPts = 48;
+    const step = (positionLat.length - 1) / (maxPts - 1);
+    gpxPreviewPoints = [];
+    for (let k = 0; k < maxPts; k++) {
+      const idx = Math.min(positionLat.length - 1, Math.round(k * step));
+      gpxPreviewPoints.push({
+        lat: Number(positionLat[idx].toFixed(5)),
+        lng: Number(positionLng[idx].toFixed(5)),
+      });
+    }
   }
 
   const streamObj = {
@@ -151,7 +178,7 @@ async function saveDemoStream(bucket, athleteUid, activityId, durationSec, optio
     contentType: "application/gzip",
     metadata: { contentEncoding: "gzip" },
   });
-  return streamsPath;
+  return { streamsPath, gpxPreviewPoints };
 }
 
 /**
@@ -438,7 +465,7 @@ async function main() {
         { lapIndex: 5, startSec: 2400, durationSec: 600, distanceM: 6200, avgHr: 174, avgWatts: 296, avgCadence: 90, avgSpeedMps: 10.33 },
         { lapIndex: 6, startSec: 3000, durationSec: 600, distanceM: 6400, avgHr: 135, avgWatts: 172, avgCadence: 87, avgSpeedMps: 8.2 },
       ],
-      streamOpts: { baseHr: 158, basePowerW: 255, baseCadence: 89, baseSpeedMps: 9.5, hrDropoutRatio: 0 },
+      streamOpts: { baseHr: 158, basePowerW: 255, baseCadence: 89, baseSpeedMps: 9.5, hrDropoutRatio: 0, routeShape: "figure" },
       dataQuality: {
         movingTimeSec: 3600,
         elapsedTimeSec: 3780,
@@ -490,6 +517,7 @@ async function main() {
         hrDropoutRatio: 0,
         peak10sWindow: true,
         peak10sHr: 188,
+        routeShape: "river",
       },
       dataQuality: {
         movingTimeSec: 2700,
@@ -587,10 +615,20 @@ async function main() {
     },
   ];
 
+  const gpxPreviewByActivityId = {};
   for (const act of demoActivities) {
     // 1-Hz-Stream auf 900s Deckelung im Seed, damit Seed < 1s dauert, aber realistische 1-Hz-Daten liefert
     const streamLen = Math.min(act.movingTimeSec, 900);
-    const streamsPath = await saveDemoStream(bucket, athlete.uid, act.id, streamLen, act.streamOpts);
+    const { streamsPath, gpxPreviewPoints } = await saveDemoStream(
+      bucket,
+      athlete.uid,
+      act.id,
+      streamLen,
+      act.streamOpts
+    );
+    if (gpxPreviewPoints) {
+      gpxPreviewByActivityId[act.id] = gpxPreviewPoints;
+    }
     const docData = {
       athleteId: athlete.uid,
       coachId: coach.uid,
@@ -623,6 +661,7 @@ async function main() {
       },
       ...(act.rpe2d ? { rpe2d: { ...act.rpe2d, updatedAt: now } } : {}),
       ...(act.laps ? { laps: act.laps } : {}),
+      ...(gpxPreviewPoints ? { gpxPreviewPoints } : {}),
       metricsVersion: "1",
       streamsPath,
       processing: { state: "READY" },
@@ -1304,6 +1343,9 @@ async function main() {
         distanceM: 34200,
         avgPowerW: 256,
         avgHr: 158,
+        ...(gpxPreviewByActivityId["v2_dev_act_bike_01"]
+          ? { gpxPreviewPoints: gpxPreviewByActivityId["v2_dev_act_bike_01"] }
+          : {}),
       },
       createdAt: tMinus2h,
     },

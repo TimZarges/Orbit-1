@@ -16,10 +16,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/core/config/release_config.dart';
+import 'package:orbit/features/activities/models/activity.dart';
 import 'package:orbit/features/activities/models/activity_stream.dart';
 import 'package:orbit/features/activities/widgets/v2_gpx_track_card.dart';
 import 'package:orbit/features/calendar/domain/workout_block_extractor.dart';
 import 'package:orbit/features/calendar/models/planned_workout.dart';
+import 'package:orbit/features/chat/models/chat_message.dart';
+import 'package:orbit/features/chat/widgets/chat_bubble.dart';
+import 'package:orbit/features/home/widgets/home_recent_activity_card.dart';
 import 'package:orbit/features/settings/models/app_settings.dart';
 import 'package:orbit/features/settings/providers/settings_provider.dart';
 import 'package:orbit/features/workout_builder/domain/workout_calculator.dart';
@@ -366,6 +371,146 @@ void main() {
         expect(extracted[1].targetPaceLabel, isNotNull);
         expect(extracted[2].intensityPercentLabel, '70–80 % HFmax');
         expect(extracted[2].targetHrLabel, contains('133'));
+      },
+    );
+  });
+
+  group('COROS-Stil Kachel-Vorschau: Freigestellte GPX-Spur vs. Piktogramm',
+      () {
+    testWidgets(
+      'ChatBubble zeigt rechts freigestellte GPX-Spur bei GPS-Aktivität und Piktogramm ohne GPS',
+      (tester) async {
+        final gpsPoints = [
+          const GpxPreviewPoint(lat: 50.1109, lng: 8.6821),
+          const GpxPreviewPoint(lat: 50.1200, lng: 8.6950),
+          const GpxPreviewPoint(lat: 50.1150, lng: 8.7050),
+        ];
+
+        final msgWithGps = ChatMessage(
+          id: 'm_gps',
+          chatId: 'c1',
+          senderId: 'ath_1',
+          type: MessageType.activityShare,
+          status: MessageStatus.sent,
+          createdAt: DateTime(2026, 12, 27, 10, 0),
+          activityShare: ActivityShareSnapshot(
+            activityId: 'act_gps',
+            title: 'Ausfahrt Taunus',
+            sport: 'BIKE',
+            date: '2026-12-27',
+            durationSec: 3600,
+            distanceM: 34200,
+            gpxPreviewPoints: gpsPoints,
+          ),
+        );
+
+        final msgIndoor = ChatMessage(
+          id: 'm_indoor',
+          chatId: 'c1',
+          senderId: 'ath_1',
+          type: MessageType.activityShare,
+          status: MessageStatus.sent,
+          createdAt: DateTime(2026, 12, 27, 11, 0),
+          activityShare: const ActivityShareSnapshot(
+            activityId: 'act_indoor',
+            title: 'Laufband Intervalle',
+            sport: 'RUN',
+            date: '2026-12-27',
+            durationSec: 1800,
+            distanceM: 6400,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  ChatBubble(
+                    message: msgWithGps,
+                    isMe: false,
+                    languageCode: 'de',
+                  ),
+                  ChatBubble(
+                    message: msgIndoor,
+                    isMe: false,
+                    languageCode: 'de',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('activity_gpx_silhouette_chat_act_gps')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('activity_sport_pictogram_chat_act_indoor')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'TrainingPreviewCard zeigt ab V2 rechts freigestellte GPX-Spur bzw. Piktogramm',
+      (tester) async {
+        final actGps = Activity(
+          id: 'card_gps',
+          athleteId: 'ath_1',
+          startTimeUtc: DateTime(2026, 12, 27, 8, 0),
+          localDate: '2026-12-27',
+          sport: 'RUN',
+          title: 'Mainufer Lauf',
+          durationSec: 2700,
+          distanceM: 10000,
+          gpxPreviewPoints: const [
+            GpxPreviewPoint(lat: 50.106, lng: 8.675),
+            GpxPreviewPoint(lat: 50.112, lng: 8.693),
+          ],
+        );
+        final actNoGps = Activity(
+          id: 'card_nogps',
+          athleteId: 'ath_1',
+          startTimeUtc: DateTime(2026, 12, 27, 18, 0),
+          localDate: '2026-12-27',
+          sport: 'SWIM',
+          title: '25m Becken Technik',
+          durationSec: 2400,
+          distanceM: 2000,
+        );
+
+        ReleaseConfig.overrideForTesting(v2: true);
+        addTearDown(ReleaseConfig.resetTestingOverrides);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      TrainingPreviewCard(activity: actGps),
+                      TrainingPreviewCard(activity: actNoGps),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('activity_gpx_silhouette_card_card_gps')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('activity_sport_pictogram_card_card_nogps')),
+          findsOneWidget,
+        );
       },
     );
   });

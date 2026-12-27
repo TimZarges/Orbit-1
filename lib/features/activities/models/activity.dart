@@ -1,6 +1,70 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'activity_data_quality.dart';
 
+/// Kompakter GPS-Vorschaupunkt (`lat`/`lng`) für freigestellte GPX-Spuren auf
+/// Aktivitäts-Kacheln (Heute, Kalender, Chat & Auswahl-Listen).
+class GpxPreviewPoint {
+  /// Geografische Breite in Dezimalgrad.
+  final double lat;
+
+  /// Geografische Länge in Dezimalgrad.
+  final double lng;
+
+  /// Erstellt einen [GpxPreviewPoint].
+  const GpxPreviewPoint({required this.lat, required this.lng});
+
+  /// Parst einen Punkt flexibel aus Map (`{'lat': ..., 'lng': ...}`) oder 2er-Liste (`[lat, lng]`).
+  static GpxPreviewPoint? tryFromDynamic(dynamic raw) {
+    if (raw is Map) {
+      final lat = (raw['lat'] as num?)?.toDouble();
+      final lng = (raw['lng'] as num?)?.toDouble();
+      if (lat != null && lng != null && lat.isFinite && lng.isFinite) {
+        return GpxPreviewPoint(lat: lat, lng: lng);
+      }
+    } else if (raw is List && raw.length >= 2) {
+      final lat = (raw[0] as num?)?.toDouble();
+      final lng = (raw[1] as num?)?.toDouble();
+      if (lat != null && lng != null && lat.isFinite && lng.isFinite) {
+        return GpxPreviewPoint(lat: lat, lng: lng);
+      }
+    }
+    return null;
+  }
+
+  /// Parst eine Liste von Vorschaupunkten aus Firestore (null bei weniger als 2 gültigen Punkten).
+  static List<GpxPreviewPoint>? parseList(dynamic raw) {
+    if (raw is! List || raw.length < 2) return null;
+    final parsed = <GpxPreviewPoint>[];
+    for (final item in raw) {
+      final pt = tryFromDynamic(item);
+      if (pt != null) parsed.add(pt);
+    }
+    return parsed.length >= 2 ? parsed : null;
+  }
+
+  /// Reduziert eine beliebige Punktliste gleichmäßig auf maximal [maxPoints] Punkte
+  /// (erhält stets Start- und Zielpunkt für eine kompakte, originalgetreue Silhouette).
+  static List<GpxPreviewPoint> downsample(
+    List<GpxPreviewPoint> source, {
+    int maxPoints = 48,
+  }) {
+    if (source.length <= maxPoints) return source;
+    final result = <GpxPreviewPoint>[];
+    final step = (source.length - 1) / (maxPoints - 1);
+    for (int i = 0; i < maxPoints; i++) {
+      final idx = (i * step).round().clamp(0, source.length - 1);
+      result.add(source[idx]);
+    }
+    return result;
+  }
+
+  /// Konvertiert den Punkt in ein Firestore-kompatibles Map-Objekt (keine verschachtelten Arrays).
+  Map<String, double> toMap() => {
+        'lat': double.parse(lat.toStringAsFixed(5)),
+        'lng': double.parse(lng.toStringAsFixed(5)),
+      };
+}
+
 class ActivitySegment {
   final String sport;
   final double durationSec;
@@ -299,6 +363,12 @@ class Activity {
   /// Optionale 2D-RPE-Bewertung des Athleten (Anstrengung vs. Gefühl, Phase 2.4).
   final ActivityRpe2d? rpe2d;
 
+  /// Optionale, auf max. ~48 Punkte reduzierte GPS-Spur für COROS-artige Kachel-Vorschauen.
+  final List<GpxPreviewPoint>? gpxPreviewPoints;
+
+  /// Liefert `true`, wenn diese Aktivität eine gültige GPX-Spur (>= 2 Punkte) besitzt.
+  bool get hasGpxTrack => (gpxPreviewPoints?.length ?? 0) >= 2;
+
   Activity({
     required this.id,
     required this.athleteId,
@@ -321,6 +391,7 @@ class Activity {
     this.matchStatus,
     this.rawFilePath,
     this.rpe2d,
+    this.gpxPreviewPoints,
   });
 
   factory Activity.fromFirestore(DocumentSnapshot doc) =>
@@ -408,6 +479,7 @@ class Activity {
               Map<String, dynamic>.from(data['rpe2d'] as Map),
             )
           : null,
+      gpxPreviewPoints: GpxPreviewPoint.parseList(data['gpxPreviewPoints']),
     );
   }
 }

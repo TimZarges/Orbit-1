@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../activities/widgets/activity_gpx_or_pictogram_badge.dart';
 import '../models/chat_message.dart';
 import 'activity_share_picker_sheet.dart';
 
@@ -381,6 +382,16 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 ],
               ),
             ),
+            if (activity != null) ...[
+              const SizedBox(width: 8),
+              ActivityGpxOrPictogramBadge(
+                sport: activity.sport,
+                gpxPreviewPoints: activity.gpxPreviewPoints,
+                width: 52,
+                height: 38,
+                keySuffix: 'staging_${activity.activityId}',
+              ),
+            ],
             IconButton(
               key: const Key('chat_remove_attachment_button'),
               visualDensity: VisualDensity.compact,

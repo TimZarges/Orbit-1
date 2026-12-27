@@ -9,6 +9,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../activities/models/activity.dart';
+import '../../activities/widgets/activity_gpx_or_pictogram_badge.dart';
 import '../models/chat_message.dart';
 
 /// Ergebnis der Einheits-Auswahl für den 1:1-Chat (absolviert ODER geplant).
@@ -268,6 +270,9 @@ class _ActivitySharePickerSheetState extends State<ActivitySharePickerSheet> {
             final distanceM = (data['distanceM'] as num?)?.toDouble() ?? 0.0;
             final summary = data['summary'] as Map<String, dynamic>? ?? {};
 
+            final gpxPreview =
+                GpxPreviewPoint.parseList(data['gpxPreviewPoints']);
+
             final snapshotObj = ActivityShareSnapshot(
               activityId: doc.id,
               title: title,
@@ -277,6 +282,7 @@ class _ActivitySharePickerSheetState extends State<ActivitySharePickerSheet> {
               distanceM: distanceM,
               avgPowerW: (summary['avgPowerW'] as num?)?.toDouble(),
               avgHr: (summary['avgHr'] as num?)?.toDouble(),
+              gpxPreviewPoints: gpxPreview,
             );
             final sportColor =
                 AppColors.resolveSportColor(sport, isDark: isDark);
@@ -301,7 +307,13 @@ class _ActivitySharePickerSheetState extends State<ActivitySharePickerSheet> {
                 '${snapshotObj.formattedDateDdMmYy} · ${snapshotObj.formattedDuration}${distanceM > 0 ? ' · ${snapshotObj.formattedDistance}' : ''}',
                 style: AppTypography.label.copyWith(color: secondaryText),
               ),
-              trailing: Icon(Icons.send_rounded, size: 18, color: accent),
+              trailing: ActivityGpxOrPictogramBadge(
+                sport: sport,
+                gpxPreviewPoints: gpxPreview,
+                width: 58,
+                height: 44,
+                keySuffix: 'picker_${doc.id}',
+              ),
               onTap: () {
                 widget.onSelect?.call(snapshotObj);
                 widget.onSelectTraining?.call(
