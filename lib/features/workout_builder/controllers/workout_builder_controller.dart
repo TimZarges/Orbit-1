@@ -39,6 +39,7 @@ class WorkoutBuilderState {
     bool? canUndo,
     bool? canRedo,
     int? selectedBlockIndex,
+    bool clearSelectedBlock = false,
   }) {
     return WorkoutBuilderState(
       sport: sport ?? this.sport,
@@ -48,7 +49,9 @@ class WorkoutBuilderState {
       calculation: calculation ?? this.calculation,
       canUndo: canUndo ?? this.canUndo,
       canRedo: canRedo ?? this.canRedo,
-      selectedBlockIndex: selectedBlockIndex ?? this.selectedBlockIndex,
+      selectedBlockIndex: clearSelectedBlock
+          ? null
+          : (selectedBlockIndex ?? this.selectedBlockIndex),
     );
   }
 }
@@ -109,6 +112,8 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
       text: text,
       structure: structure,
       calculation: calc,
+      selectedBlockIndex:
+          (structure != null && structure.blocks.isNotEmpty) ? 0 : null,
     );
   }
 
@@ -144,13 +149,36 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
     }
   }
 
+  /// Wählt einen Top-Level-Baustein für den rechten Studio-Inspektor aus.
+  void selectBlock(int? index) {
+    final blocks = state.structure?.blocks ?? const [];
+    if (index == null || index < 0 || index >= blocks.length) {
+      state = state.copyWith(clearSelectedBlock: true);
+      return;
+    }
+    state = state.copyWith(selectedBlockIndex: index);
+  }
+
   /// Aktualisiert den Zustand ausgehend vom grafischen Block-Editor (synchronisiert Text).
-  void updateStructure(WorkoutStructure newStructure) {
+  void updateStructure(
+    WorkoutStructure newStructure, {
+    int? selectedBlockIndex,
+    bool clearSelectedBlock = false,
+  }) {
     _pushUndo(state.text);
 
     final newText = WorkoutFormatter.format(newStructure);
     final calc =
         WorkoutCalculator.calculate(newStructure, thresholds: thresholds);
+
+    // Sicherstellen, dass selectedBlockIndex innerhalb gültiger Grenzen bleibt
+    int? nextSelection = selectedBlockIndex ?? state.selectedBlockIndex;
+    if (clearSelectedBlock || newStructure.blocks.isEmpty) {
+      nextSelection = null;
+    } else if (nextSelection != null &&
+        nextSelection >= newStructure.blocks.length) {
+      nextSelection = newStructure.blocks.length - 1;
+    }
 
     state = state.copyWith(
       text: newText,
@@ -159,6 +187,8 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
       calculation: calc,
       canUndo: _undoStack.isNotEmpty,
       canRedo: false,
+      selectedBlockIndex: nextSelection,
+      clearSelectedBlock: nextSelection == null,
     );
   }
 
@@ -180,17 +210,46 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
     );
   }
 
-  /// Ändert die Sportart der Einheit.
+  /// Ändert die Sportart der Einheit (auch im leeren Startzustand fehlerfrei).
   void setSport(String newSport) {
     if (newSport.toUpperCase() == state.sport.toUpperCase()) return;
 
     _pushUndo(state.text);
+
+    // Leeres Workout: Sportart sauber umschalten ohne Parser-Fehler
+    if (state.text.trim().isEmpty ||
+        (state.structure?.blocks.isEmpty ?? true)) {
+      final emptyStruct = WorkoutStructure(
+        schemaVersion: 1,
+        sport: newSport,
+        blocks: const [],
+      );
+      state = state.copyWith(
+        sport: newSport,
+        structure: emptyStruct,
+        errors: const [],
+        canUndo: _undoStack.isNotEmpty,
+        clearSelectedBlock: true,
+      );
+      return;
+    }
 
     final parser = WorkoutParser(sport: newSport);
     final parseResult = parser.parse(state.text);
 
     if (parseResult.isSuccess && parseResult.structure != null) {
       final updatedStructure = parseResult.structure!.copyWith(sport: newSport);
+      final calc =
+          WorkoutCalculator.calculate(updatedStructure, thresholds: thresholds);
+      state = state.copyWith(
+        sport: newSport,
+        structure: updatedStructure,
+        errors: const [],
+        calculation: calc,
+        canUndo: _undoStack.isNotEmpty,
+      );
+    } else if (state.structure != null) {
+      final updatedStructure = state.structure!.copyWith(sport: newSport);
       final calc =
           WorkoutCalculator.calculate(updatedStructure, thresholds: thresholds);
       state = state.copyWith(
@@ -209,7 +268,7 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
     }
   }
 
-  /// Fügt einen neuen Block am Ende hinzu.
+  /// Fügt einen neuen Block am Ende hinzu und wählt ihn direkt im Inspektor aus.
   void addBlock(WorkoutBlock block) {
     final currentBlocks = state.structure?.blocks ?? [];
     final updatedBlocks = [...currentBlocks, block];
@@ -218,10 +277,10 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
       sport: state.sport,
       blocks: updatedBlocks,
     );
-    updateStructure(updated);
+    updateStructure(updated, selectedBlockIndex: updatedBlocks.length - 1);
   }
 
-  /// Dupliziert einen Block am angegebenen Index.
+  /// Dupliziert einen Block am angegebenen Index und wählt die Kopie aus.
   void duplicateBlock(int index) {
     final currentBlocks = state.structure?.blocks ?? [];
     if (index < 0 || index >= currentBlocks.length) return;
@@ -234,14 +293,13 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
       sport: state.sport,
       blocks: updatedBlocks,
     );
-    updateStructure(updated);
+    updateStructure(updated, selectedBlockIndex: index + 1);
   }
 
-  /// Löscht den Block am angegebenen Index.
+  /// Löscht den Block am angegebenen Index (erlaubt auch das Leeren bis 0 Blöcke).
   void deleteBlock(int index) {
     final currentBlocks = state.structure?.blocks ?? [];
     if (index < 0 || index >= currentBlocks.length) return;
-    if (currentBlocks.length <= 1) return; // Mindestens ein Block muss bleiben
 
     final updatedBlocks = List<WorkoutBlock>.from(currentBlocks)
       ..removeAt(index);
@@ -250,10 +308,17 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
       sport: state.sport,
       blocks: updatedBlocks,
     );
-    updateStructure(updated);
+    if (updatedBlocks.isEmpty) {
+      updateStructure(updated, clearSelectedBlock: true);
+    } else {
+      final nextIndex = index >= updatedBlocks.length
+          ? updatedBlocks.length - 1
+          : index;
+      updateStructure(updated, selectedBlockIndex: nextIndex);
+    }
   }
 
-  /// Verschiebt einen Block (z. B. per Drag & Drop oder Auf/Ab-Tasten).
+  /// Verschiebt einen Block (z. B. per Drag & Drop oder Auf/Ab-Tasten) und folgt der Auswahl.
   void moveBlock(int oldIndex, int newIndex) {
     final currentBlocks = state.structure?.blocks ?? [];
     if (oldIndex < 0 || oldIndex >= currentBlocks.length) return;
@@ -268,7 +333,7 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
       sport: state.sport,
       blocks: updatedBlocks,
     );
-    updateStructure(updated);
+    updateStructure(updated, selectedBlockIndex: newIndex);
   }
 
   /// Aktualisiert den Block an Position [index].

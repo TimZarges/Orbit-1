@@ -214,8 +214,15 @@ void main() {
 
   group('Phase 30: WorkoutBuilderScreen (Visuelle Blöcke)', () {
     testWidgets(
-        'WorkoutBuilder startet im visuellen Block-Modus mit Schnellbausteinen',
+        'WorkoutBuilder startet im Desktop-Studio mit Schnellbausteinen & Einplanen-Button',
         (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -225,14 +232,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Visuelle Blöcke'), findsOneWidget);
-      expect(find.text('Text-Code'), findsOneWidget);
+      expect(
+        find.byKey(const Key('workout_builder_desktop_studio')),
+        findsOneWidget,
+      );
       expect(find.text('+ Aufwärmen'), findsOneWidget);
       expect(find.text('+ Intervall (Z4)'), findsOneWidget);
       expect(find.text('+ Pause (Z1)'), findsOneWidget);
-      expect(find.text('+ Wiederholungs-Serie (4x)'), findsOneWidget);
+      expect(find.text('+ 4× Serie'), findsOneWidget);
       expect(find.text('+ Ausrollen'), findsOneWidget);
-      expect(find.text('Im Kalender einplanen'), findsOneWidget);
+      expect(find.byKey(const Key('builder_schedule_button')), findsOneWidget);
     });
   });
 }

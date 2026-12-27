@@ -392,6 +392,13 @@ void main() {
   group('Phase 2.5 — WorkoutBuilderScreen (Ernährung & Triathlon)', () {
     testWidgets('zeigt Titel, Triathlon-Sportart, Z1–Z7 Grafik und Ernährungsfeld',
         (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -409,9 +416,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('builder_title_field')), findsOneWidget);
-      expect(find.text('Triathlon'), findsOneWidget);
+      expect(find.byKey(const Key('builder_sport_TRIATHLON')), findsOneWidget);
       expect(find.byType(WorkoutProfileChart), findsOneWidget);
-      expect(find.byKey(const Key('builder_nutrition_card')), findsOneWidget);
+
+      // Reiter „Verpflegung & Infos“ im festen rechten Inspektor öffnen
+      await tester.tap(find.byKey(const Key('inspector_tab_details')));
+      await tester.pumpAndSettle();
+
       expect(
         find.byKey(const Key('builder_nutrition_carbs_field')),
         findsOneWidget,

@@ -7,6 +7,7 @@ library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/metrics/term_resolver.dart';
@@ -23,8 +24,38 @@ import '../models/app_settings.dart';
 class SettingsController extends Notifier<AppSettings> {
   @override
   AppSettings build() {
-    // Initialisiert die Standard-Einstellungen (DE, Wohnland DE, System-Theme)
+    // Hydratisiert gespeicherte Nutzer-Settings (z. B. Karten-Zustimmung) im Hintergrund
+    Future.microtask(_hydrateFromFirestore);
+    // Initialisiert die Standard-Einstellungen (DE, Wohnland DE, System-Theme, DSGVO-Karten aus)
     return const AppSettings();
+  }
+
+  /// Lädt persistierte Benutzereinstellungen (insbesondere DSGVO-Karten-Opt-in & Kartenstil)
+  /// nicht-blockierend aus `users/{uid}.settings`, sofern Firebase aktiv ist.
+  Future<void> _hydrateFromFirestore() async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null || uid.isEmpty) return;
+      final doc =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final data = doc.data();
+      if (data == null || data['settings'] is! Map) return;
+      final settingsMap = Map<String, dynamic>.from(data['settings'] as Map);
+
+      final consent = settingsMap['mapTilesConsentGranted'] as bool?;
+      final styleRaw = settingsMap['preferredMapStyle'] as String?;
+      if (consent != null || styleRaw != null) {
+        state = state.copyWith(
+          mapTilesConsentGranted: consent ?? state.mapTilesConsentGranted,
+          preferredMapStyle: styleRaw != null
+              ? MapTileStyle.fromCode(styleRaw)
+              : state.preferredMapStyle,
+        );
+      }
+    } catch (_) {
+      // Offline- oder Test-Umgebungen ohne Firebase still tolerieren
+    }
   }
 
   /// Ändert die aktive App-Sprache (`'de'` oder `'en'`) sofort und persistiert sie.
@@ -81,6 +112,34 @@ class SettingsController extends Notifier<AppSettings> {
       {'experienceLevel': level.name},
       profilePatch: {'experienceLevel': level.name.toUpperCase()},
     );
+  }
+
+  /// Speichert die explizite DSGVO-Zustimmung für externe Kartenkacheln (jederzeit widerrufbar).
+  ///
+  /// [granted]: `true` aktiviert externe Kachel-Anfragen (Standardstil: Topografie),
+  /// `false` widerruft die Zustimmung sofort und kehrt zur datensparsamen Offline-Ansicht zurück.
+  void setMapTilesConsent(bool granted) {
+    // Bei erneuter Aktivierung nach Widerruf standardmäßig die helle Topografie-Karte anbieten
+    final nextStyle = granted &&
+            state.preferredMapStyle == MapTileStyle.minimalOffline
+        ? MapTileStyle.topography
+        : state.preferredMapStyle;
+    state = state.copyWith(
+      mapTilesConsentGranted: granted,
+      preferredMapStyle: nextStyle,
+    );
+    _persistSetting({
+      'mapTilesConsentGranted': granted,
+      'preferredMapStyle': nextStyle.code,
+    });
+  }
+
+  /// Ändert den bevorzugten GPX-Kartenstil (`Topografie`, `Karte (Hell)`, `Minimal (Offline)`).
+  ///
+  /// [style]: Gewählter [MapTileStyle].
+  void setPreferredMapStyle(MapTileStyle style) {
+    state = state.copyWith(preferredMapStyle: style);
+    _persistSetting({'preferredMapStyle': style.code});
   }
 
   /// Persistiert Einstellungsänderungen im Hintergrund in Firestore (`users/{uid}`),

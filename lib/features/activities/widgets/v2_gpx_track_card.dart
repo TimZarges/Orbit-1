@@ -1,30 +1,39 @@
 /// Datei-Header: `lib/features/activities/widgets/v2_gpx_track_card.dart`
-/// Zweck: Hochwertige GPX-Streckenkarte auf Strava-/Komoot-/Garmin-Niveau für
-/// ORBIT V2.0.0 mit gestochen scharfer Streckenlinie in Logo-Volt (`#CDFB17`)
-/// samt dunklem Kontrast-Halo, Start-/Ziel-Markern, dynamischem Maßstab,
-/// Nord-Kompass, Zoom/Pan (`InteractiveViewer`), synchronem 1-Hz-Scrub-Marker
-/// sowie DSGVO-konformem Opt-in für externe Kartenkacheln.
-/// Architektur-Einordnung: Präsentationsschicht (`lib/features/activities/widgets/`),
-/// nutzt `RepaintBoundary` für flüssiges 120-Hz-Scrolling.
+/// Zweck: Interaktive GPX-Streckenkarte auf Strava-/Komoot-/Garmin-Niveau via `flutter_map`
+/// für ORBIT V2.0.0:
+/// - DSGVO-konformer Einstieg (Option B): Standardmäßig keinerlei externe Tile-Anfragen
+///   (`Minimal (Offline)`), mit klarem 1-Klick-Button „Topografie-Karte laden“, dessen
+///   Zustimmung dauerhaft im Nutzer-Setting gemerkt und jederzeit widerrufbar ist.
+/// - Nach Aktivierung Standardstil: **Helle Topografie-Karte** (`OpenTopoMap` mit Höhenlinien
+///   und automatischem OpenStreetMap-Fallback + korrekter Attribution) sowie kompakter
+///   Stil-Umschalter direkt auf der Karte (`Topografie` · `Karte (Hell)` · `Minimal (Offline)`).
+/// - Routen-Qualität: Streckenlinie in **Logo-Volt (`#CDFB17`)** mit sattem, dunklem
+///   Kontrast-Halo (`#0B0E14`), Start- (grün) & Ziel-Marker (kariert/dunkel),
+///   Kilometer-Markern ab sinnvollem Zoom-Level, automatischem `fitCamera`-Auto-Framing,
+///   flüssigem Zoom/Pan und synchronem 1-Hz-Scrubbing aus den Telemetrie-Charts.
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/activities/widgets/`).
 library;
 
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../settings/models/app_settings.dart';
+import '../../settings/providers/settings_provider.dart';
 import '../models/activity_stream.dart';
-import 'telemetry_map_widget.dart';
 
-/// GPX-Streckenkarte im ORBIT V2.0.0 Aktivitäts-Detailbildschirm.
+/// GPX-Streckenkarte via `flutter_map` im ORBIT V2.0.0 Aktivitäts-Detailbildschirm.
 ///
-/// Was: Zeichnet die GPS-Spur aus den realen 1-Hz-Koordinaten gestochen scharf
-/// in **Logo-Volt (`#CDFB17`)** mit dunkler Kontrast-Umrandung, Start- (grün)
-/// und kariertem/weißem Ziel-Marker, Maßstab, Kompass (`N`), Zoom/Pan sowie
-/// synchronem Live-Positions-Punkt beim Scrubbing im 1-Hz-Verlaufsdiagramm.
-/// Warum: Einzige erlaubte Verwendung von Logo-Volt im Light Mode gemäß
-/// `docs/design/COLOR_SYSTEM_V1.md`, DSGVO-Default ohne externe Netzwerkanfragen
-/// und optionalem Kachel-Opt-in.
-class V2GpxTrackCard extends StatefulWidget {
+/// Was: Stellt eine voll interaktive GPS-Streckenkarte bereit, die im DSGVO-Default
+/// keinerlei externe Netzwerkanfragen sendet und nach expliziter 1-Klick-Zustimmung
+/// standardmäßig eine helle Topografie-Karte (OpenTopoMap) mit Umschalter auf
+/// `Karte (Hell)` und `Minimal (Offline)` lädt.
+/// Warum: Verbindet kompromisslosen Datenschutz (DSGVO Art. 6/9) mit einer echten,
+/// hochwertigen Outdoor-Karten-Erfahrung und synchronem 1-Hz-Scrubbing.
+class V2GpxTrackCard extends ConsumerStatefulWidget {
   /// 1-Hz-Datenpunkte (gefiltert nach gültigen Lat/Lng-Koordinaten).
   final List<ActivityStreamPoint> points;
 
@@ -37,6 +46,9 @@ class V2GpxTrackCard extends StatefulWidget {
   /// Optionaler synchroner 1-Hz-Scrub-Punkt aus dem Verlaufsdiagramm.
   final ActivityStreamPoint? scrubbedPoint;
 
+  /// Optionaler injizierter [TileProvider] für deterministische Widget-Tests ohne HTTP.
+  final TileProvider? tileProviderOverride;
+
   /// Erstellt die [V2GpxTrackCard].
   const V2GpxTrackCard({
     super.key,
@@ -44,41 +56,180 @@ class V2GpxTrackCard extends StatefulWidget {
     required this.distanceM,
     required this.languageCode,
     this.scrubbedPoint,
+    this.tileProviderOverride,
   });
 
+  /// URL-Template für die helle Topografie-Karte mit Höhenlinien (OpenTopoMap).
+  static const String topoUrlTemplate =
+      'https://tile.opentopomap.org/{z}/{x}/{y}.png';
+
+  /// URL-Template für die helle Standard-Karte (OpenStreetMap, zugleich Fallback).
+  static const String lightOsmUrlTemplate =
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
   @override
-  State<V2GpxTrackCard> createState() => _V2GpxTrackCardState();
+  ConsumerState<V2GpxTrackCard> createState() => _V2GpxTrackCardState();
 }
 
-/// Zustandsklasse für das DSGVO-Opt-in externer Kartenkacheln und gecachte GPS-Punkte.
-class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
-  bool _interactiveMapEnabled = false;
+/// Datenklasse für einen vorberechneten Kilometer-Marker entlang der Route.
+class _KilometerSplit {
+  /// Angezeigte Kilometerzahl (z. B. `1`, `2`, `3` oder `5`, `10`, `15`).
+  final int km;
+
+  /// Geografische Position des Split-Punktes.
+  final LatLng position;
+
+  const _KilometerSplit({required this.km, required this.position});
+}
+
+/// Zustandsklasse für `MapController`, gecachte GPS-Geometrie, Zoom-Stufe und Stile.
+class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
+  late final MapController _mapController;
   late List<ActivityStreamPoint> _gpsPoints;
+  late List<LatLng> _latLngRoute;
+  late List<_KilometerSplit> _kmSplits;
+  LatLngBounds? _routeBounds;
+  double _currentZoom = 13.0;
 
   @override
   void initState() {
     super.initState();
-    _gpsPoints = _extractGpsPoints(widget.points);
+    _mapController = MapController();
+    _rebuildGeometry(widget.points);
   }
 
   @override
   void didUpdateWidget(covariant V2GpxTrackCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.points != widget.points) {
-      _gpsPoints = _extractGpsPoints(widget.points);
+      _rebuildGeometry(widget.points);
     }
   }
 
-  /// Filtert gültige GPS-Koordinaten einmalig bei Datenänderung (schont `RepaintBoundary`).
-  List<ActivityStreamPoint> _extractGpsPoints(
-    List<ActivityStreamPoint> points,
-  ) {
-    return points
-        .where((p) => p.lat != null && p.lng != null)
-        .toList(growable: false);
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
   }
 
-  /// Formatiert Geschwindigkeit (m/s) kompakt als Tempo (`mm:ss/km`).
+  /// Extrahiert gültige GPS-Punkte, Routen-Bounds und Kilometer-Splits einmalig je Stream.
+  void _rebuildGeometry(List<ActivityStreamPoint> points) {
+    _gpsPoints = points
+        .where((p) => p.lat != null && p.lng != null)
+        .toList(growable: false);
+    _latLngRoute = _gpsPoints
+        .map((p) => LatLng(p.lat!, p.lng!))
+        .toList(growable: false);
+    _routeBounds = _computeBounds(_latLngRoute);
+    _kmSplits = _computeKilometerSplits(_gpsPoints);
+  }
+
+  /// Berechnet die Bounding-Box mit minimalem Sicherheitsabstand gegen Null-Flächen.
+  LatLngBounds? _computeBounds(List<LatLng> route) {
+    if (route.length < 2) return null;
+    double minLat = route.first.latitude;
+    double maxLat = route.first.latitude;
+    double minLng = route.first.longitude;
+    double maxLng = route.first.longitude;
+    for (final pt in route) {
+      if (pt.latitude < minLat) minLat = pt.latitude;
+      if (pt.latitude > maxLat) maxLat = pt.latitude;
+      if (pt.longitude < minLng) minLng = pt.longitude;
+      if (pt.longitude > maxLng) maxLng = pt.longitude;
+    }
+    // Verhindert Degeneration bei sehr kurzen GPS-Spuren
+    if ((maxLat - minLat).abs() < 0.0005) {
+      minLat -= 0.0005;
+      maxLat += 0.0005;
+    }
+    if ((maxLng - minLng).abs() < 0.0005) {
+      minLng -= 0.0005;
+      maxLng += 0.0005;
+    }
+    return LatLngBounds(LatLng(minLat, minLng), LatLng(maxLat, maxLng));
+  }
+
+  /// Berechnet exakte Kilometer-Marker entlang der Strecke (1-km-Schritte <= 25 km, sonst 5 km).
+  List<_KilometerSplit> _computeKilometerSplits(
+    List<ActivityStreamPoint> pts,
+  ) {
+    if (pts.length < 2) return const [];
+    const distanceCalc = Distance();
+    double cumulativeM = 0;
+
+    // Gesamtlänge bestimmen (bevorzugt distanceM aus Stream, sonst Haversine)
+    final streamTotalM = pts.last.distanceM;
+    double estimatedTotalM = streamTotalM;
+    if (estimatedTotalM < 100) {
+      for (int i = 1; i < pts.length; i++) {
+        estimatedTotalM += distanceCalc.as(
+          LengthUnit.Meter,
+          LatLng(pts[i - 1].lat!, pts[i - 1].lng!),
+          LatLng(pts[i].lat!, pts[i].lng!),
+        );
+      }
+    }
+    if (estimatedTotalM < 1000) return const [];
+
+    final stepKm = estimatedTotalM > 25000 ? 5 : 1;
+    final stepM = stepKm * 1000.0;
+    double nextThresholdM = stepM;
+    int nextKm = stepKm;
+    final splits = <_KilometerSplit>[];
+
+    for (int i = 1; i < pts.length; i++) {
+      final p = pts[i];
+      if (streamTotalM >= 100) {
+        cumulativeM = p.distanceM;
+      } else {
+        cumulativeM += distanceCalc.as(
+          LengthUnit.Meter,
+          LatLng(pts[i - 1].lat!, pts[i - 1].lng!),
+          LatLng(p.lat!, p.lng!),
+        );
+      }
+      if (cumulativeM >= nextThresholdM) {
+        splits.add(
+          _KilometerSplit(
+            km: nextKm,
+            position: LatLng(p.lat!, p.lng!),
+          ),
+        );
+        nextKm += stepKm;
+        nextThresholdM += stepM;
+        if (splits.length >= 25) break;
+      }
+    }
+    return splits;
+  }
+
+  /// Passt die Kartenkamera sauber mit angenehmem Rand-Padding auf die gesamte Strecke ein.
+  void _fitRouteToCamera() {
+    final bounds = _routeBounds;
+    if (bounds == null) return;
+    try {
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: const EdgeInsets.all(42),
+          maxZoom: 16.5,
+        ),
+      );
+    } catch (_) {
+      // MapController ist im allerersten Frame ggf. noch nicht gebunden
+    }
+  }
+
+  /// Zoomt die Karte schrittweise hinein oder heraus.
+  void _zoomBy(double delta) {
+    try {
+      final cam = _mapController.camera;
+      final targetZoom = (cam.zoom + delta).clamp(3.0, 17.0);
+      _mapController.move(cam.center, targetZoom);
+    } catch (_) {}
+  }
+
+  /// Formatiert Geschwindigkeit (m/s) kompakt als Tempo (`mm:ss /km`).
   String? _formatSpeedAsPace(double? speedMps) {
     if (speedMps == null || speedMps <= 0.3) return null;
     final secPerKm = (1000.0 / speedMps).round();
@@ -87,29 +238,16 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
     return '$min:${sec.toString().padLeft(2, '0')} /km';
   }
 
-  /// Schätzt eine saubere Maßstabs-Beschriftung anhand der GPS-Ausdehnung.
-  String _computeScaleLabel(List<ActivityStreamPoint> pts) {
-    if (pts.length < 2) return '500 m';
-    double minLat = pts.first.lat!;
-    double maxLat = pts.first.lat!;
-    double minLng = pts.first.lng!;
-    double maxLng = pts.first.lng!;
-    for (final p in pts) {
-      if (p.lat! < minLat) minLat = p.lat!;
-      if (p.lat! > maxLat) maxLat = p.lat!;
-      if (p.lng! < minLng) minLng = p.lng!;
-      if (p.lng! > maxLng) maxLng = p.lng!;
+  /// Berechnet einen dynamischen Maßstabs-Text anhand von aktuellem Zoom & Breitengrad.
+  String _scaleLabelForZoom(double zoom, double latDeg) {
+    final metersPerPixel =
+        156543.03392 * math.cos(latDeg * math.pi / 180.0) / math.pow(2, zoom);
+    final rawMeters = metersPerPixel * 64.0;
+    if (rawMeters >= 1000) {
+      final km = rawMeters / 1000.0;
+      return km >= 10 ? '${km.round()} km' : '${km.toStringAsFixed(1)} km';
     }
-    final avgLatRad = ((minLat + maxLat) / 2.0) * math.pi / 180.0;
-    final spanM = math.max(
-      (maxLat - minLat) * 111320.0,
-      (maxLng - minLng) * 111320.0 * math.cos(avgLatRad),
-    );
-    final quarterM = spanM / 4.0;
-    if (quarterM >= 1000) {
-      return '${(quarterM / 1000).toStringAsFixed(1)} km';
-    }
-    final rounded = ((quarterM / 50).round() * 50).clamp(50, 950);
+    final rounded = ((rawMeters / 50).round() * 50).clamp(50, 950);
     return '$rounded m';
   }
 
@@ -117,13 +255,28 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isEn = widget.languageCode == 'en';
-    final gpsPoints = _gpsPoints;
-    final scrub = widget.scrubbedPoint;
+    final consentGranted = ref.watch(
+      settingsControllerProvider.select((s) => s.mapTilesConsentGranted),
+    );
+    final preferredStyle = ref.watch(
+      settingsControllerProvider.select((s) => s.preferredMapStyle),
+    );
+
+    // Effektiver Stil: Ohne DSGVO-Zustimmung zwingend Minimal (Offline) ohne externe Requests
+    final effectiveStyle =
+        consentGranted ? preferredStyle : MapTileStyle.minimalOffline;
+    final showExternalTiles =
+        consentGranted && effectiveStyle != MapTileStyle.minimalOffline;
 
     final cardBg = AppColors.cardBg(isDark: isDark);
     final borderColor = AppColors.cardBorderFor(isDark: isDark);
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+
+    final scrub = widget.scrubbedPoint;
+    final hasScrubGps = scrub != null && scrub.lat != null && scrub.lng != null;
 
     return Container(
       key: const Key('v2_gpx_track_card'),
@@ -136,6 +289,7 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Kopfzeile: Titel, Distanz & optional Widerruf-Icon bei aktivierter Zustimmung
           Row(
             children: [
               Expanded(
@@ -150,8 +304,8 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                       ),
                     ),
                     Text(
-                      gpsPoints.length >= 2
-                          ? '${(widget.distanceM / 1000).toStringAsFixed(2)} km · ${gpsPoints.length} GPS-${isEn ? 'points' : 'Punkte'}'
+                      _latLngRoute.length >= 2
+                          ? '${(widget.distanceM / 1000).toStringAsFixed(2)} km · ${_latLngRoute.length} GPS-${isEn ? 'points' : 'Punkte'}'
                           : (isEn
                               ? 'No GPS track recorded (Indoor / Trainer)'
                               : 'Keine GPS-Strecke aufgezeichnet (Indoor / Rolle)'),
@@ -163,29 +317,29 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                   ],
                 ),
               ),
-              if (gpsPoints.length >= 2)
-                TextButton.icon(
-                  key: const Key('v2_gpx_toggle_tiles_button'),
-                  onPressed: () => setState(
-                    () => _interactiveMapEnabled = !_interactiveMapEnabled,
-                  ),
+              if (_latLngRoute.length >= 2 && consentGranted)
+                IconButton(
+                  key: const Key('v2_gpx_revoke_consent_button'),
+                  tooltip: isEn
+                      ? 'Revoke map tile consent (switch to offline)'
+                      : 'Karten-Zustimmung widerrufen (Offline-Modus)',
                   icon: Icon(
-                    _interactiveMapEnabled
-                        ? Icons.map_rounded
-                        : Icons.layers_outlined,
-                    size: 16,
+                    Icons.privacy_tip_outlined,
+                    size: 18,
+                    color: secondaryText,
                   ),
-                  label: Text(
-                    _interactiveMapEnabled
-                        ? (isEn ? 'Offline Canvas' : 'Offline-Spur')
-                        : (isEn ? 'Map Tiles' : 'Kartenkacheln'),
-                    style: const TextStyle(fontSize: 12),
-                  ),
+                  onPressed: () {
+                    ref
+                        .read(settingsControllerProvider.notifier)
+                        .setMapTilesConsent(false);
+                  },
                 ),
             ],
           ),
           const SizedBox(height: 12),
-          if (gpsPoints.length < 2)
+
+          // Indoor-Leerzustand ohne GPS
+          if (_latLngRoute.length < 2 || _routeBounds == null)
             Container(
               height: 140,
               alignment: Alignment.center,
@@ -214,45 +368,133 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                 ],
               ),
             )
-          else if (_interactiveMapEnabled)
-            TelemetryMapWidget(
-              points: gpsPoints,
-              height: 260,
-              initialTilesEnabled: true,
-              initialMapStyle: TelemetryMapStyle.dark,
-            )
           else
             ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
               child: Container(
-                key: const Key('v2_gpx_volt_canvas'),
-                height: 230,
+                key: Key(
+                  showExternalTiles
+                      ? 'v2_gpx_flutter_map_tiles'
+                      : 'v2_gpx_minimal_offline_map',
+                ),
+                height: 320,
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: AppColors.darkBackground,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.darkSubtleBorder),
+                  color: showExternalTiles
+                      ? AppColors.lightBackground
+                      : AppColors.darkBackground,
+                  border: Border.all(color: borderColor),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Stack(
                   children: [
-                    // Zoom- & verschiebbare Vektor-Strecke (Strava/Komoot-Feeling)
-                    InteractiveViewer(
-                      minScale: 1.0,
-                      maxScale: 5.0,
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          size: const Size(double.infinity, 230),
-                          painter: _VoltGpxTrackPainter(
-                            gpsPoints: gpsPoints,
-                            scrubbedPoint: scrub,
-                            trackColor: AppColors.gpxTrack,
+                    // Echte interaktive FlutterMap (mit oder ohne TileLayer je nach DSGVO-Opt-in)
+                    RepaintBoundary(
+                      child: FlutterMap(
+                        mapController: _mapController,
+                        options: MapOptions(
+                          initialCameraFit: CameraFit.bounds(
+                            bounds: _routeBounds!,
+                            padding: const EdgeInsets.all(42),
+                            maxZoom: 16.5,
                           ),
+                          minZoom: 3,
+                          maxZoom: 17,
+                          backgroundColor: showExternalTiles
+                              ? const Color(0xFFECEFE6)
+                              : AppColors.darkBackground,
+                          interactionOptions: const InteractionOptions(
+                            flags: InteractiveFlag.pinchZoom |
+                                InteractiveFlag.drag |
+                                InteractiveFlag.doubleTapZoom |
+                                InteractiveFlag.scrollWheelZoom,
+                          ),
+                          onPositionChanged: (camera, _) {
+                            if ((camera.zoom - _currentZoom).abs() >= 0.25 &&
+                                mounted) {
+                              setState(() => _currentZoom = camera.zoom);
+                            }
+                          },
                         ),
+                        children: [
+                          // 1. Externe Kartenkacheln NUR nach expliziter DSGVO-Zustimmung
+                          if (showExternalTiles)
+                            TileLayer(
+                              key: Key('v2_gpx_tile_layer_${effectiveStyle.code}'),
+                              urlTemplate:
+                                  effectiveStyle == MapTileStyle.topography
+                                      ? V2GpxTrackCard.topoUrlTemplate
+                                      : V2GpxTrackCard.lightOsmUrlTemplate,
+                              fallbackUrl: V2GpxTrackCard.lightOsmUrlTemplate,
+                              userAgentPackageName: 'app.orbit.training',
+                              maxNativeZoom:
+                                  effectiveStyle == MapTileStyle.topography
+                                      ? 17
+                                      : 19,
+                              tileProvider: widget.tileProviderOverride,
+                            ),
+
+                          // 2. Gestochen scharfe GPX-Spur in Logo-Volt (#CDFB17) mit sattem dunklem Halo
+                          PolylineLayer(
+                            polylines: [
+                              Polyline(
+                                points: _latLngRoute,
+                                color: AppColors.gpxTrack,
+                                strokeWidth: 4.5,
+                                borderColor: AppColors.darkBackground,
+                                borderStrokeWidth: 3.5,
+                                strokeCap: StrokeCap.round,
+                                strokeJoin: StrokeJoin.round,
+                              ),
+                            ],
+                          ),
+
+                          // 3. Start-, Ziel-, Kilometer- und synchroner 1-Hz-Scrub-Marker
+                          MarkerLayer(
+                            markers: [
+                              // Kilometer-Marker ab sinnvollem Zoom-Level (>= 11.5)
+                              if (_currentZoom >= 11.5)
+                                ..._kmSplits.map(
+                                  (split) => Marker(
+                                    point: split.position,
+                                    width: 24,
+                                    height: 24,
+                                    child: _KilometerBadge(km: split.km),
+                                  ),
+                                ),
+
+                              // Start-Marker (grün mit weißem Ring)
+                              Marker(
+                                point: _latLngRoute.first,
+                                width: 26,
+                                height: 26,
+                                child: const _StartFinishMarker(isStart: true),
+                              ),
+
+                              // Ziel-Marker (kariert/dunkel mit weißem Ring)
+                              Marker(
+                                point: _latLngRoute.last,
+                                width: 26,
+                                height: 26,
+                                child: const _StartFinishMarker(isStart: false),
+                              ),
+
+                              // Synchroner Live-Positions-Punkt beim 1-Hz-Scrubbing
+                              if (hasScrubGps)
+                                Marker(
+                                  point: LatLng(scrub.lat!, scrub.lng!),
+                                  width: 28,
+                                  height: 28,
+                                  child: const _ScrubLiveMarker(),
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
 
-                    // Synchrones Scrub-Telemetrie-HUD oben links beim Fahren über das 1-Hz-Diagramm
-                    if (scrub != null)
+                    // Oben links: Synchrones 1-Hz-Scrub-HUD ODER kompakter Stil-Umschalter (nach Opt-in)
+                    if (hasScrubGps)
                       Positioned(
                         top: 10,
                         left: 10,
@@ -266,9 +508,9 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                           decoration: BoxDecoration(
                             color: AppColors.darkCardSurface
                                 .withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: AppColors.gpxTrack.withValues(alpha: 0.6),
+                              color: AppColors.gpxTrack.withValues(alpha: 0.7),
                             ),
                           ),
                           child: Wrap(
@@ -313,47 +555,65 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                             ],
                           ),
                         ),
+                      )
+                    else if (consentGranted)
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        child: _MapStyleSwitcher(
+                          key: const Key('v2_gpx_style_switcher'),
+                          selected: effectiveStyle,
+                          isEn: isEn,
+                          onSelect: (style) {
+                            ref
+                                .read(settingsControllerProvider.notifier)
+                                .setPreferredMapStyle(style);
+                          },
+                        ),
                       ),
 
-                    // Nord-Kompass oben rechts
+                    // Oben rechts: Kompass + Zoom/Zentrieren-Leiste
                     Positioned(
                       top: 10,
                       right: 10,
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color:
-                              AppColors.darkCardSurface.withValues(alpha: 0.88),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppColors.darkSubtleBorder),
-                        ),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.navigation,
-                              size: 11,
-                              color: AppColors.gpxTrack,
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: AppColors.darkCardSurface
+                                  .withValues(alpha: 0.88),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.22),
+                              ),
                             ),
-                            Text(
+                            child: const Text(
                               'N',
                               style: TextStyle(
                                 color: AppColors.darkTextPrimary,
-                                fontSize: 8.5,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w800,
-                                height: 1,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 6),
+                          _MapControlPill(
+                            onZoomIn: () => _zoomBy(1.0),
+                            onZoomOut: () => _zoomBy(-1.0),
+                            onRecenter: _fitRouteToCamera,
+                            isEn: isEn,
+                          ),
+                        ],
                       ),
                     ),
 
-                    // Start-/Ziel-Legende unten links
+                    // Unten links: Dynamischer Maßstab
                     Positioned(
-                      bottom: 10,
-                      left: 12,
+                      bottom: consentGranted ? 10 : 62,
+                      left: 10,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -361,48 +621,30 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                         ),
                         decoration: BoxDecoration(
                           color:
-                              AppColors.darkCardSurface.withValues(alpha: 0.88),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.darkSubtleBorder),
+                              AppColors.darkCardSurface.withValues(alpha: 0.86),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                color: AppColors.successDark,
-                                shape: BoxShape.circle,
-                              ),
+                              width: 28,
+                              height: 2,
+                              color: AppColors.darkTextPrimary,
                             ),
-                            const SizedBox(width: 4),
-                            const Text(
-                              'Start',
-                              style: TextStyle(
-                                color: AppColors.darkTextPrimary,
-                                fontSize: 10,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: AppColors.white,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: AppColors.darkBackground,
-                                  width: 1.5,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 6),
                             Text(
-                              isEn ? 'Finish' : 'Ziel',
+                              _scaleLabelForZoom(
+                                _currentZoom,
+                                _latLngRoute.first.latitude,
+                              ),
                               style: const TextStyle(
                                 color: AppColors.darkTextPrimary,
                                 fontSize: 10,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
@@ -410,42 +652,112 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                       ),
                     ),
 
-                    // Maßstabsbalken unten rechts
-                    Positioned(
-                      bottom: 10,
-                      right: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              AppColors.darkCardSurface.withValues(alpha: 0.88),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.darkSubtleBorder),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _computeScaleLabel(gpsPoints),
-                              style: const TextStyle(
-                                color: AppColors.darkTextSecondary,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                              ),
+                    // Unten rechts: Korrekte Karten-Attribution bei geladenen Tiles
+                    if (showExternalTiles)
+                      Positioned(
+                        bottom: 8,
+                        right: 8,
+                        child: Container(
+                          key: const Key('v2_gpx_attribution'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.88),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            effectiveStyle == MapTileStyle.topography
+                                ? '© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'
+                                : '© OpenStreetMap-Mitwirkende',
+                            style: const TextStyle(
+                              fontSize: 9,
+                              color: AppColors.navy,
+                              fontWeight: FontWeight.w600,
                             ),
-                            const SizedBox(height: 2),
-                            Container(
-                              width: 48,
-                              height: 2.5,
-                              color: AppColors.darkTextPrimary,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
+
+                    // DSGVO-Opt-in-Leiste am unteren Rand (nur solange noch keine Zustimmung erteilt wurde)
+                    if (!consentGranted)
+                      Positioned(
+                        left: 10,
+                        right: 10,
+                        bottom: 10,
+                        child: Container(
+                          key: const Key('v2_gpx_gdpr_banner'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.darkCardSurface
+                                .withValues(alpha: 0.94),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.18),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.terrain_rounded,
+                                size: 18,
+                                color: AppColors.gpxTrack,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  isEn
+                                      ? 'Offline minimal view (no external map requests). Revocable anytime.'
+                                      : 'Minimal-Ansicht ohne externe Datenabrufe · jederzeit widerrufbar.',
+                                  style: const TextStyle(
+                                    color: AppColors.darkTextSecondary,
+                                    fontSize: 11,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                key: const Key('v2_gpx_load_topo_button'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor:
+                                      isDark ? accent : AppColors.gpxTrack,
+                                  foregroundColor:
+                                      isDark ? onAccent : AppColors.navy,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                onPressed: () {
+                                  ref
+                                      .read(settingsControllerProvider.notifier)
+                                      .setMapTilesConsent(true);
+                                },
+                                child: Text(
+                                  isEn
+                                      ? 'Load Topo Map'
+                                      : 'Topografie-Karte laden',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -456,149 +768,227 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
   }
 }
 
-/// Zeichnet die normierte GPX-Strecke strikt in Logo-Volt (`#CDFB17`) mit dunklem
-/// Kontrast-Halo, Start-/Ziel-Markern und optionalem Live-Scrub-Positions-Punkt.
-class _VoltGpxTrackPainter extends CustomPainter {
-  final List<ActivityStreamPoint> gpsPoints;
-  final ActivityStreamPoint? scrubbedPoint;
-  final Color trackColor;
+/// Kompakter 3-Wege-Kartenstil-Umschalter direkt auf der Karte (`Topografie` · `Karte (Hell)` · `Minimal (Offline)`).
+class _MapStyleSwitcher extends StatelessWidget {
+  final MapTileStyle selected;
+  final bool isEn;
+  final ValueChanged<MapTileStyle> onSelect;
 
-  const _VoltGpxTrackPainter({
-    required this.gpsPoints,
-    this.scrubbedPoint,
-    required this.trackColor,
+  const _MapStyleSwitcher({
+    super.key,
+    required this.selected,
+    required this.isEn,
+    required this.onSelect,
   });
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (gpsPoints.length < 2) return;
-
-    double minLat = gpsPoints.first.lat!;
-    double maxLat = gpsPoints.first.lat!;
-    double minLng = gpsPoints.first.lng!;
-    double maxLng = gpsPoints.first.lng!;
-
-    for (final pt in gpsPoints) {
-      final lat = pt.lat!;
-      final lng = pt.lng!;
-      if (lat < minLat) minLat = lat;
-      if (lat > maxLat) maxLat = lat;
-      if (lng < minLng) minLng = lng;
-      if (lng > maxLng) maxLng = lng;
-    }
-
-    const padding = 28.0;
-    final drawW = math.max(1.0, size.width - padding * 2);
-    final drawH = math.max(1.0, size.height - padding * 2);
-    final spanLng = math.max(1e-6, maxLng - minLng);
-    final spanLat = math.max(1e-6, maxLat - minLat);
-
-    // Seitenverhältnis wahren, damit die Strecke nicht verzerrt wird
-    final scale = math.min(drawW / spanLng, drawH / spanLat);
-    final offsetX = (size.width - spanLng * scale) / 2.0;
-    final offsetY = (size.height - spanLat * scale) / 2.0;
-
-    Offset project(double lat, double lng) {
-      final x = offsetX + (lng - minLng) * scale;
-      final y = offsetY + (maxLat - lat) * scale;
-      return Offset(x, y);
-    }
-
-    // Subtiles Koordinaten-Gitter auf dem dunklen Hintergrund
-    final gridPaint = Paint()
-      ..color = const Color(0x14FFFFFF)
-      ..strokeWidth = 1.0;
-    for (var i = 1; i < 4; i++) {
-      final y = size.height * (i / 4.0);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-      final x = size.width * (i / 4.0);
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-    }
-
-    final path = Path();
-    final first = project(gpsPoints.first.lat!, gpsPoints.first.lng!);
-    path.moveTo(first.dx, first.dy);
-    for (var i = 1; i < gpsPoints.length; i++) {
-      final pt = project(gpsPoints[i].lat!, gpsPoints[i].lng!);
-      path.lineTo(pt.dx, pt.dy);
-    }
-
-    // 1. Dunkler Kontrast-Halo (Casing) für maximale Schärfe
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = AppColors.darkBackground
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.4
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.darkCardSurface.withValues(alpha: 0.90),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: MapTileStyle.values.map((style) {
+          final active = style == selected;
+          return InkWell(
+            key: Key('v2_gpx_style_${style.name}'),
+            onTap: () => onSelect(style),
+            borderRadius: BorderRadius.circular(7),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: active ? AppColors.gpxTrack : Colors.transparent,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                style.label(isEn: isEn),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                  color: active ? AppColors.navy : AppColors.darkTextPrimary,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
-    // 2. Dezenter Volt-Glow
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = trackColor.withValues(alpha: 0.25)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 8.5
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    // 3. Scharfe Logo-Volt-Polylinie (#CDFB17)
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = trackColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-
-    // Start- (Grün) und Ziel-Marker (Weiß mit dunklem Ring)
-    final last = project(gpsPoints.last.lat!, gpsPoints.last.lng!);
-    canvas.drawCircle(first, 6.0, Paint()..color = AppColors.successDark);
-    canvas.drawCircle(
-      first,
-      6.0,
-      Paint()
-        ..color = AppColors.darkBackground
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8,
-    );
-    canvas.drawCircle(last, 6.0, Paint()..color = AppColors.white);
-    canvas.drawCircle(
-      last,
-      6.0,
-      Paint()
-        ..color = AppColors.darkBackground
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
-    );
-
-    // Synchroner Live-Scrub-Positions-Punkt aus dem 1-Hz-Diagramm
-    if (scrubbedPoint?.lat != null && scrubbedPoint?.lng != null) {
-      final pos = project(scrubbedPoint!.lat!, scrubbedPoint!.lng!);
-      canvas.drawCircle(
-        pos,
-        11.0,
-        Paint()..color = trackColor.withValues(alpha: 0.32),
-      );
-      canvas.drawCircle(pos, 6.0, Paint()..color = AppColors.white);
-      canvas.drawCircle(
-        pos,
-        6.0,
-        Paint()
-          ..color = AppColors.navy
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2,
-      );
-    }
   }
+}
+
+/// Kompakte vertikale Steuerleiste für Zoom (+/−) und Strecke-Zentrieren.
+class _MapControlPill extends StatelessWidget {
+  final VoidCallback onZoomIn;
+  final VoidCallback onZoomOut;
+  final VoidCallback onRecenter;
+  final bool isEn;
+
+  const _MapControlPill({
+    required this.onZoomIn,
+    required this.onZoomOut,
+    required this.onRecenter,
+    required this.isEn,
+  });
 
   @override
-  bool shouldRepaint(covariant _VoltGpxTrackPainter oldDelegate) {
-    return oldDelegate.gpsPoints != gpsPoints ||
-        oldDelegate.scrubbedPoint != scrubbedPoint ||
-        oldDelegate.trackColor != trackColor;
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.darkCardSurface.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ControlIconButton(
+            icon: Icons.add,
+            tooltip: isEn ? 'Zoom in' : 'Vergrößern',
+            onTap: onZoomIn,
+          ),
+          Container(
+            width: 22,
+            height: 1,
+            color: Colors.white.withValues(alpha: 0.16),
+          ),
+          _ControlIconButton(
+            icon: Icons.remove,
+            tooltip: isEn ? 'Zoom out' : 'Verkleinern',
+            onTap: onZoomOut,
+          ),
+          Container(
+            width: 22,
+            height: 1,
+            color: Colors.white.withValues(alpha: 0.16),
+          ),
+          _ControlIconButton(
+            icon: Icons.my_location_rounded,
+            tooltip: isEn ? 'Fit route' : 'Strecke einpassen',
+            onTap: onRecenter,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Einzelner kompakter Karten-Steuerungsbutton.
+class _ControlIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _ControlIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: 32,
+          height: 30,
+          child: Icon(icon, size: 16, color: AppColors.darkTextPrimary),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kontrastreicher Start- (grün) oder Ziel-Marker (kariert/dunkel) auf der GPX-Strecke.
+class _StartFinishMarker extends StatelessWidget {
+  final bool isStart;
+
+  const _StartFinishMarker({required this.isStart});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isStart ? const Color(0xFF16A34A) : AppColors.darkBackground,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Icon(
+        isStart ? Icons.play_arrow_rounded : Icons.sports_score_rounded,
+        size: 14,
+        color: Colors.white,
+      ),
+    );
+  }
+}
+
+/// Kompakter Kilometer-Split-Marker (`1`, `2`, `3` …) ab sinnvollem Zoom-Level.
+class _KilometerBadge extends StatelessWidget {
+  final int km;
+
+  const _KilometerBadge({required this.km});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.darkBackground.withValues(alpha: 0.90),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 1.4),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 3,
+          ),
+        ],
+      ),
+      child: Text(
+        '$km',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+/// Synchroner Live-Positions-Marker für das 1-Hz-Chart-Scrubbing.
+class _ScrubLiveMarker extends StatelessWidget {
+  const _ScrubLiveMarker();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.gpxTrack.withValues(alpha: 0.30),
+        shape: BoxShape.circle,
+      ),
+      child: Container(
+        width: 14,
+        height: 14,
+        decoration: BoxDecoration(
+          color: AppColors.gpxTrack,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.darkBackground, width: 2.5),
+        ),
+      ),
+    );
   }
 }

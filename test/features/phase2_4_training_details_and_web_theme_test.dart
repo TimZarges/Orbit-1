@@ -367,8 +367,11 @@ void main() {
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.textContaining('TRIMPexp ='), findsOneWidget);
 
-        // GPX-Spur (#CDFB17) auf dunklem Canvas vorhanden
-        expect(find.byKey(const Key('v2_gpx_volt_canvas')), findsOneWidget);
+        // GPX-Spur (#CDFB17) im DSGVO-Default (Minimal-Offline-Karte ohne externe Tiles) vorhanden
+        expect(
+          find.byKey(const Key('v2_gpx_minimal_offline_map')),
+          findsOneWidget,
+        );
 
         // 2D-RPE Quadrant: speichern als Athlet
         final saveBtn = find.byKey(const Key('v2_rpe_save_button'));

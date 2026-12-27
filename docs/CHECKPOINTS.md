@@ -26,6 +26,21 @@
 
 ## Einträge
 
+### [V2.0.0 Strukturelle Nacharbeit — GPX-Topografie-Karte (`flutter_map`) & 2-Spalten-Desktop-Studio Workout Builder] · RISIKO-MITTEL
+- **Branch / Basis:** `main` (`release/v1.0.0` unverändert auf `e30bc84`, **kein** `firebase deploy` auf `orbit-app-mvp`)
+- **Umgesetzte Kern-Pakete:**
+  1. **Paket 1 — Echte GPX-Topografie-Karte mit DSGVO-Option B (`v2_gpx_track_card.dart`, `app_settings.dart`, `settings_provider.dart`):**
+     - Reine Canvas-Darstellung durch echte `FlutterMap`-Komponente mit `MapController` (`dispose()` sauber eingebunden), `fitCamera`-Auto-Framing (`EdgeInsets.all(42)`), Zoom-/Zentrieren-Steuerung, Nord-Kompass und dynamischem Maßstab ersetzt.
+     - **DSGVO-Default:** Ohne erteilte Zustimmung (`mapTilesConsentGranted == false`) wird **kein `TileLayer`** gemountet (0 externe Tile-Requests); ein klarer 1-Klick-Button (*„Topografie-Karte laden“*) speichert die Zustimmung lokal & in `users/{uid}.settings` (jederzeit per 1-Klick widerrufbar).
+     - **Helle Topografie-Karte als Standard:** Lädt nach Aktivierung standardmäßig `OpenTopoMap` (`https://tile.opentopomap.org/{z}/{x}/{y}.png`) mit automatischem `OpenStreetMap`-Fallback und korrekter Attribution; kompakter 3-Wege-Stil-Umschalter direkt auf der Karte (`Topografie` · `Karte (Hell)` · `Minimal (Offline)`).
+     - **Routen-Qualität & Scrubbing:** Streckenlinie in Logo-Volt (`#CDFB17`, `4.5 px`) mit sattem dunklem Kontrast-Halo (`#0B0E14`, `3.5 px`), grüner Start- & karierter Ziel-Marker, Kilometer-Marker (`1`, `2`, `3` … ab Zoom `>= 11.5`) sowie synchroner Live-Positions-Marker + Telemetrie-HUD beim 1-Hz-Scrubbing.
+  2. **Paket 2 — 2-Spalten-Desktop-Studio Workout Builder & Mobile-Abgrenzung (`workout_builder_screen.dart`, `workout_block_list_row.dart`, `workout_block_inspector_panel.dart`, `workout_profile_chart.dart`, `workout_builder_controller.dart`):**
+     - **Desktop (`width >= 900 px`):** Oben vollbreiter Kopf mit Titel/Code, Sportart, KPIs und **klickbarer, live aktualisierter Z1–Z7-Balkengrafik** (Klick wählt direkt den Baustein); links (~60 %) ruhige, durchnummerierte Baustein-Liste (leerer Start bei „Neu“ + *„Ersten Baustein hinzufügen“*, keine aufgeklappten Inline-Formulare); rechts (~40 %) fester **Studio-Inspektor** mit Reitern *„Baustein-Editor“* und *„Verpflegung & Infos“*.
+     - **Flexible Ziel-Steuerung:** `Zone (Z1–Z7 / LIT-MIT-HIT)`, `% FTP` (inkl. Live-Watt-Vorschau), `% vVO2max` (inkl. Live-Pace-Vorschau) und `% HFmax` (inkl. Live-bpm-Vorschau) jeweils als Einzelwert oder Von–Bis-Bereich — voll durchgängig in Profilgrafik, Firestore-JSON (`workoutTemplates`/`plannedWorkouts`) und Athleten-Detailansicht (`WorkoutDetailSheet` / `WorkoutBlockExtractor`).
+     - **Mobile-Abgrenzung (`width < 900 px`):** Kein gequetschter Editor; ruhiger `COLOR_SYSTEM_V1`-Hinweis (DE & EN), während bestehende Vorlagen in der Trainings-Datenbank auf Mobile weiterhin eingesehen, gesucht und direkt eingeplant werden können.
+- **Vier-Perspektiven-Prüfung (`AGENTS.md` 8.3):** Sportwissenschaft & Daten-Integrität (ehrliche Live-Watt/Pace/bpm-Vorschauen aus Profil-Schwellenwerten, `% HFmax` strikt `<= 100 %`, echte Kilometer-Splits), Senior Developer (`0/0/0`, `100 %` deutsche Kommentare, saubere Aufspaltung des Monolithen von 2.877 auf ~580 Zeilen + 2 Fokus-Widgets, `dispose()` für `MapController` & alle `TextEditingController`), Athlet & Coach UX (echte Topografie-Karte, ruhige 2-Spalten-Studio-Ergonomie ohne springende Listen, saubere Desktop/Mobile-Grenze), DSGVO & Recht (0 externe Tile-Requests vor Einwilligung, jederzeit widerrufbar, Attribution vollständig).
+- **Nachweise:** `bash scripts/check_phase_ready.sh` (`0 Errors / 0 Warnings / 0 Infos`, `100 %` deutsche Kommentare, `347/347` Flutter-Tests bestanden), `npm --prefix functions test` (`16/16` Suiten, `166/166` Tests bestanden), GitHub Actions CI `success`.
+
 ### [V2.0.0 UX-, Design- & Funktions-Pakete 1–8 + V3.0.0-Vision „Digitaler Zwilling“] · RISIKO-MITTEL
 - **Branch / Basis:** `main` (`release/v1.0.0` unverändert auf `e30bc84`, **kein** `firebase deploy` auf `orbit-app-mvp`)
 - **Umgesetzte Pakete (1–8):**

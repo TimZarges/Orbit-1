@@ -31,6 +31,9 @@ class _VisualSegment {
   /// Blockrolle (Warmup, Belastung, Pause, Cooldown).
   final WorkoutRole role;
 
+  /// Top-Level-Index dieses Segments in `structure.blocks` für Klick-Auswahl.
+  final int blockIndex;
+
   const _VisualSegment({
     required this.durationSec,
     required this.zone,
@@ -38,6 +41,7 @@ class _VisualSegment {
     required this.pctHigh,
     required this.label,
     required this.role,
+    required this.blockIndex,
   });
 }
 
@@ -58,6 +62,12 @@ class WorkoutProfileChart extends StatelessWidget {
   /// Blendet bei kompakten Mini-Karten Textlabels in den Balken aus.
   final bool showLabels;
 
+  /// Optionaler Index des aktuell ausgewählten Top-Level-Bausteins zur Hervorhebung.
+  final int? selectedBlockIndex;
+
+  /// Optionaler Callback beim Klick auf einen Balken im Profil-Chart (liefert den Block-Index).
+  final ValueChanged<int>? onBlockSelected;
+
   /// Erstellt ein [WorkoutProfileChart].
   const WorkoutProfileChart({
     super.key,
@@ -66,6 +76,8 @@ class WorkoutProfileChart extends StatelessWidget {
     this.height = 130.0,
     this.padding = const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
     this.showLabels = true,
+    this.selectedBlockIndex,
+    this.onBlockSelected,
   });
 
   @override
@@ -95,6 +107,7 @@ class WorkoutProfileChart extends StatelessWidget {
     final segments = _buildVisualSegments(structure!, thresholds);
     final totalDuration =
         segments.fold<int>(0, (sum, s) => sum + s.durationSec);
+    final accentColor = AppColors.primaryAccent(isDark: isDark);
 
     return Semantics(
       label:
@@ -108,20 +121,75 @@ class WorkoutProfileChart extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: borderColor),
         ),
-        child: RepaintBoundary(
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _WorkoutProfilePainter(
-              segments: segments,
-              totalDuration: math.max(1, totalDuration),
-              isDark: isDark,
-              gridColor: borderColor,
-              showLabels: showLabels && height >= 64,
-            ),
-          ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final paintWidget = RepaintBoundary(
+              child: CustomPaint(
+                size: Size(constraints.maxWidth, constraints.maxHeight),
+                painter: _WorkoutProfilePainter(
+                  segments: segments,
+                  totalDuration: math.max(1, totalDuration),
+                  isDark: isDark,
+                  gridColor: borderColor,
+                  accentColor: accentColor,
+                  selectedBlockIndex: selectedBlockIndex,
+                  showLabels: showLabels && height >= 64,
+                ),
+              ),
+            );
+            if (onBlockSelected == null) return paintWidget;
+
+            return MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) {
+                  final hitIndex = _hitTestBlockIndex(
+                    dx: details.localPosition.dx,
+                    width: constraints.maxWidth,
+                    segments: segments,
+                    totalDuration: math.max(1, totalDuration),
+                  );
+                  if (hitIndex != null) {
+                    onBlockSelected!(hitIndex);
+                  }
+                },
+                child: paintWidget,
+              ),
+            );
+          },
         ),
       ),
     );
+  }
+
+  /// Ermittelt den Top-Level-Blockindex an der geklickten X-Koordinate [dx].
+  static int? _hitTestBlockIndex({
+    required double dx,
+    required double width,
+    required List<_VisualSegment> segments,
+    required int totalDuration,
+  }) {
+    if (segments.isEmpty || width <= 0) return null;
+    final minVisualPx =
+        math.min(2.2, (width / math.max(1, segments.length)) * 0.45);
+    final rawWidths = <double>[];
+    var adjustedSum = 0.0;
+    for (final seg in segments) {
+      final w = math.max(minVisualPx, (seg.durationSec / totalDuration) * width);
+      rawWidths.add(w);
+      adjustedSum += w;
+    }
+    final normScale = adjustedSum > 0 ? (width / adjustedSum) : 1.0;
+    var currentX = 0.0;
+    for (var i = 0; i < segments.length; i++) {
+      final segWidth = rawWidths[i] * normScale;
+      if (dx >= currentX && dx <= currentX + segWidth) {
+        return segments[i].blockIndex;
+      }
+      currentX += segWidth;
+    }
+    return segments.last.blockIndex;
   }
 
   /// Entfaltet verschachtelte Blöcke & Wiederholungen linear für das Balkenprofil.
@@ -132,7 +200,7 @@ class WorkoutProfileChart extends StatelessWidget {
     final list = <_VisualSegment>[];
     final upperSport = s.sport.toUpperCase();
 
-    void expand(WorkoutBlock b) {
+    void expand(WorkoutBlock b, int topLevelIndex) {
       if (b is StepBlock) {
         var duration = b.target.durationSec ?? 0;
         if (duration <= 0 && b.target.isDistance) {
@@ -164,19 +232,20 @@ class WorkoutProfileChart extends StatelessWidget {
             pctHigh: resolved.pctHigh,
             label: resolved.label,
             role: b.role,
+            blockIndex: topLevelIndex,
           ),
         );
       } else if (b is RepeatBlock) {
         for (var i = 0; i < b.count; i++) {
           for (final child in b.blocks) {
-            expand(child);
+            expand(child, topLevelIndex);
           }
         }
       }
     }
 
-    for (final block in s.blocks) {
-      expand(block);
+    for (var idx = 0; idx < s.blocks.length; idx++) {
+      expand(s.blocks[idx], idx);
     }
 
     return list;
@@ -340,6 +409,8 @@ class _WorkoutProfilePainter extends CustomPainter {
   final int totalDuration;
   final bool isDark;
   final Color gridColor;
+  final Color accentColor;
+  final int? selectedBlockIndex;
   final bool showLabels;
 
   const _WorkoutProfilePainter({
@@ -347,6 +418,8 @@ class _WorkoutProfilePainter extends CustomPainter {
     required this.totalDuration,
     required this.isDark,
     required this.gridColor,
+    required this.accentColor,
+    required this.selectedBlockIndex,
     required this.showLabels,
   });
 
@@ -428,7 +501,16 @@ class _WorkoutProfilePainter extends CustomPainter {
       final topStart = baselineY - hStart;
       final topEnd = baselineY - hEnd;
 
-      basePaint.color = AppColors.zoneColor(seg.zone, isDark: isDark);
+      final isSelected = selectedBlockIndex != null &&
+          seg.blockIndex == selectedBlockIndex;
+      final baseColor = AppColors.zoneColor(seg.zone, isDark: isDark);
+      basePaint.color = selectedBlockIndex == null || isSelected
+          ? baseColor
+          : baseColor.withValues(alpha: 0.58);
+      final activeStroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..color = accentColor;
 
       if ((topStart - topEnd).abs() > 1.5 && drawWidth >= 6.0) {
         final path = Path()
@@ -438,7 +520,7 @@ class _WorkoutProfilePainter extends CustomPainter {
           ..lineTo(currentX + drawWidth, baselineY)
           ..close();
         canvas.drawPath(path, basePaint);
-        canvas.drawPath(path, strokePaint);
+        canvas.drawPath(path, isSelected ? activeStroke : strokePaint);
       } else {
         final topY = math.min(topStart, topEnd);
         final barHeight = baselineY - topY;
@@ -449,7 +531,9 @@ class _WorkoutProfilePainter extends CustomPainter {
           topRight: radius,
         );
         canvas.drawRRect(rrect, basePaint);
-        if (drawWidth >= 2.5) {
+        if (isSelected) {
+          canvas.drawRRect(rrect, activeStroke);
+        } else if (drawWidth >= 2.5) {
           canvas.drawRRect(rrect, strokePaint);
         }
       }
@@ -489,6 +573,8 @@ class _WorkoutProfilePainter extends CustomPainter {
     return oldDelegate.segments != segments ||
         oldDelegate.totalDuration != totalDuration ||
         oldDelegate.isDark != isDark ||
+        oldDelegate.selectedBlockIndex != selectedBlockIndex ||
+        oldDelegate.accentColor != accentColor ||
         oldDelegate.showLabels != showLabels;
   }
 }

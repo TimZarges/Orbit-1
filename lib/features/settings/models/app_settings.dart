@@ -1,7 +1,7 @@
 /// Datei-Header: `lib/features/settings/models/app_settings.dart`
 /// Zweck: Datenmodell für benutzerspezifische App-Einstellungen (Sprache DE/EN,
-/// Wohnland für `dd.mm.yy` & 24h-Format, Maßsystem, Theme-Modus Hell/Dunkel/System
-/// und Erfahrungsstufe).
+/// Wohnland für `dd.mm.yy` & 24h-Format, Maßsystem, Theme-Modus Hell/Dunkel/System,
+/// Erfahrungsstufe sowie DSGVO-Karten-Zustimmung und bevorzugter GPX-Kartenstil).
 /// Architektur-Einordnung: Modellschicht des Settings-Features (`lib/features/settings/models/`).
 library;
 
@@ -15,6 +15,43 @@ enum MeasurementSystem {
 
   /// Imperiales Einheitensystem (miles, ft, lbs, mph, min/mi).
   imperial,
+}
+
+/// Wählbarer Kartenstil für die interaktive GPX-Streckenkarte (`V2GpxTrackCard`).
+enum MapTileStyle {
+  /// Helle Topografie-Karte mit Landschafts- & Höhenlinien (Standard nach Opt-in).
+  topography('TOPOGRAPHY', 'Topografie', 'Topography'),
+
+  /// Helle Standard-Straßen- und Landschaftskarte (OpenStreetMap).
+  lightMap('LIGHT_MAP', 'Karte (Hell)', 'Map (Light)'),
+
+  /// DSGVO-sparsame Minimal-Ansicht ohne externe Kachel-Anfragen (Offline).
+  minimalOffline('MINIMAL_OFFLINE', 'Minimal (Offline)', 'Minimal (Offline)');
+
+  /// Stabiler Serialisierungscode für Firestore & lokales Setting.
+  final String code;
+
+  /// Deutsche Bezeichnung für den kompakten Stil-Umschalter.
+  final String labelDe;
+
+  /// Englische Bezeichnung für den kompakten Stil-Umschalter.
+  final String labelEn;
+
+  const MapTileStyle(this.code, this.labelDe, this.labelEn);
+
+  /// Liefert die lokalisierte Beschriftung des Kartenstils.
+  String label({required bool isEn}) => isEn ? labelEn : labelDe;
+
+  /// Parst einen gespeicherten Code fehlertolerant auf einen [MapTileStyle].
+  static MapTileStyle fromCode(String? raw) {
+    final upper = (raw ?? '').trim().toUpperCase();
+    for (final style in values) {
+      if (style.code == upper || style.name.toUpperCase() == upper) {
+        return style;
+      }
+    }
+    return MapTileStyle.topography;
+  }
 }
 
 /// Datenmodell für benutzerspezifische App-Einstellungen.
@@ -35,6 +72,12 @@ class AppSettings {
   /// Gewählte Erfahrungsstufe zur Steuerung der sichtbaren Datendichte.
   final ExperienceLevel experienceLevel;
 
+  /// DSGVO-Opt-in für externe Kartenkacheln (Standard `false`: keine externen Tile-Requests).
+  final bool mapTilesConsentGranted;
+
+  /// Bevorzugter GPX-Kartenstil nach erteilter Zustimmung (Standard: helle Topografie-Karte).
+  final MapTileStyle preferredMapStyle;
+
   /// Erstellt eine neue Instanz von [AppSettings].
   const AppSettings({
     this.languageCode = 'de',
@@ -42,6 +85,8 @@ class AppSettings {
     this.measurementSystem = MeasurementSystem.metric,
     this.themeMode = ThemeMode.system,
     this.experienceLevel = ExperienceLevel.advanced,
+    this.mapTilesConsentGranted = false,
+    this.preferredMapStyle = MapTileStyle.topography,
   });
 
   /// Erstellt eine kopierte Instanz von [AppSettings] mit aktualisierten Feldern.
@@ -51,6 +96,8 @@ class AppSettings {
   /// [measurementSystem]: Neues Einheitensystem.
   /// [themeMode]: Neuer Darstellungsmodus (`ThemeMode.system`, `light`, `dark`).
   /// [experienceLevel]: Neue Erfahrungsstufe.
+  /// [mapTilesConsentGranted]: DSGVO-Zustimmung für externe Kartenkacheln.
+  /// [preferredMapStyle]: Gewählter GPX-Kartenstil.
   /// Rückgabewert: Aktualisierte [AppSettings]-Instanz.
   AppSettings copyWith({
     String? languageCode,
@@ -58,6 +105,8 @@ class AppSettings {
     MeasurementSystem? measurementSystem,
     ThemeMode? themeMode,
     ExperienceLevel? experienceLevel,
+    bool? mapTilesConsentGranted,
+    MapTileStyle? preferredMapStyle,
   }) {
     // Erzeugt unveränderliches Einstellungs-Objekt
     return AppSettings(
@@ -66,6 +115,9 @@ class AppSettings {
       measurementSystem: measurementSystem ?? this.measurementSystem,
       themeMode: themeMode ?? this.themeMode,
       experienceLevel: experienceLevel ?? this.experienceLevel,
+      mapTilesConsentGranted:
+          mapTilesConsentGranted ?? this.mapTilesConsentGranted,
+      preferredMapStyle: preferredMapStyle ?? this.preferredMapStyle,
     );
   }
 }
