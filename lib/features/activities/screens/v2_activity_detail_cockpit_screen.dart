@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../../core/widgets/term_info_icon.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../chat/models/chat_message.dart';
 import '../../chat/widgets/v2_training_comments_section.dart';
@@ -31,6 +32,7 @@ import '../domain/v2_activity_analytics.dart';
 import '../models/activity.dart';
 import '../models/activity_stream.dart';
 import '../widgets/v2_gpx_track_card.dart';
+import '../widgets/v2_lap_blocks_card.dart';
 import '../widgets/v2_one_hz_charts_widget.dart';
 import '../widgets/v2_rpe_quadrant_widget.dart';
 
@@ -105,6 +107,7 @@ class _V2ActivityDetailCockpitScreenState
   Map<String, double> _deviceRecordsSec = const {};
   ActivityRpe2d? _rpe2d;
   String? _expandedMetricKey;
+  ActivityStreamPoint? _scrubbedPoint;
 
   // Zwischengespeicherte 1-Hz-Analyse-Ergebnisse (verhindert teure O(N)-Neuberechnung bei jedem build())
   V2TrimpExpResult? _cachedTrimp;
@@ -773,11 +776,12 @@ class _V2ActivityDetailCockpitScreenState
                         const SizedBox(height: 14),
                       ],
 
-                      // 5. GPX-Spur (strikt Logo-Volt #CDFB17 auf ruhigem Dunkel-Canvas)
+                      // 5. GPX-Spur (strikt Logo-Volt #CDFB17 mit synchronem 1-Hz-Scrubbing)
                       V2GpxTrackCard(
                         points: stream.points,
                         distanceM: widget.activity.distanceM,
                         languageCode: lang,
+                        scrubbedPoint: _scrubbedPoint,
                       ),
                       const SizedBox(height: 14),
 
@@ -787,8 +791,24 @@ class _V2ActivityDetailCockpitScreenState
                         gapResult: gapResult,
                         sport: widget.activity.sport,
                         languageCode: lang,
+                        onScrubPointChanged: (pt) {
+                          if (mounted && _scrubbedPoint != pt) {
+                            setState(() => _scrubbedPoint = pt);
+                          }
+                        },
                       ),
                       const SizedBox(height: 14),
+
+                      // 6b. Abgedrückte Runden (Laps) als proportionale, gemittelte Blöcke
+                      if ((widget.activity.laps ?? const []).isNotEmpty) ...[
+                        V2LapBlocksCard(
+                          laps: widget.activity.laps!,
+                          sport: widget.activity.sport,
+                          maxHrBpm: _maxHrBpm,
+                          languageCode: lang,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
 
                       // 7. Interaktiver 2D-RPE-Quadrant (Athlet speichert, Coach liest)
                       V2RpeQuadrantWidget(
@@ -972,6 +992,22 @@ class _ExpandableMetricCard extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Ordnet den internen Metrik-Schlüssel dem passenden Fachbegriff für das `ⓘ`-Info-Icon zu.
+  OrbitTermKey? _termKeyForMetric(String metricKey) {
+    switch (metricKey) {
+      case 'trimp_exp':
+        return OrbitTermKey.trimpExp;
+      case 'pace_gap':
+        return OrbitTermKey.gap;
+      case 'heart_rate':
+        return OrbitTermKey.maxHr;
+      case 'zones':
+        return OrbitTermKey.litMitHit;
+      default:
+        return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.primaryAccent(isDark: isDark);
@@ -1015,14 +1051,25 @@ class _ExpandableMetricCard extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            Text(
-                              breakdown.title,
-                              style: AppTypography.label.copyWith(
-                                fontSize: 12,
-                                color: secondaryText,
-                                fontWeight: FontWeight.w600,
+                            Flexible(
+                              child: Text(
+                                breakdown.title,
+                                style: AppTypography.label.copyWith(
+                                  fontSize: 12,
+                                  color: secondaryText,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
+                            if (_termKeyForMetric(breakdown.metricKey) !=
+                                null) ...[
+                              const SizedBox(width: 4),
+                              TermInfoIcon(
+                                term: _termKeyForMetric(breakdown.metricKey)!,
+                                size: 15,
+                              ),
+                            ],
                             const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(

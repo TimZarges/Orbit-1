@@ -1033,7 +1033,7 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                         )
                       : const Icon(Icons.sync),
                   label: const Text(
-                    'Jetzt synchronisieren (REST-Pull)',
+                    'Jetzt synchronisieren',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),

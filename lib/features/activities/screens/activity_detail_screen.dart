@@ -349,7 +349,7 @@ class ActivityDetailScreen extends ConsumerWidget {
                         color: AppColors.navy,),
                     label: Text(experienceLevel == ExperienceLevel.beginner
                         ? 'Details & Kurven ansehen'
-                        : 'Analyse-Cockpit öffnen',),
+                        : 'Trainingsdetails öffnen',),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.accentVolt,
                       foregroundColor: AppColors.navy,

@@ -14,14 +14,21 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/metrics/term_resolver.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
+import '../../../core/widgets/term_info_icon.dart';
 import '../../activities/screens/v2_bulk_import_and_garmin_history_screen.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
+import '../../legal/widgets/legal_documents_sheet.dart';
+import '../../settings/models/app_settings.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/advanced_profile_data.dart';
 import '../models/athlete_training_context.dart';
@@ -305,6 +312,20 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
     final countryCode = ref.watch(
       settingsControllerProvider.select((s) => s.countryCode),
     );
+    final experienceLevel = ref.watch(
+      settingsControllerProvider.select((s) => s.experienceLevel),
+    );
+    final themeMode = ref.watch(
+      settingsControllerProvider.select((s) => s.themeMode),
+    );
+    final measurementSystem = ref.watch(
+      settingsControllerProvider.select((s) => s.measurementSystem),
+    );
+
+    final showThresholds =
+        widget.readOnly || experienceLevel != ExperienceLevel.beginner;
+    final showPrsAndExpert =
+        widget.readOnly || experienceLevel == ExperienceLevel.expert;
 
     final isEn = lang == 'en';
     final theme = Theme.of(context);
@@ -320,9 +341,9 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
     final appBarTitle = widget.targetAthleteName != null &&
             widget.targetAthleteName!.trim().isNotEmpty
         ? (isEn
-            ? '${widget.targetAthleteName} • Advanced Profile'
-            : '${widget.targetAthleteName} • Profil Fortgeschritten')
-        : (isEn ? 'Advanced Profile' : 'Profil Fortgeschritten');
+            ? '${widget.targetAthleteName} • Profile'
+            : '${widget.targetAthleteName} • Profil')
+        : (isEn ? 'Profile & Settings' : 'Profil & Einstellungen');
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -366,6 +387,75 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                           ),
                           const SizedBox(height: 16),
 
+                          // 0. EINZIGE zentrale Niveau-Auswahl (steuert sichtbare Profil- & Analyse-Felder)
+                          if (!widget.readOnly) ...[
+                            _SectionCard(
+                              key: const Key('v2_profile_level_section'),
+                              title: isEn
+                                  ? 'Experience Level'
+                                  : 'Dein Trainings-Niveau',
+                              cardBg: cardBg,
+                              borderColor: borderColor,
+                              primaryText: primaryText,
+                              children: [
+                                SegmentedButton<ExperienceLevel>(
+                                  key: const Key('v2_profile_level_selector'),
+                                  segments: [
+                                    ButtonSegment<ExperienceLevel>(
+                                      value: ExperienceLevel.beginner,
+                                      label: Text(
+                                        AppStrings.experienceLevelLabel(
+                                          ExperienceLevel.beginner,
+                                          lang: lang,
+                                        ),
+                                      ),
+                                    ),
+                                    ButtonSegment<ExperienceLevel>(
+                                      value: ExperienceLevel.advanced,
+                                      label: Text(
+                                        AppStrings.experienceLevelLabel(
+                                          ExperienceLevel.advanced,
+                                          lang: lang,
+                                        ),
+                                      ),
+                                    ),
+                                    ButtonSegment<ExperienceLevel>(
+                                      value: ExperienceLevel.expert,
+                                      label: Text(
+                                        AppStrings.experienceLevelLabel(
+                                          ExperienceLevel.expert,
+                                          lang: lang,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  selected: {experienceLevel},
+                                  onSelectionChanged: (sel) {
+                                    if (sel.isNotEmpty) {
+                                      ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setExperienceLevel(sel.first);
+                                    }
+                                  },
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  AppStrings.experienceLevelDescription(
+                                    experienceLevel,
+                                    lang: lang,
+                                  ),
+                                  style: AppTypography.bodySmall.copyWith(
+                                    color: secondaryText,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
                           // 1. Herzfrequenz-Basiswerte (Ruhepuls & Maximalpuls inkl. Quelle)
                           _SectionCard(
                             key: const Key('v2_profile_hr_section'),
@@ -376,6 +466,29 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                             borderColor: borderColor,
                             primaryText: primaryText,
                             children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    isEn
+                                        ? 'Resting HR & Max HR'
+                                        : 'Ruhepuls & HFmax',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: secondaryText,
+                                    ),
+                                  ),
+                                  TermInfoIcon(
+                                    term: OrbitTermKey.restingHr,
+                                    isEn: isEn,
+                                  ),
+                                  TermInfoIcon(
+                                    term: OrbitTermKey.maxHr,
+                                    isEn: isEn,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -501,17 +614,45 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                           ),
                           const SizedBox(height: 16),
 
-                          // 2. Schwellenwerte inkl. Messdatum
-                          _SectionCard(
-                            key: const Key('v2_profile_thresholds_section'),
-                            title: isEn
-                                ? 'Thresholds & Test Dates'
-                                : 'Schwellenwerte & Messdaten',
-                            cardBg: cardBg,
-                            borderColor: borderColor,
-                            primaryText: primaryText,
-                            children: [
-                              _ThresholdRow(
+                          // 2. Schwellenwerte inkl. Messdatum (ab Fortgeschritten / Coach-Ansicht)
+                          if (showThresholds) ...[
+                            _SectionCard(
+                              key: const Key('v2_profile_thresholds_section'),
+                              title: isEn
+                                  ? 'Thresholds & Test Dates'
+                                  : 'Schwellenwerte & Messdaten',
+                              cardBg: cardBg,
+                              borderColor: borderColor,
+                              primaryText: primaryText,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      isEn
+                                          ? 'LTHR, Threshold Pace & FTP'
+                                          : 'LTHR, Schwellentempo & FTP',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: secondaryText,
+                                      ),
+                                    ),
+                                    TermInfoIcon(
+                                      term: OrbitTermKey.lthr,
+                                      isEn: isEn,
+                                    ),
+                                    TermInfoIcon(
+                                      term: OrbitTermKey.ftp,
+                                      isEn: isEn,
+                                    ),
+                                    TermInfoIcon(
+                                      term: OrbitTermKey.threshold,
+                                      isEn: isEn,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                _ThresholdRow(
                                 fieldKey: const Key('v2_profile_lthr_field'),
                                 dateButtonKey:
                                     const Key('v2_profile_lthr_date_button'),
@@ -619,37 +760,40 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                             ],
                           ),
                           const SizedBox(height: 16),
+                          ],
 
-                          // 3. Persönliche Bestleistungen (PRs)
-                          _SectionCard(
-                            key: const Key('v2_profile_prs_section'),
-                            title: isEn
-                                ? 'Personal Bests (PRs)'
-                                : 'Persönliche Bestleistungen (PRs)',
-                            cardBg: cardBg,
-                            borderColor: borderColor,
-                            primaryText: primaryText,
-                            children: [
-                              for (final distance in PrDistance.values)
-                                _PersonalBestRow(
-                                  distance: distance,
-                                  entry: _personalBests[distance],
-                                  readOnly: widget.readOnly,
-                                  isEn: isEn,
-                                  countryCode: countryCode,
-                                  accentColor: accentColor,
-                                  borderColor: borderColor,
-                                  primaryText: primaryText,
-                                  secondaryText: secondaryText,
-                                  onTap: () => _editPersonalBest(
-                                    distance,
+                          // 3. Persönliche Bestleistungen (PRs) — ab Experten-Niveau / Coach-Ansicht
+                          if (showPrsAndExpert) ...[
+                            _SectionCard(
+                              key: const Key('v2_profile_prs_section'),
+                              title: isEn
+                                  ? 'Personal Bests (PRs)'
+                                  : 'Persönliche Bestleistungen (PRs)',
+                              cardBg: cardBg,
+                              borderColor: borderColor,
+                              primaryText: primaryText,
+                              children: [
+                                for (final distance in PrDistance.values)
+                                  _PersonalBestRow(
+                                    distance: distance,
+                                    entry: _personalBests[distance],
+                                    readOnly: widget.readOnly,
                                     isEn: isEn,
                                     countryCode: countryCode,
+                                    accentColor: accentColor,
+                                    borderColor: borderColor,
+                                    primaryText: primaryText,
+                                    secondaryText: secondaryText,
+                                    onTap: () => _editPersonalBest(
+                                      distance,
+                                      isEn: isEn,
+                                      countryCode: countryCode,
+                                    ),
                                   ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                          ],
 
                           // 3b. Verfügbarkeiten, Trainingsmöglichkeiten, Standort & .ics-Kalenderimport
                           V2TrainingContextCard(
@@ -746,13 +890,202 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                     )
                                   : Text(
                                       isEn
-                                          ? 'Save Advanced Profile'
-                                          : 'Profil Fortgeschritten speichern',
+                                          ? 'Save Profile'
+                                          : 'Profil speichern',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
                             ),
+
+                          // 6. Integrierte App-Einstellungen & Konto (kein separater Umweg mehr)
+                          if (!widget.readOnly) ...[
+                            const SizedBox(height: 20),
+                            _SectionCard(
+                              key: const Key('v2_profile_app_settings_section'),
+                              title: isEn
+                                  ? 'App Settings & Account'
+                                  : 'App-Einstellungen & Konto',
+                              cardBg: cardBg,
+                              borderColor: borderColor,
+                              primaryText: primaryText,
+                              children: [
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.language, size: 20),
+                                  title: Text(
+                                    AppStrings.settingsLanguageTitle(
+                                      lang: lang,
+                                    ),
+                                  ),
+                                  trailing: DropdownButton<String>(
+                                    value: lang,
+                                    underline: const SizedBox.shrink(),
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'de',
+                                        child: Text('DE'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'en',
+                                        child: Text('EN'),
+                                      ),
+                                    ],
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        ref
+                                            .read(
+                                              settingsControllerProvider
+                                                  .notifier,
+                                            )
+                                            .setLanguage(val);
+                                      }
+                                    },
+                                  ),
+                                ),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading:
+                                      const Icon(Icons.brightness_6, size: 20),
+                                  title: Text(
+                                    AppStrings.settingsThemeTitle(lang: lang),
+                                  ),
+                                  trailing: DropdownButton<ThemeMode>(
+                                    value: themeMode,
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      DropdownMenuItem(
+                                        value: ThemeMode.system,
+                                        child: Text(
+                                          isEn ? 'System' : 'System',
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: ThemeMode.light,
+                                        child: Text(
+                                          isEn ? 'Light' : 'Hell',
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: ThemeMode.dark,
+                                        child: Text(
+                                          isEn ? 'Dark' : 'Dunkel',
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        ref
+                                            .read(
+                                              settingsControllerProvider
+                                                  .notifier,
+                                            )
+                                            .setThemeMode(val);
+                                      }
+                                    },
+                                  ),
+                                ),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading:
+                                      const Icon(Icons.straighten, size: 20),
+                                  title: Text(
+                                    AppStrings.settingsUnitsTitle(lang: lang),
+                                  ),
+                                  trailing: DropdownButton<MeasurementSystem>(
+                                    value: measurementSystem,
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      DropdownMenuItem(
+                                        value: MeasurementSystem.metric,
+                                        child: Text(
+                                          isEn ? 'Metric' : 'Metrisch',
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: MeasurementSystem.imperial,
+                                        child: Text(
+                                          isEn ? 'Imperial' : 'Imperial',
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        ref
+                                            .read(
+                                              settingsControllerProvider
+                                                  .notifier,
+                                            )
+                                            .setMeasurementSystem(val);
+                                      }
+                                    },
+                                  ),
+                                ),
+                                const Divider(),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.sync_alt, size: 20),
+                                  title: Text(
+                                    AppStrings.settingsGarminTitle(lang: lang),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => context.push('/garmin'),
+                                ),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(
+                                    Icons.privacy_tip_outlined,
+                                    size: 20,
+                                  ),
+                                  title: Text(
+                                    isEn
+                                        ? 'Privacy, Export & Account Deletion'
+                                        : 'Datenschutz, Export & Konto',
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => context.push('/settings'),
+                                ),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(
+                                    Icons.gavel_outlined,
+                                    size: 20,
+                                  ),
+                                  title: Text(
+                                    isEn
+                                        ? 'Privacy Policy & Legal Notice'
+                                        : 'Datenschutz & Impressum',
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => LegalDocumentsSheet.show(
+                                    context,
+                                    lang: lang,
+                                  ),
+                                ),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    Icons.logout,
+                                    size: 20,
+                                    color: AppColors.statusError(
+                                      isDark: isDark,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    AppStrings.navLogout(lang: lang),
+                                    style: TextStyle(
+                                      color: AppColors.statusError(
+                                        isDark: isDark,
+                                      ),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  onTap: () =>
+                                      ref.read(authServiceProvider).signOut(),
+                                ),
+                              ],
+                            ),
+                          ],
                           const SizedBox(height: 24),
 
                           // 5. Versions- & Serverstandort-Footer

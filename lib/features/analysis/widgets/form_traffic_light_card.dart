@@ -18,22 +18,22 @@ class FormTrafficLightCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+
     return Semantics(
       container: true,
       label:
           'Form-Ampel: Zustand ${form.titleDe}. ${form.descriptionDe}. ${form.dataBasisTextDe}.',
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: borderColor),
         ),
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -45,12 +45,11 @@ class FormTrafficLightCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.speed_outlined, size: 20, color: AppColors.navy),
+                    Icon(Icons.speed_outlined, size: 20, color: accent),
                     const SizedBox(width: 8),
                     Text(
                       'Form-Ampel',
-                      style:
-                          AppTypography.title.copyWith(color: AppColors.navy),
+                      style: AppTypography.title.copyWith(color: primaryText),
                     ),
                   ],
                 ),
@@ -58,8 +57,11 @@ class FormTrafficLightCard extends StatelessWidget {
                   button: true,
                   label: 'Information zur Form-Ampel anzeigen',
                   child: IconButton(
-                    icon: const Icon(Icons.info_outline,
-                        size: 20, color: Colors.grey,),
+                    icon: Icon(
+                      Icons.info_outline,
+                      size: 20,
+                      color: secondaryText,
+                    ),
                     constraints:
                         const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () =>
@@ -80,7 +82,8 @@ class FormTrafficLightCard extends StatelessWidget {
                     color: form.statusColor.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                        color: form.statusColor.withValues(alpha: 0.4),),
+                      color: form.statusColor.withValues(alpha: 0.45),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -90,7 +93,7 @@ class FormTrafficLightCard extends StatelessWidget {
                       Text(
                         form.titleDe,
                         style: AppTypography.label.copyWith(
-                          color: AppColors.navy,
+                          color: primaryText,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -105,7 +108,7 @@ class FormTrafficLightCard extends StatelessWidget {
             Text(
               form.descriptionDe,
               style: AppTypography.bodySmall.copyWith(
-                color: AppColors.navy.withValues(alpha: 0.85),
+                color: primaryText.withValues(alpha: 0.88),
                 height: 1.4,
               ),
             ),
@@ -113,7 +116,7 @@ class FormTrafficLightCard extends StatelessWidget {
 
             // Kennzahlen-Zeile (Fitness, Ermüdung, Frische) bei ausreichender Datenlage
             if (form.status != FormStatus.insufficientData) ...[
-              const Divider(height: 1, color: AppColors.cardBorder),
+              Divider(height: 1, color: borderColor),
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -125,7 +128,7 @@ class FormTrafficLightCard extends StatelessWidget {
                     term: MetricTerm.ctl,
                     level: experienceLevel,
                   ),
-                  Container(width: 1, height: 32, color: AppColors.cardBorder),
+                  Container(width: 1, height: 32, color: borderColor),
                   _MetricColumn(
                     label:
                         TermResolver.resolve(MetricTerm.atl, experienceLevel),
@@ -133,7 +136,7 @@ class FormTrafficLightCard extends StatelessWidget {
                     term: MetricTerm.atl,
                     level: experienceLevel,
                   ),
-                  Container(width: 1, height: 32, color: AppColors.cardBorder),
+                  Container(width: 1, height: 32, color: borderColor),
                   _MetricColumn(
                     label:
                         TermResolver.resolve(MetricTerm.tsb, experienceLevel),
@@ -152,14 +155,17 @@ class FormTrafficLightCard extends StatelessWidget {
             // Fußnote: Datenbasis
             Row(
               children: [
-                Icon(Icons.history_outlined,
-                    size: 14, color: Colors.grey.shade600,),
+                Icon(
+                  Icons.history_outlined,
+                  size: 14,
+                  color: secondaryText,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     form.dataBasisTextDe,
                     style: AppTypography.label.copyWith(
-                      color: Colors.grey.shade600,
+                      color: secondaryText,
                       fontStyle: FontStyle.italic,
                     ),
                   ),
@@ -190,6 +196,10 @@ class _MetricColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+
     return InkWell(
       onTap: () =>
           AnalysisInfoSheet.showTerm(context, term: term, level: level),
@@ -198,16 +208,23 @@ class _MetricColumn extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Column(
           children: [
-            Text(
-              label,
-              style: AppTypography.label.copyWith(color: Colors.grey.shade600),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: AppTypography.label.copyWith(color: secondaryText),
+                ),
+                const SizedBox(width: 3),
+                Icon(Icons.info_outline, size: 12, color: secondaryText),
+              ],
             ),
             const SizedBox(height: 4),
             Text(
               value,
               style: AppTypography.title.copyWith(
                 fontWeight: FontWeight.bold,
-                color: highlightColor ?? AppColors.navy,
+                color: highlightColor ?? primaryText,
               ),
             ),
           ],

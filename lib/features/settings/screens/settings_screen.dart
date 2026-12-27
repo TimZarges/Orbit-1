@@ -12,7 +12,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
-import '../../../core/metrics/term_resolver.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/widgets/two_step_account_deletion_dialog.dart';
@@ -217,54 +216,18 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
 
-          // 5. Erfahrungsstufe (In V1.0.0 fest auf "Einfach", Auswahl ab V2.0.0 aktiv)
+          // 5. Erfahrungsstufe: In V2 zentral an EINER Stelle unter „Profil & Einstellungen“
           if (isV2Enabled)
             ListTile(
-              key: const Key('settings_experience_tile'),
-              leading: const Icon(Icons.school),
+              key: const Key('settings_experience_link_tile'),
+              leading: const Icon(Icons.school_outlined),
               title: Text(AppStrings.settingsExperienceTitle(lang: lang)),
               subtitle: Text(
-                AppStrings.experienceLevelLabel(experienceLevel, lang: lang),
+                '${AppStrings.experienceLevelLabel(experienceLevel, lang: lang)} • '
+                '${isEn ? 'Manage in Profile & Settings' : 'Zentral unter Profil & Einstellungen'}',
               ),
-              trailing: DropdownButton<ExperienceLevel>(
-                value: experienceLevel,
-                items: [
-                  DropdownMenuItem(
-                    value: ExperienceLevel.beginner,
-                    child: Text(
-                      AppStrings.experienceLevelLabel(
-                        ExperienceLevel.beginner,
-                        lang: lang,
-                      ),
-                    ),
-                  ),
-                  DropdownMenuItem(
-                    value: ExperienceLevel.advanced,
-                    child: Text(
-                      AppStrings.experienceLevelLabel(
-                        ExperienceLevel.advanced,
-                        lang: lang,
-                      ),
-                    ),
-                  ),
-                  DropdownMenuItem(
-                    value: ExperienceLevel.expert,
-                    child: Text(
-                      AppStrings.experienceLevelLabel(
-                        ExperienceLevel.expert,
-                        lang: lang,
-                      ),
-                    ),
-                  ),
-                ],
-                onChanged: (val) {
-                  if (val != null) {
-                    ref
-                        .read(settingsControllerProvider.notifier)
-                        .setExperienceLevel(val);
-                  }
-                },
-              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/profile'),
             ),
 
           const Divider(),

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
+import '../../../core/widgets/term_info_icon.dart';
 import '../../profile/models/advanced_profile_data.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../domain/zone_calculator.dart';
@@ -770,6 +771,7 @@ class _V2ZonesDiagnosticsScreenState
         _DiagnosticsHeaderCard(
           key: const Key('v2_hr_anchor_card'),
           title: isEn ? 'Heart Rate Anchor' : 'Herzfrequenz-Anker',
+          termKey: OrbitTermKey.lthr,
           badgeLabel: _hrResult.anchorSource.label(isEn: isEn),
           badgeColor:
               _hrResult.anchorSource == HrZoneAnchorSource.measuredThreshold
@@ -887,6 +889,7 @@ class _V2ZonesDiagnosticsScreenState
         _DiagnosticsHeaderCard(
           key: const Key('v2_run_source_card'),
           title: isEn ? 'Running Pace Basis' : 'Lauf-Tempo-Grundlage',
+          termKey: OrbitTermKey.vdot,
           badgeLabel: _runResult.source.label(isEn: isEn),
           badgeColor: _runResult.isBestOutdated
               ? AppColors.statusWarning(isDark: isDark)
@@ -999,6 +1002,7 @@ class _V2ZonesDiagnosticsScreenState
           title: isEn
               ? 'Cycling Power (Coggan Z1–Z7)'
               : 'Rad-Leistung (Coggan Z1–Z7)',
+          termKey: OrbitTermKey.ftp,
           badgeLabel: _powerResult.available
               ? 'FTP ${_powerResult.ftpWatts} W'
               : (isEn ? 'No FTP set' : 'Keine FTP hinterlegt'),
@@ -1085,6 +1089,7 @@ class _V2ZonesDiagnosticsScreenState
           title: isEn
               ? '3-Zone Polarized Model (LIT / MIT / HIT)'
               : '3-Zonen-Modell (LIT / MIT / HIT)',
+          termKey: OrbitTermKey.litMitHit,
           badgeLabel: isEn ? 'Auto-derived' : 'Automatisch abgeleitet',
           badgeColor: isDark
               ? AppColors.v2IntensityZoneDark
@@ -1228,9 +1233,10 @@ class _V2ZonesDiagnosticsScreenState
   }
 }
 
-/// Kopf-Karte je Zonen-Tab mit Titel, Quellen-Badge und Untertitel.
+/// Kopf-Karte je Zonen-Tab mit Titel, optionalem Fachbegriff-Info-Icon, Quellen-Badge und Untertitel.
 class _DiagnosticsHeaderCard extends StatelessWidget {
   final String title;
+  final OrbitTermKey? termKey;
   final String badgeLabel;
   final Color badgeColor;
   final String subtitle;
@@ -1242,6 +1248,7 @@ class _DiagnosticsHeaderCard extends StatelessWidget {
   const _DiagnosticsHeaderCard({
     super.key,
     required this.title,
+    this.termKey,
     required this.badgeLabel,
     required this.badgeColor,
     required this.subtitle,
@@ -1266,13 +1273,23 @@ class _DiagnosticsHeaderCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  title,
-                  style: AppTypography.title.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: primaryText,
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        style: AppTypography.title.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: primaryText,
+                        ),
+                      ),
+                    ),
+                    if (termKey != null) ...[
+                      const SizedBox(width: 6),
+                      TermInfoIcon(term: termKey!, size: 16),
+                    ],
+                  ],
                 ),
               ),
               Container(

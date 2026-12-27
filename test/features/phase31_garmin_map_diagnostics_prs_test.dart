@@ -174,7 +174,7 @@ void main() {
 
       // Card und Header
       expect(find.byKey(const Key('personal_records_card')), findsOneWidget);
-      expect(find.text('PR-Datenbank'), findsOneWidget);
+      expect(find.text('Bestleistungen'), findsOneWidget);
 
       // Rad Grid ist standardmäßig aktiv
       expect(find.byKey(const Key('pr_bike_grid')), findsOneWidget);

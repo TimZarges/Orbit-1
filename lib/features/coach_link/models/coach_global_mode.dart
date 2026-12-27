@@ -29,7 +29,7 @@ enum CoachGlobalMode {
       case CoachGlobalMode.simpleDownload:
         return 'Kompakt-Fokus auf Kernwerte & direkten .FIT/.TCX-Download für WKO5/GoldenCheetah.';
       case CoachGlobalMode.fullAnalysis:
-        return 'Vollständiges ORBIT-Cockpit mit 3 Ringen, PMC, Kurven und Tiefentelemetrie.';
+        return 'Vollständige ORBIT-Ansicht mit 3 Ringen, Form-Kurve und Tiefenanalyse.';
     }
   }
 }

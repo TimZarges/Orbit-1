@@ -234,8 +234,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Deutsche Überschriften & Clean Professional Light Mode prüfen
-      expect(find.text('Profil Fortgeschritten'), findsOneWidget);
+      expect(find.text('Profil & Einstellungen'), findsOneWidget);
+      expect(find.byKey(const Key('v2_profile_level_selector')), findsOneWidget);
       expect(find.text('Herzfrequenz-Basis'), findsOneWidget);
+      // Im Einsteiger-Niveau sind Experten-Sektionen verborgen -> auf Experte umschalten
+      expect(find.text('Persönliche Bestleistungen (PRs)'), findsNothing);
+      await tester.tap(find.text('Experte'));
+      await tester.pumpAndSettle();
       expect(find.text('Schwellenwerte & Messdaten'), findsOneWidget);
       expect(find.text('Persönliche Bestleistungen (PRs)'), findsOneWidget);
 
@@ -321,8 +326,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Advanced Profile'), findsOneWidget);
+      expect(find.text('Profile & Settings'), findsOneWidget);
       expect(find.text('Heart Rate Baseline'), findsOneWidget);
+      await tester.tap(find.text('Expert'));
+      await tester.pumpAndSettle();
       expect(find.text('Personal Bests (PRs)'), findsOneWidget);
       expect(find.text('Half Marathon'), findsOneWidget);
 
@@ -373,7 +380,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Anna Beispiel • Profil Fortgeschritten'), findsOneWidget);
+      expect(find.text('Anna Beispiel • Profil'), findsOneWidget);
       expect(find.byKey(const Key('v2_profile_save_button')), findsNothing);
       expect(find.text('52'), findsOneWidget);
       expect(find.text('240'), findsOneWidget);

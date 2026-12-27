@@ -14,22 +14,22 @@ class ConsistencyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+
     return Semantics(
       container: true,
       label:
           'Konsistenz: ${consistency.statusTextDe}. Serie: ${consistency.streakWeeks} Wochen.',
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: borderColor),
         ),
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -41,13 +41,15 @@ class ConsistencyCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.calendar_today_outlined,
-                        size: 20, color: AppColors.navy,),
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 20,
+                      color: accent,
+                    ),
                     const SizedBox(width: 8),
                     Text(
                       'Konsistenz',
-                      style:
-                          AppTypography.title.copyWith(color: AppColors.navy),
+                      style: AppTypography.title.copyWith(color: primaryText),
                     ),
                   ],
                 ),
@@ -56,20 +58,23 @@ class ConsistencyCard extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.accentVolt.withValues(alpha: 0.2),
+                      color: accent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.accentVolt),
+                      border: Border.all(color: accent.withValues(alpha: 0.5)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.local_fire_department,
-                            size: 14, color: AppColors.navy,),
+                        Icon(
+                          Icons.local_fire_department,
+                          size: 14,
+                          color: accent,
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           '${consistency.streakWeeks} Wochen Serie',
                           style: AppTypography.label.copyWith(
-                            color: AppColors.navy,
+                            color: primaryText,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -89,22 +94,25 @@ class ConsistencyCard extends StatelessWidget {
                   '${consistency.activeDays}',
                   style: AppTypography.display.copyWith(
                     fontSize: 32,
-                    color: AppColors.navy,
+                    color: primaryText,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
                   ' / ${consistency.totalDays} Tage',
                   style: AppTypography.title.copyWith(
-                    color: Colors.grey.shade600,
+                    color: secondaryText,
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  '(${consistency.activePercent} % aktiv)',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: Colors.grey.shade600,
-                    fontWeight: FontWeight.w500,
+                Flexible(
+                  child: Text(
+                    '(${consistency.activePercent} % aktiv)',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: secondaryText,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -121,7 +129,7 @@ class ConsistencyCard extends StatelessWidget {
                     height: 8,
                     margin: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(
-                      color: isActive ? AppColors.navy : AppColors.cardBorder,
+                      color: isActive ? accent : borderColor,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -134,7 +142,7 @@ class ConsistencyCard extends StatelessWidget {
             Text(
               consistency.statusTextDe,
               style: AppTypography.bodySmall.copyWith(
-                color: Colors.grey.shade700,
+                color: secondaryText,
               ),
             ),
           ],

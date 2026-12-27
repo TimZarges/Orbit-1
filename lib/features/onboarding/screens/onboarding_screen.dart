@@ -1177,7 +1177,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Sobald Athleten deinem Verein beitreten oder deinen Einladungscode einlösen, kannst du deren Watt-Schwellen (FTP/CP), Laktatschwellen-Pace und HF-Bereiche direkt in deinem Coach-Cockpit individuell verwalten und Trainingspläne zielgenau zuweisen.',
+                  'Sobald Athleten deinem Verein beitreten oder deinen Einladungscode einlösen, kannst du deren Watt-Schwellen (FTP/CP), Laktatschwellen-Pace und HF-Bereiche direkt in deiner Trainer-Übersicht individuell verwalten und Trainingspläne zielgenau zuweisen.',
                   style: AppTypography.bodySmall
                       .copyWith(color: Colors.white70, height: 1.5),
                 ),
@@ -1675,7 +1675,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           key: const Key('onboarding_source_garmin'),
           title: 'Garmin Connect verbinden',
           subtitle:
-              'Automatischer Live-Sync für Aktivitäten, Schlaf & HRV inklusive 90-Tage-Historie (Backfill).',
+              'Automatischer Live-Sync für Aktivitäten, Schlaf & HRV inklusive 90-Tage-Verlauf.',
           badgeText: 'Empfohlen',
           icon: Icons.watch_outlined,
           selected: _selectedDataSource == 'GARMIN',

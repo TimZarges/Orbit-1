@@ -1,7 +1,9 @@
 /// Datei-Header: `lib/features/activities/widgets/v2_gpx_track_card.dart`
-/// Zweck: Kontrastreiche GPX-Streckenkarte für ORBIT V2.0.0 Phase 2.4 mit
-/// Strecken-Polylinie strikt in Logo-Volt (`#CDFB17` = `AppColors.gpxTrack`)
-/// auf ruhigem dunklem Hintergrund und DSGVO-konformem Opt-in für externe Kartenkacheln.
+/// Zweck: Hochwertige GPX-Streckenkarte auf Strava-/Komoot-/Garmin-Niveau für
+/// ORBIT V2.0.0 mit gestochen scharfer Streckenlinie in Logo-Volt (`#CDFB17`)
+/// samt dunklem Kontrast-Halo, Start-/Ziel-Markern, dynamischem Maßstab,
+/// Nord-Kompass, Zoom/Pan (`InteractiveViewer`), synchronem 1-Hz-Scrub-Marker
+/// sowie DSGVO-konformem Opt-in für externe Kartenkacheln.
 /// Architektur-Einordnung: Präsentationsschicht (`lib/features/activities/widgets/`),
 /// nutzt `RepaintBoundary` für flüssiges 120-Hz-Scrolling.
 library;
@@ -13,14 +15,15 @@ import '../../../core/design/app_typography.dart';
 import '../models/activity_stream.dart';
 import 'telemetry_map_widget.dart';
 
-/// GPX-Streckenkarte im ORBIT V2.0.0 Analyse-Cockpit.
+/// GPX-Streckenkarte im ORBIT V2.0.0 Aktivitäts-Detailbildschirm.
 ///
-/// Was: Zeichnet die GPS-Spur aus den realen 1-Hz-Koordinaten strikt in **Logo-Volt
-/// (`#CDFB17`)** auf einem ruhigen, kontrastreichen Dunkel-Canvas (`#0B0E14`) ohne
-/// externe Netzwerkanfragen (DSGVO-Default). Optional kann der Nutzer per Opt-in
-/// externe Kartenkacheln (OpenStreetMap/Carto via [TelemetryMapWidget]) zuschalten.
+/// Was: Zeichnet die GPS-Spur aus den realen 1-Hz-Koordinaten gestochen scharf
+/// in **Logo-Volt (`#CDFB17`)** mit dunkler Kontrast-Umrandung, Start- (grün)
+/// und kariertem/weißem Ziel-Marker, Maßstab, Kompass (`N`), Zoom/Pan sowie
+/// synchronem Live-Positions-Punkt beim Scrubbing im 1-Hz-Verlaufsdiagramm.
 /// Warum: Einzige erlaubte Verwendung von Logo-Volt im Light Mode gemäß
-/// `docs/design/COLOR_SYSTEM_V1.md` sowie 100 % datenschutzfreundlich im Standard.
+/// `docs/design/COLOR_SYSTEM_V1.md`, DSGVO-Default ohne externe Netzwerkanfragen
+/// und optionalem Kachel-Opt-in.
 class V2GpxTrackCard extends StatefulWidget {
   /// 1-Hz-Datenpunkte (gefiltert nach gültigen Lat/Lng-Koordinaten).
   final List<ActivityStreamPoint> points;
@@ -31,12 +34,16 @@ class V2GpxTrackCard extends StatefulWidget {
   /// Sprachcode (`de` oder `en`).
   final String languageCode;
 
+  /// Optionaler synchroner 1-Hz-Scrub-Punkt aus dem Verlaufsdiagramm.
+  final ActivityStreamPoint? scrubbedPoint;
+
   /// Erstellt die [V2GpxTrackCard].
   const V2GpxTrackCard({
     super.key,
     required this.points,
     required this.distanceM,
     required this.languageCode,
+    this.scrubbedPoint,
   });
 
   @override
@@ -71,11 +78,47 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
         .toList(growable: false);
   }
 
+  /// Formatiert Geschwindigkeit (m/s) kompakt als Tempo (`mm:ss/km`).
+  String? _formatSpeedAsPace(double? speedMps) {
+    if (speedMps == null || speedMps <= 0.3) return null;
+    final secPerKm = (1000.0 / speedMps).round();
+    final min = secPerKm ~/ 60;
+    final sec = secPerKm % 60;
+    return '$min:${sec.toString().padLeft(2, '0')} /km';
+  }
+
+  /// Schätzt eine saubere Maßstabs-Beschriftung anhand der GPS-Ausdehnung.
+  String _computeScaleLabel(List<ActivityStreamPoint> pts) {
+    if (pts.length < 2) return '500 m';
+    double minLat = pts.first.lat!;
+    double maxLat = pts.first.lat!;
+    double minLng = pts.first.lng!;
+    double maxLng = pts.first.lng!;
+    for (final p in pts) {
+      if (p.lat! < minLat) minLat = p.lat!;
+      if (p.lat! > maxLat) maxLat = p.lat!;
+      if (p.lng! < minLng) minLng = p.lng!;
+      if (p.lng! > maxLng) maxLng = p.lng!;
+    }
+    final avgLatRad = ((minLat + maxLat) / 2.0) * math.pi / 180.0;
+    final spanM = math.max(
+      (maxLat - minLat) * 111320.0,
+      (maxLng - minLng) * 111320.0 * math.cos(avgLatRad),
+    );
+    final quarterM = spanM / 4.0;
+    if (quarterM >= 1000) {
+      return '${(quarterM / 1000).toStringAsFixed(1)} km';
+    }
+    final rounded = ((quarterM / 50).round() * 50).clamp(50, 950);
+    return '$rounded m';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isEn = widget.languageCode == 'en';
     final gpsPoints = _gpsPoints;
+    final scrub = widget.scrubbedPoint;
 
     final cardBg = AppColors.cardBg(isDark: isDark);
     final borderColor = AppColors.cardBorderFor(isDark: isDark);
@@ -100,7 +143,7 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isEn ? 'GPX Route Track' : 'GPX-Streckenverlauf',
+                      isEn ? 'Route & Map' : 'Streckenverlauf & Karte',
                       style: AppTypography.title.copyWith(
                         fontSize: 15,
                         color: primaryText,
@@ -110,7 +153,7 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                       gpsPoints.length >= 2
                           ? '${(widget.distanceM / 1000).toStringAsFixed(2)} km · ${gpsPoints.length} GPS-${isEn ? 'points' : 'Punkte'}'
                           : (isEn
-                              ? 'No GPS track recorded (Indoor / Treadmill)'
+                              ? 'No GPS track recorded (Indoor / Trainer)'
                               : 'Keine GPS-Strecke aufgezeichnet (Indoor / Rolle)'),
                       style: AppTypography.label.copyWith(
                         fontSize: 11,
@@ -135,7 +178,7 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                   label: Text(
                     _interactiveMapEnabled
                         ? (isEn ? 'Offline Canvas' : 'Offline-Spur')
-                        : (isEn ? 'Load Map Tiles' : 'Kartenkacheln'),
+                        : (isEn ? 'Map Tiles' : 'Kartenkacheln'),
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
@@ -174,7 +217,7 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
           else if (_interactiveMapEnabled)
             TelemetryMapWidget(
               points: gpsPoints,
-              height: 240,
+              height: 260,
               initialTilesEnabled: true,
               initialMapStyle: TelemetryMapStyle.dark,
             )
@@ -183,7 +226,7 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 key: const Key('v2_gpx_volt_canvas'),
-                height: 200,
+                height: 230,
                 width: double.infinity,
                 decoration: BoxDecoration(
                   color: AppColors.darkBackground,
@@ -192,16 +235,122 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                 ),
                 child: Stack(
                   children: [
-                    RepaintBoundary(
-                      child: CustomPaint(
-                        size: const Size(double.infinity, 200),
-                        painter: _VoltGpxTrackPainter(
-                          gpsPoints: gpsPoints,
-                          trackColor: AppColors.gpxTrack,
+                    // Zoom- & verschiebbare Vektor-Strecke (Strava/Komoot-Feeling)
+                    InteractiveViewer(
+                      minScale: 1.0,
+                      maxScale: 5.0,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          size: const Size(double.infinity, 230),
+                          painter: _VoltGpxTrackPainter(
+                            gpsPoints: gpsPoints,
+                            scrubbedPoint: scrub,
+                            trackColor: AppColors.gpxTrack,
+                          ),
                         ),
                       ),
                     ),
-                    // Dezente Start-/Ziel-Legende auf dem dunklen Canvas
+
+                    // Synchrones Scrub-Telemetrie-HUD oben links beim Fahren über das 1-Hz-Diagramm
+                    if (scrub != null)
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        right: 54,
+                        child: Container(
+                          key: const Key('v2_gpx_scrub_hud'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.darkCardSurface
+                                .withValues(alpha: 0.92),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: AppColors.gpxTrack.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Wrap(
+                            spacing: 10,
+                            runSpacing: 4,
+                            children: [
+                              if (scrub.distanceM > 0)
+                                Text(
+                                  '${(scrub.distanceM / 1000).toStringAsFixed(2)} km',
+                                  style: const TextStyle(
+                                    color: AppColors.gpxTrack,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              if (_formatSpeedAsPace(scrub.speedMps)
+                                  case final String paceStr)
+                                Text(
+                                  paceStr,
+                                  style: const TextStyle(
+                                    color: AppColors.darkTextPrimary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              if (scrub.hr != null && scrub.hr! > 0)
+                                Text(
+                                  '${scrub.hr!.round()} bpm',
+                                  style: const TextStyle(
+                                    color: AppColors.darkTextPrimary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              if (scrub.altitudeM != null)
+                                Text(
+                                  '${scrub.altitudeM!.round()} m',
+                                  style: const TextStyle(
+                                    color: AppColors.darkTextSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    // Nord-Kompass oben rechts
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color:
+                              AppColors.darkCardSurface.withValues(alpha: 0.88),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.darkSubtleBorder),
+                        ),
+                        child: const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.navigation,
+                              size: 11,
+                              color: AppColors.gpxTrack,
+                            ),
+                            Text(
+                              'N',
+                              style: TextStyle(
+                                color: AppColors.darkTextPrimary,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w800,
+                                height: 1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // Start-/Ziel-Legende unten links
                     Positioned(
                       bottom: 10,
                       left: 12,
@@ -239,9 +388,13 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                             Container(
                               width: 8,
                               height: 8,
-                              decoration: const BoxDecoration(
-                                color: AppColors.errorDark,
+                              decoration: BoxDecoration(
+                                color: AppColors.white,
                                 shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.darkBackground,
+                                  width: 1.5,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 4),
@@ -251,6 +404,43 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
                                 color: AppColors.darkTextPrimary,
                                 fontSize: 10,
                               ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // Maßstabsbalken unten rechts
+                    Positioned(
+                      bottom: 10,
+                      right: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color:
+                              AppColors.darkCardSurface.withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.darkSubtleBorder),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _computeScaleLabel(gpsPoints),
+                              style: const TextStyle(
+                                color: AppColors.darkTextSecondary,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Container(
+                              width: 48,
+                              height: 2.5,
+                              color: AppColors.darkTextPrimary,
                             ),
                           ],
                         ),
@@ -266,13 +456,16 @@ class _V2GpxTrackCardState extends State<V2GpxTrackCard> {
   }
 }
 
-/// Zeichnet die normierte GPX-Strecke strikt in Logo-Volt (`#CDFB17`) auf dunklem Canvas.
+/// Zeichnet die normierte GPX-Strecke strikt in Logo-Volt (`#CDFB17`) mit dunklem
+/// Kontrast-Halo, Start-/Ziel-Markern und optionalem Live-Scrub-Positions-Punkt.
 class _VoltGpxTrackPainter extends CustomPainter {
   final List<ActivityStreamPoint> gpsPoints;
+  final ActivityStreamPoint? scrubbedPoint;
   final Color trackColor;
 
   const _VoltGpxTrackPainter({
     required this.gpsPoints,
+    this.scrubbedPoint,
     required this.trackColor,
   });
 
@@ -294,7 +487,7 @@ class _VoltGpxTrackPainter extends CustomPainter {
       if (lng > maxLng) maxLng = lng;
     }
 
-    const padding = 24.0;
+    const padding = 28.0;
     final drawW = math.max(1.0, size.width - padding * 2);
     final drawH = math.max(1.0, size.height - padding * 2);
     final spanLng = math.max(1e-6, maxLng - minLng);
@@ -305,9 +498,9 @@ class _VoltGpxTrackPainter extends CustomPainter {
     final offsetX = (size.width - spanLng * scale) / 2.0;
     final offsetY = (size.height - spanLat * scale) / 2.0;
 
-    Offset project(ActivityStreamPoint pt) {
-      final x = offsetX + (pt.lng! - minLng) * scale;
-      final y = offsetY + (maxLat - pt.lat!) * scale;
+    Offset project(double lat, double lng) {
+      final x = offsetX + (lng - minLng) * scale;
+      final y = offsetY + (maxLat - lat) * scale;
       return Offset(x, y);
     }
 
@@ -323,23 +516,34 @@ class _VoltGpxTrackPainter extends CustomPainter {
     }
 
     final path = Path();
-    final first = project(gpsPoints.first);
+    final first = project(gpsPoints.first.lat!, gpsPoints.first.lng!);
     path.moveTo(first.dx, first.dy);
     for (var i = 1; i < gpsPoints.length; i++) {
-      final pt = project(gpsPoints[i]);
+      final pt = project(gpsPoints[i].lat!, gpsPoints[i].lng!);
       path.lineTo(pt.dx, pt.dy);
     }
 
-    // Sanfter Schein + scharfe Logo-Volt-Polylinie (#CDFB17)
+    // 1. Dunkler Kontrast-Halo (Casing) für maximale Schärfe
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = AppColors.darkBackground
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    // 2. Dezenter Volt-Glow
     canvas.drawPath(
       path,
       Paint()
         ..color = trackColor.withValues(alpha: 0.25)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 7.0
+        ..strokeWidth = 8.5
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+    // 3. Scharfe Logo-Volt-Polylinie (#CDFB17)
     canvas.drawPath(
       path,
       Paint()
@@ -350,31 +554,51 @@ class _VoltGpxTrackPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // Start- (Grün) und Ziel-Marker (Rot)
-    final last = project(gpsPoints.last);
-    canvas.drawCircle(first, 5.5, Paint()..color = AppColors.successDark);
+    // Start- (Grün) und Ziel-Marker (Weiß mit dunklem Ring)
+    final last = project(gpsPoints.last.lat!, gpsPoints.last.lng!);
+    canvas.drawCircle(first, 6.0, Paint()..color = AppColors.successDark);
     canvas.drawCircle(
       first,
-      5.5,
+      6.0,
       Paint()
         ..color = AppColors.darkBackground
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
+        ..strokeWidth = 1.8,
     );
-    canvas.drawCircle(last, 5.5, Paint()..color = AppColors.errorDark);
+    canvas.drawCircle(last, 6.0, Paint()..color = AppColors.white);
     canvas.drawCircle(
       last,
-      5.5,
+      6.0,
       Paint()
         ..color = AppColors.darkBackground
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
+        ..strokeWidth = 2.0,
     );
+
+    // Synchroner Live-Scrub-Positions-Punkt aus dem 1-Hz-Diagramm
+    if (scrubbedPoint?.lat != null && scrubbedPoint?.lng != null) {
+      final pos = project(scrubbedPoint!.lat!, scrubbedPoint!.lng!);
+      canvas.drawCircle(
+        pos,
+        11.0,
+        Paint()..color = trackColor.withValues(alpha: 0.32),
+      );
+      canvas.drawCircle(pos, 6.0, Paint()..color = AppColors.white);
+      canvas.drawCircle(
+        pos,
+        6.0,
+        Paint()
+          ..color = AppColors.navy
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _VoltGpxTrackPainter oldDelegate) {
     return oldDelegate.gpsPoints != gpsPoints ||
+        oldDelegate.scrubbedPoint != scrubbedPoint ||
         oldDelegate.trackColor != trackColor;
   }
 }

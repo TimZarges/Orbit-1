@@ -1013,6 +1013,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
               key: const Key('quick_add_rest'),
               label: '+ Pause (Z1)',
               color: AppColors.subtleSurface(isDark: isDark),
+              textColor: AppColors.primaryText(isDark: isDark),
               onTap: () => notifier.addBlock(
                 const StepBlock(
                   role: WorkoutRole.rest,
@@ -1073,27 +1074,104 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Liste der Trainingsblöcke
+        // Baustein-Übersicht (einladender Leerzustand oder klar gegliederte Liste)
         if (blocks.isEmpty)
           Container(
-            padding: const EdgeInsets.all(20),
+            key: const Key('builder_empty_state_card'),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
             decoration: BoxDecoration(
               color: AppColors.cardBg(isDark: isDark),
-              borderRadius: BorderRadius.circular(12),
-              border:
-                  Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.cardBorderFor(isDark: isDark)),
             ),
-            child: Center(
-              child: Text(
-                'Keine Blöcke vorhanden. Wähle oben einen Baustein aus!',
-                style: TextStyle(
-                  color: AppColors.secondaryText(isDark: isDark),
-                  fontSize: 13,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.layers_outlined,
+                    size: 28,
+                    color: accent,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                Text(
+                  'Noch keine Bausteine angelegt',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryText(isDark: isDark),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Starte mit deinem ersten Baustein oder nutze die Schnell-Buttons oben für Aufwärmen, Intervalle und Ausrollen.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.secondaryText(isDark: isDark),
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  key: const Key('builder_empty_add_first_button'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: onAccent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => _showBlockEditorSheet(
+                    context,
+                    null,
+                    null,
+                    notifier,
+                    state.sport,
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text(
+                    'Ersten Baustein hinzufügen',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
           )
-        else
+        else ...[
+          Row(
+            children: [
+              Icon(Icons.format_list_numbered_rounded, size: 16, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                'Ablauf (${blocks.length} ${blocks.length == 1 ? 'Baustein' : 'Bausteine'})',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: AppColors.primaryText(isDark: isDark),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'Tippen zum Bearbeiten',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.secondaryText(isDark: isDark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           for (int i = 0; i < blocks.length; i++) ...[
             _buildInteractiveBlockCard(
               context: context,
@@ -1105,6 +1183,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
             ),
             const SizedBox(height: 8),
           ],
+        ],
       ],
     );
   }

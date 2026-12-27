@@ -235,8 +235,8 @@ class AnalysisTabScreen extends ConsumerWidget {
                             children: [
                               Text(
                                 isEn
-                                    ? 'Bulk Upload (300+) & History Sync'
-                                    : 'Bulk-Upload (300+) & History Sync',
+                                    ? 'Activity Import & History'
+                                    : 'Trainings-Import & Verlauf',
                                 style: AppTypography.title.copyWith(
                                   color: AppColors.primaryText(isDark: isDark),
                                   fontSize: 14,
@@ -246,8 +246,8 @@ class AnalysisTabScreen extends ConsumerWidget {
                               const SizedBox(height: 2),
                               Text(
                                 isEn
-                                    ? 'Import 300+ .fit/.fit.gz files & historical Garmin backfill'
-                                    : '300+ .fit/.fit.gz-Dateien importieren & Garmin-Historie abrufen',
+                                    ? 'Import .fit/.fit.gz files & historical Garmin activities'
+                                    : '.fit/.fit.gz-Dateien importieren & Garmin-Verlauf abrufen',
                                 style: AppTypography.label.copyWith(
                                   color:
                                       AppColors.secondaryText(isDark: isDark),
@@ -315,7 +315,9 @@ class AnalysisTabScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Health & Recovery Cockpit',
+                              isEn
+                                  ? 'Health & Recovery'
+                                  : 'Gesundheit & Erholung',
                               style: AppTypography.title.copyWith(
                                 color: AppColors.primaryText(isDark: isDark),
                                 fontSize: 14,

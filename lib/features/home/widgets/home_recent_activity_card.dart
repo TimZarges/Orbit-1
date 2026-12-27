@@ -277,8 +277,8 @@ class TrainingPreviewCard extends ConsumerWidget {
                 icon: const Icon(Icons.analytics_outlined, size: 16),
                 label: Text(
                   lang == 'en'
-                      ? 'Open in Analysis Cockpit'
-                      : 'Im Analyse-Cockpit öffnen',
+                      ? 'Open Training Details'
+                      : 'Trainingsdetails öffnen',
                 ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: primaryTextColor,

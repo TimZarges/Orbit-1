@@ -210,35 +210,215 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
     }
   }
 
-  /// Wählt einen optionalen Zeitraum (Von / Bis) für den alternativen Aufenthaltsort.
-  Future<void> _pickAlternativeDateRange() async {
+  /// Öffnet den Dialog zum Hinzufügen oder Bearbeiten eines zusätzlichen Aufenthaltsorts
+  /// (Ort/Bezeichnung, Zeitraum `dd.mm.yy`, optional abweichende Trainingsmöglichkeiten & Notiz).
+  Future<void> _addOrEditAwayLocation({AwayLocationEntry? existing}) async {
     if (widget.readOnly) return;
+    final isEn = widget.isEn;
     final now = DateTime.now();
-    final initialStart =
-        DateTime.tryParse(_ctx.alternativeLocation.fromDateIso ?? '') ?? now;
-    final initialEnd =
-        DateTime.tryParse(_ctx.alternativeLocation.toDateIso ?? '') ??
-            initialStart.add(const Duration(days: 7));
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 2),
-      initialDateRange: DateTimeRange(
-        start: initialStart,
-        end: initialEnd.isBefore(initialStart) ? initialStart : initialEnd,
-      ),
-    );
-    if (range == null || !mounted) return;
     String toIso(DateTime dt) =>
         '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-    _emit(
-      _ctx.copyWith(
-        alternativeLocation: _ctx.alternativeLocation.copyWith(
-          fromDateIso: toIso(range.start),
-          toDateIso: toIso(range.end),
+    String fmtDdMmYy(String iso) {
+      final dt = DateTime.tryParse(iso);
+      if (dt == null) return iso;
+      return '${dt.day.toString().padLeft(2, '0')}.${dt.month.toString().padLeft(2, '0')}.${(dt.year % 100).toString().padLeft(2, '0')}';
+    }
+
+    final cityCtrl = TextEditingController(text: existing?.city ?? '');
+    final noteCtrl = TextEditingController(text: existing?.note ?? '');
+    String fromIso =
+        existing?.fromDateIso.isNotEmpty == true ? existing!.fromDateIso : toIso(now);
+    String toIsoVal = existing?.toDateIso.isNotEmpty == true
+        ? existing!.toDateIso
+        : toIso(now.add(const Duration(days: 4)));
+    final selectedFacilities =
+        List<TrainingFacility>.from(existing?.facilities ?? const []);
+
+    try {
+      final saved = await showDialog<AwayLocationEntry>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            final accent = AppColors.primaryAccent(isDark: isDark);
+            final onAccent = isDark ? AppColors.navy : AppColors.white;
+            final primaryText = AppColors.primaryText(isDark: isDark);
+            final secondaryText = AppColors.secondaryText(isDark: isDark);
+            final subtleBg = AppColors.subtleSurface(isDark: isDark);
+
+            return AlertDialog(
+              title: Text(
+                existing == null
+                    ? (isEn ? 'Add Away Location' : 'Aufenthaltsort hinzufügen')
+                    : (isEn ? 'Edit Away Location' : 'Aufenthaltsort bearbeiten'),
+              ),
+              content: SizedBox(
+                width: 440,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        key: const Key('away_location_city_field'),
+                        controller: cityCtrl,
+                        decoration: InputDecoration(
+                          labelText: isEn
+                              ? 'Location / Name'
+                              : 'Ort / Bezeichnung',
+                          hintText: isEn
+                              ? 'e.g. Mallorca Training Camp'
+                              : 'z. B. Mallorca Trainingslager',
+                          prefixIcon:
+                              const Icon(Icons.flight_takeoff_outlined, size: 18),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        key: const Key('away_location_date_range_button'),
+                        icon: Icon(Icons.date_range_outlined, size: 18, color: accent),
+                        label: Text(
+                          '${fmtDdMmYy(fromIso)} – ${fmtDdMmYy(toIsoVal)}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: primaryText,
+                          ),
+                        ),
+                        onPressed: () async {
+                          final startDt = DateTime.tryParse(fromIso) ?? now;
+                          final endDt = DateTime.tryParse(toIsoVal) ??
+                              startDt.add(const Duration(days: 4));
+                          final range = await showDateRangePicker(
+                            context: ctx,
+                            firstDate: DateTime(now.year - 1),
+                            lastDate: DateTime(now.year + 2),
+                            initialDateRange: DateTimeRange(
+                              start: startDt,
+                              end: endDt.isBefore(startDt) ? startDt : endDt,
+                            ),
+                          );
+                          if (range != null) {
+                            setDialogState(() {
+                              fromIso = toIso(range.start);
+                              toIsoVal = toIso(range.end);
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        isEn
+                            ? 'Local facilities (optional override)'
+                            : 'Abweichende Trainingsmöglichkeiten vor Ort (optional)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: secondaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: TrainingFacility.values.map((f) {
+                          final sel = selectedFacilities.contains(f);
+                          return FilterChip(
+                            label: Text(
+                              f.label(isEn: isEn),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: sel ? onAccent : primaryText,
+                              ),
+                            ),
+                            selected: sel,
+                            selectedColor: accent,
+                            backgroundColor: subtleBg,
+                            showCheckmark: false,
+                            onSelected: (v) {
+                              setDialogState(() {
+                                if (v && !selectedFacilities.contains(f)) {
+                                  selectedFacilities.add(f);
+                                } else {
+                                  selectedFacilities.remove(f);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('away_location_note_field'),
+                        controller: noteCtrl,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          labelText: isEn ? 'Note (optional)' : 'Notiz (optional)',
+                          hintText: isEn
+                              ? 'e.g. Rental road bike, no pool'
+                              : 'z. B. Mietrad vor Ort, kein Hallenbad',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text(isEn ? 'Cancel' : 'Abbrechen'),
+                ),
+                ElevatedButton(
+                  key: const Key('away_location_save_button'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: onAccent,
+                  ),
+                  onPressed: () {
+                    final city = cityCtrl.text.trim();
+                    if (city.isEmpty) return;
+                    Navigator.of(ctx).pop(
+                      AwayLocationEntry(
+                        id: existing?.id ??
+                            'away_${DateTime.now().millisecondsSinceEpoch}',
+                        city: city,
+                        fromDateIso: fromIso,
+                        toDateIso: toIsoVal,
+                        facilities: List<TrainingFacility>.from(
+                          selectedFacilities,
+                        ),
+                        note: noteCtrl.text.trim(),
+                      ),
+                    );
+                  },
+                  child: Text(isEn ? 'Save' : 'Speichern'),
+                ),
+              ],
+            );
+          },
         ),
-      ),
-    );
+      );
+
+      if (saved == null || !mounted) return;
+      final nextList = List<AwayLocationEntry>.from(_ctx.awayLocations);
+      final idx = nextList.indexWhere((e) => e.id == saved.id);
+      if (idx >= 0) {
+        nextList[idx] = saved;
+      } else {
+        nextList.add(saved);
+      }
+      nextList.sort((a, b) => a.fromDateIso.compareTo(b.fromDateIso));
+      _emit(_ctx.copyWith(awayLocations: nextList));
+    } finally {
+      cityCtrl.dispose();
+      noteCtrl.dispose();
+    }
+  }
+
+  /// Entfernt einen zusätzlichen Aufenthaltsort aus der Liste.
+  void _deleteAwayLocation(String id) {
+    if (widget.readOnly) return;
+    final nextList = _ctx.awayLocations.where((e) => e.id != id).toList();
+    _emit(_ctx.copyWith(awayLocations: nextList));
   }
 
   @override
@@ -362,80 +542,156 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
               ],
             ],
           ),
-          const SizedBox(height: 10),
-          SwitchListTile(
-            key: const Key('training_context_alt_location_switch'),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(
-              isEn
-                  ? 'Currently at an alternative location (camp / travel)'
-                  : 'Aktuell an einem alternativen Ort (Trainingslager / Reise)',
-              style: TextStyle(fontSize: 12.5, color: primaryText),
-            ),
-            value: _ctx.useAlternativeLocation,
-            activeThumbColor: accent,
-            onChanged: widget.readOnly
-                ? null
-                : (v) => _emit(_ctx.copyWith(useAlternativeLocation: v)),
-          ),
-          if (_ctx.useAlternativeLocation ||
-              _ctx.alternativeLocation.hasValue) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('training_context_alt_city_field'),
-                    controller: _altCityController,
-                    readOnly: widget.readOnly,
-                    style: TextStyle(fontSize: 13, color: primaryText),
-                    decoration: InputDecoration(
-                      labelText: isEn
-                          ? 'Alternative location'
-                          : 'Alternativer Ort (z. B. Mallorca)',
-                      prefixIcon:
-                          const Icon(Icons.flight_takeoff_outlined, size: 18),
-                      isDense: true,
-                    ),
-                    onChanged: (val) => _emit(
-                      _ctx.copyWith(
-                        alternativeLocation:
-                            _ctx.alternativeLocation.copyWith(city: val),
-                      ),
-                    ),
-                  ),
-                ),
-                if (!widget.readOnly) ...[
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: Icon(Icons.my_location, size: 18, color: accent),
-                    tooltip: isEn ? 'Locate current position' : 'Aktuellen Ort erfassen',
-                    onPressed: _isLocating
-                        ? null
-                        : () => _locateUser(forAlternative: true),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.date_range_outlined, size: 18, color: accent),
-                    tooltip: isEn ? 'Select date range' : 'Zeitraum wählen',
-                    onPressed: _pickAlternativeDateRange,
-                  ),
-                ],
-              ],
-            ),
-            if (_ctx.alternativeLocation.fromDateIso != null &&
-                _ctx.alternativeLocation.toDateIso != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
+          const SizedBox(height: 12),
+          // Beliebig viele zusätzliche Aufenthaltsorte (Trainingslager, Reisen, …)
+          Row(
+            children: [
+              Expanded(
                 child: Text(
-                  _ctx.alternativeLocation.displayLabel(includeDates: true),
+                  isEn
+                      ? 'Other Locations (Camps, Travel, …)'
+                      : 'Andere Aufenthaltsorte (Trainingslager, Reisen, …)',
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: accent,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: primaryText,
                   ),
                 ),
               ),
-          ],
+              if (!widget.readOnly)
+                TextButton.icon(
+                  key: const Key('training_context_add_away_location_button'),
+                  onPressed: () => _addOrEditAwayLocation(),
+                  icon: Icon(Icons.add, size: 16, color: accent),
+                  label: Text(
+                    isEn ? 'Add location' : 'Ort hinzufügen',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: accent,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (_ctx.awayLocations.isEmpty)
+            Text(
+              isEn
+                  ? 'No additional locations scheduled.'
+                  : 'Keine weiteren Aufenthaltsorte eingetragen.',
+              style: TextStyle(fontSize: 11.5, color: secondaryText),
+            )
+          else
+            for (final away in _ctx.awayLocations)
+              Container(
+                key: Key('away_location_card_${away.id}'),
+                margin: const EdgeInsets.only(top: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.flight_takeoff_outlined, size: 16, color: accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            away.city,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: primaryText,
+                            ),
+                          ),
+                          if (away.formattedDateRange().isNotEmpty)
+                            Text(
+                              away.formattedDateRange(),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          if (away.note.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                away.note,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ),
+                          if (away.facilities.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Wrap(
+                                spacing: 4,
+                                runSpacing: 4,
+                                children: away.facilities
+                                    .map(
+                                      (f) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: cardBg,
+                                          borderRadius:
+                                              BorderRadius.circular(5),
+                                          border:
+                                              Border.all(color: borderColor),
+                                        ),
+                                        child: Text(
+                                          f.label(isEn: isEn),
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            color: primaryText,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (!widget.readOnly) ...[
+                      IconButton(
+                        key: Key('away_location_edit_${away.id}'),
+                        icon: Icon(Icons.edit_outlined, size: 17, color: accent),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        tooltip: isEn ? 'Edit' : 'Bearbeiten',
+                        onPressed: () =>
+                            _addOrEditAwayLocation(existing: away),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        key: Key('away_location_delete_${away.id}'),
+                        icon: Icon(
+                          Icons.delete_outline,
+                          size: 17,
+                          color: AppColors.statusError(isDark: isDark),
+                        ),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        tooltip: isEn ? 'Delete' : 'Löschen',
+                        onPressed: () => _deleteAwayLocation(away.id),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
 
           const SizedBox(height: 16),
           Divider(color: borderColor),

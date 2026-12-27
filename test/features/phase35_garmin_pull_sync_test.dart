@@ -50,7 +50,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('garmin_sync_now_button')), findsOneWidget);
-      expect(find.text('Jetzt synchronisieren (REST-Pull)'), findsOneWidget);
+      expect(find.text('Jetzt synchronisieren'), findsOneWidget);
       expect(find.text('Historische Daten anfordern (Garmin Queue)'),
           findsOneWidget,);
     });

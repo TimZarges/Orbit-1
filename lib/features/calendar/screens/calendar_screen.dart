@@ -621,8 +621,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 color: AppColors.statusWarning(isDark: isDark),
               ),
             ),
-          // Trainingsmöglichkeiten
-          for (final f in ctx.facilities.take(6))
+          // Trainingsmöglichkeiten (ggf. standortspezifisch für den gewählten Tag)
+          for (final f in ctx.effectiveFacilitiesForDay(selectedDate).take(6))
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
@@ -648,17 +648,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   /// Rendert einen kompakten Standort-Termin-Banner im Kalender, wenn der Athlet an [day]
-  /// nicht Zuhause ist (`useAlternativeLocation == true` im gewählten Zeitraum).
+  /// an einem anderen Aufenthaltsort ist (z. B. Trainingslager oder Reise).
   Widget? _buildAwayLocationEventBanner(
     AthleteTrainingContext? ctx,
     DateTime day, {
     required bool isDark,
     required bool isEn,
   }) {
-    if (ctx == null || !ctx.isAlternativeLocationOnDay(day)) return null;
+    final away = ctx?.activeAwayLocationOnDay(day);
+    if (away == null) return null;
     final accent = AppColors.primaryAccent(isDark: isDark);
-    final label = ctx.alternativeLocation.displayLabel(includeDates: false);
-    final tooltipText = ctx.alternativeLocation.displayLabel(includeDates: true);
+    final label = away.city.trim();
+    final range = away.formattedDateRange();
+    final tooltipText = range.isNotEmpty ? '$label ($range)' : label;
 
     return Tooltip(
       message: isEn ? 'Away location: $tooltipText' : 'Aufenthaltsort: $tooltipText',

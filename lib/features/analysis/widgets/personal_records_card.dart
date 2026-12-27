@@ -1,21 +1,27 @@
+/// Datei-Header: `lib/features/analysis/widgets/personal_records_card.dart`
+/// Zweck: Interaktive Bestleistungen-Karte (PR-Datenbank) mit logarithmischer
+/// Power-Duration-Kurve und Sportarten-Umschalter (Rad, Lauf, Schwimmen)
+/// strikt nach `docs/design/COLOR_SYSTEM_V1.md` (Light & Dark Mode, WCAG ≥ 4,5:1).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/analysis/widgets/`).
+library;
+
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../models/personal_record.dart';
 
-/// Interaktive PR-Datenbank mit Power- & Pace-Duration-Kurven im ORBIT Dark Cockpit (Phase 31.4).
+/// Interaktive PR-Datenbank mit Power- & Pace-Duration-Kurven (Light & Dark Mode).
 ///
-/// Features:
-/// - Sportarten-Tabs: Rad, Lauf, Schwimmen
-/// - Zeiträume: Allzeit, 2026, Letzte 90 Tage
-/// - Rad: Watt & W/kg über 5s, 15s, 30s, 1m, 3m, 5m, 10m, 20m, 60m, 90m, 180m
-/// - Lauf: 400m, 1km, 3km, 5km, 10km, Halbmarathon, Marathon
-/// - Schwimmen: 100m, 200m, 400m, 800m, 1500m
-/// - Visuelle Power-Duration-Kurve mit logarithmischer Dauer-Achse
+/// Was: Stellt Rad-, Lauf- und Schwimm-Bestleistungen inkl. Zeitfilter (Allzeit,
+/// Jahr, 90 Tage) und logarithmischer Power-Duration-Kurve dar.
+/// Warum: Vereinheitlicht die Darstellung strikt auf `COLOR_SYSTEM_V1.md` ohne
+/// Volt auf hellem Hintergrund und mit vollem Kontrast in beiden Themes.
 class PersonalRecordsCard extends StatefulWidget {
+  /// Optionale Bestleistungs-Zusammenfassung (Fallback: Demo-Datensatz).
   final PersonalRecordsSummary? summary;
 
+  /// Erstellt eine [PersonalRecordsCard].
   const PersonalRecordsCard({
     super.key,
     this.summary,
@@ -25,6 +31,7 @@ class PersonalRecordsCard extends StatefulWidget {
   State<PersonalRecordsCard> createState() => _PersonalRecordsCardState();
 }
 
+/// Zustandsklasse für Sportarten- und Zeitraumauswahl der PR-Datenbank.
 class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
   PRSport _selectedSport = PRSport.bike;
   PRTimeframe _selectedTimeframe = PRTimeframe.allTime;
@@ -38,12 +45,21 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+
     return Container(
       key: const Key('personal_records_card'),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: cardBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF003875)),
+        border: Border.all(color: borderColor),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -55,15 +71,13 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.volt.withValues(alpha: 0.15),
+                  color: accent.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppColors.volt.withValues(alpha: 0.4),
-                  ),
+                  border: Border.all(color: accent.withValues(alpha: 0.35)),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.emoji_events,
-                  color: AppColors.volt,
+                  color: accent,
                   size: 20,
                 ),
               ),
@@ -73,17 +87,17 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'PR-Datenbank',
+                      'Bestleistungen',
                       style: AppTypography.title.copyWith(
-                        color: Colors.white,
-                        fontSize: 17,
+                        color: primaryText,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
-                      'Bestleistungen',
+                      'PR-Übersicht',
                       style: AppTypography.label.copyWith(
-                        color: Colors.white70,
+                        color: secondaryText,
                         fontSize: 11,
                       ),
                     ),
@@ -94,9 +108,9 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: AppColors.navy,
+                  color: subtleBg,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFF003875)),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -110,12 +124,11 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                       borderRadius: BorderRadius.circular(6),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
+                          horizontal: 7,
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color:
-                              isSelected ? AppColors.volt : Colors.transparent,
+                          color: isSelected ? accent : Colors.transparent,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -124,8 +137,8 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                             fontSize: 10,
                             fontWeight: isSelected
                                 ? FontWeight.bold
-                                : FontWeight.normal,
-                            color: isSelected ? AppColors.navy : Colors.white70,
+                                : FontWeight.w500,
+                            color: isSelected ? onAccent : secondaryText,
                           ),
                         ),
                       ),
@@ -158,13 +171,11 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? AppColors.volt.withValues(alpha: 0.15)
-                            : AppColors.navy,
+                            ? accent.withValues(alpha: 0.14)
+                            : subtleBg,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: isSelected
-                              ? AppColors.volt
-                              : const Color(0xFF003875),
+                          color: isSelected ? accent : borderColor,
                         ),
                       ),
                       child: Row(
@@ -173,7 +184,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                           Icon(
                             icon,
                             size: 16,
-                            color: isSelected ? AppColors.volt : Colors.white70,
+                            color: isSelected ? accent : secondaryText,
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -182,9 +193,8 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                               fontSize: 12,
                               fontWeight: isSelected
                                   ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color:
-                                  isSelected ? AppColors.volt : Colors.white70,
+                                  : FontWeight.w500,
+                              color: isSelected ? accent : secondaryText,
                             ),
                           ),
                         ],
@@ -199,31 +209,38 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
 
           // Inhalt je nach Sportart
           if (_selectedSport == PRSport.bike) ...[
-            _buildBikeSection(),
+            _buildBikeSection(isDark: isDark),
           ] else if (_selectedSport == PRSport.run) ...[
-            _buildRunSection(),
+            _buildRunSection(isDark: isDark),
           ] else ...[
-            _buildSwimSection(),
+            _buildSwimSection(isDark: isDark),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildBikeSection() {
+  /// Baut die Rad-Sektion inkl. logarithmischer Power-Duration-Kurve.
+  Widget _buildBikeSection({required bool isDark}) {
     final prs = _summary.getBike(_selectedTimeframe);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final sportColor = AppColors.resolveSportColor('BIKE', isDark: isDark);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Power-Duration Kurven-Preview
+        // Power-Duration-Kurven-Vorschau
         Container(
-          height: 130,
+          height: 132,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: AppColors.navy,
+            color: subtleBg,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF003875)),
+            border: Border.all(color: borderColor),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,24 +251,32 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                   Text(
                     'Power-Duration-Kurve (${_selectedTimeframe.label})',
                     style: AppTypography.label.copyWith(
-                      color: Colors.white70,
+                      color: primaryText,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
                     '5s..180m',
                     style: AppTypography.label.copyWith(
-                      color: AppColors.volt,
+                      color: accent,
                       fontSize: 10,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
               Expanded(
-                child: CustomPaint(
-                  painter: _BikeCurvePainter(prs: prs),
-                  child: Container(),
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _BikeCurvePainter(
+                      prs: prs,
+                      curveColor: accent,
+                      gridColor: borderColor,
+                      dotBorderColor: subtleBg,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
                 ),
               ),
             ],
@@ -276,9 +301,9 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
             return Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.navy,
+                color: subtleBg,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF003875)),
+                border: Border.all(color: borderColor),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -289,15 +314,17 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2,),
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: AppColors.volt.withValues(alpha: 0.15),
+                          color: sportColor.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           pr.durationLabel,
-                          style: const TextStyle(
-                            color: AppColors.volt,
+                          style: TextStyle(
+                            color: sportColor,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
@@ -306,8 +333,8 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                       const SizedBox(height: 3),
                       Text(
                         pr.formattedDate,
-                        style: const TextStyle(
-                          color: Colors.white54,
+                        style: TextStyle(
+                          color: secondaryText,
                           fontSize: 9,
                         ),
                       ),
@@ -319,16 +346,16 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     children: [
                       Text(
                         '${pr.watts.round()} W',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: primaryText,
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       Text(
                         '${pr.wattsPerKg.toStringAsFixed(1)} W/kg',
-                        style: const TextStyle(
-                          color: AppColors.volt,
+                        style: TextStyle(
+                          color: accent,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -344,192 +371,216 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
     );
   }
 
-  Widget _buildRunSection() {
+  /// Baut die Lauf-Bestleistungen-Kacheln.
+  Widget _buildRunSection({required bool isDark}) {
     final prs = _summary.getRun(_selectedTimeframe);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final sportColor = AppColors.resolveSportColor('RUN', isDark: isDark);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GridView.builder(
-          key: const Key('pr_run_grid'),
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            childAspectRatio: 2.3,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
+    return GridView.builder(
+      key: const Key('pr_run_grid'),
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: 2.3,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+      ),
+      itemCount: prs.length,
+      itemBuilder: (context, index) {
+        final pr = prs[index];
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: subtleBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor),
           ),
-          itemCount: prs.length,
-          itemBuilder: (context, index) {
-            final pr = prs[index];
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.navy,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF003875)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2,),
-                        decoration: BoxDecoration(
-                          color: AppColors.sportRun.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          pr.distanceLabel,
-                          style: const TextStyle(
-                            color: AppColors.sportRun,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: sportColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      pr.distanceLabel,
+                      style: TextStyle(
+                        color: sportColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        pr.formattedDate,
-                        style: const TextStyle(
-                          color: Colors.white54,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        pr.formattedTime,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        pr.formattedPace,
-                        style: const TextStyle(
-                          color: AppColors.volt,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 3),
+                  Text(
+                    pr.formattedDate,
+                    style: TextStyle(
+                      color: secondaryText,
+                      fontSize: 9,
+                    ),
                   ),
                 ],
               ),
-            );
-          },
-        ),
-      ],
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    pr.formattedTime,
+                    style: TextStyle(
+                      color: primaryText,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    pr.formattedPace,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildSwimSection() {
+  /// Baut die Schwimm-Bestleistungen-Kacheln.
+  Widget _buildSwimSection({required bool isDark}) {
     final prs = _summary.getSwim(_selectedTimeframe);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final sportColor = AppColors.resolveSportColor('SWIM', isDark: isDark);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GridView.builder(
-          key: const Key('pr_swim_grid'),
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            childAspectRatio: 2.3,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
+    return GridView.builder(
+      key: const Key('pr_swim_grid'),
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: 2.3,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+      ),
+      itemCount: prs.length,
+      itemBuilder: (context, index) {
+        final pr = prs[index];
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: subtleBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor),
           ),
-          itemCount: prs.length,
-          itemBuilder: (context, index) {
-            final pr = prs[index];
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.navy,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF003875)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2,),
-                        decoration: BoxDecoration(
-                          color: AppColors.sportSwim.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          pr.distanceLabel,
-                          style: const TextStyle(
-                            color: AppColors.sportSwim,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: sportColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      pr.distanceLabel,
+                      style: TextStyle(
+                        color: sportColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        pr.formattedDate,
-                        style: const TextStyle(
-                          color: Colors.white54,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        pr.formattedTime,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        pr.formattedPace,
-                        style: const TextStyle(
-                          color: AppColors.volt,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 3),
+                  Text(
+                    pr.formattedDate,
+                    style: TextStyle(
+                      color: secondaryText,
+                      fontSize: 9,
+                    ),
                   ),
                 ],
               ),
-            );
-          },
-        ),
-      ],
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    pr.formattedTime,
+                    style: TextStyle(
+                      color: primaryText,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    pr.formattedPace,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
-/// CustomPainter für eine saubere logarithmische Power-Duration Kurve.
+/// CustomPainter für eine saubere logarithmische Power-Duration-Kurve (Light & Dark Mode).
 class _BikeCurvePainter extends CustomPainter {
+  /// Stützpunkte der Rad-Bestleistungen.
   final List<BikePR> prs;
 
-  _BikeCurvePainter({required this.prs});
+  /// Farbe der Hauptkurve (`primaryAccent`).
+  final Color curveColor;
+
+  /// Farbe der horizontalen Hilfslinien.
+  final Color gridColor;
+
+  /// Kontrast-Umrandung der Datenpunkte.
+  final Color dotBorderColor;
+
+  /// Erstellt den [_BikeCurvePainter].
+  _BikeCurvePainter({
+    required this.prs,
+    required this.curveColor,
+    required this.gridColor,
+    required this.dotBorderColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -544,7 +595,7 @@ class _BikeCurvePainter extends CustomPainter {
     final logRange = logMax - logMin;
 
     final gridPaint = Paint()
-      ..color = const Color(0xFF003875).withValues(alpha: 0.5)
+      ..color = gridColor.withValues(alpha: 0.7)
       ..strokeWidth = 1.0;
 
     // Horizontale Hilfslinien
@@ -573,9 +624,9 @@ class _BikeCurvePainter extends CustomPainter {
       }
     }
 
-    // Volt-Pfad zeichnen
+    // Theme-konformen Kurvenpfad zeichnen (Navy im Light Mode, Volt im Dark Mode)
     final curvePaint = Paint()
-      ..color = AppColors.volt
+      ..color = curveColor
       ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
@@ -583,13 +634,13 @@ class _BikeCurvePainter extends CustomPainter {
 
     canvas.drawPath(path, curvePaint);
 
-    // Punkte auf der Kurve
+    // Datenpunkte auf der Kurve
     final dotPaint = Paint()
-      ..color = AppColors.volt
+      ..color = curveColor
       ..style = PaintingStyle.fill;
 
     final borderPaint = Paint()
-      ..color = AppColors.navy
+      ..color = dotBorderColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
 
@@ -601,5 +652,7 @@ class _BikeCurvePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BikeCurvePainter oldDelegate) =>
-      oldDelegate.prs != prs;
+      oldDelegate.prs != prs ||
+      oldDelegate.curveColor != curveColor ||
+      oldDelegate.gridColor != gridColor;
 }

@@ -194,7 +194,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(HomeHeroCard), findsOneWidget);
-      expect(find.text('Im Analyse-Cockpit öffnen'), findsOneWidget);
+      expect(find.text('Trainingsdetails öffnen'), findsOneWidget);
     });
   });
 

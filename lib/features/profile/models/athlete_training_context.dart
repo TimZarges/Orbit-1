@@ -306,6 +306,141 @@ class TrainingLocationInfo {
   }
 }
 
+/// Einzelner zusätzlicher Aufenthaltsort (z. B. Trainingslager oder Dienstreise)
+/// mit Zeitraum (`dd.mm.yy`), optional abweichenden Trainingsmöglichkeiten und Notiz.
+class AwayLocationEntry {
+  /// Eindeutige lokale/Firestore-ID des Eintrags.
+  final String id;
+
+  /// Ort oder Bezeichnung (z. B. „Mallorca Trainingslager“ oder „München Dienstreise“).
+  final String city;
+
+  /// Startdatum des Aufenthalts (`yyyy-MM-dd`).
+  final String fromDateIso;
+
+  /// Enddatum des Aufenthalts (`yyyy-MM-dd`).
+  final String toDateIso;
+
+  /// Optional abweichende Trainingsmöglichkeiten vor Ort (leer = Heim-Ausstattung).
+  final List<TrainingFacility> facilities;
+
+  /// Optionale kurze Notiz (z. B. „Mietrad vor Ort, kein Hallenbad“).
+  final String note;
+
+  /// Optionale geografische Breite.
+  final double? lat;
+
+  /// Optionale geografische Länge.
+  final double? lng;
+
+  /// Erstellt einen [AwayLocationEntry].
+  const AwayLocationEntry({
+    required this.id,
+    required this.city,
+    required this.fromDateIso,
+    required this.toDateIso,
+    this.facilities = const [],
+    this.note = '',
+    this.lat,
+    this.lng,
+  });
+
+  /// Prüft, ob [day] innerhalb von `[fromDateIso, toDateIso]` liegt.
+  bool containsDay(DateTime day) {
+    if (city.trim().isEmpty) return false;
+    final target = DateTime(day.year, day.month, day.day);
+    final startRaw = DateTime.tryParse(fromDateIso);
+    final endRaw = DateTime.tryParse(toDateIso);
+    if (startRaw != null && endRaw != null) {
+      final start = DateTime(startRaw.year, startRaw.month, startRaw.day);
+      final end = DateTime(endRaw.year, endRaw.month, endRaw.day);
+      return !target.isBefore(start) && !target.isAfter(end);
+    }
+    if (startRaw != null) {
+      final start = DateTime(startRaw.year, startRaw.month, startRaw.day);
+      return target == start;
+    }
+    return false;
+  }
+
+  /// Formatiert den Zeitraum im ORBIT-Format `dd.mm.yy–dd.mm.yy`.
+  String formattedDateRange() {
+    String fmt(String iso) {
+      final dt = DateTime.tryParse(iso);
+      if (dt == null) return iso;
+      final d = dt.day.toString().padLeft(2, '0');
+      final m = dt.month.toString().padLeft(2, '0');
+      final y = (dt.year % 100).toString().padLeft(2, '0');
+      return '$d.$m.$y';
+    }
+
+    if (fromDateIso.isEmpty && toDateIso.isEmpty) return '';
+    if (toDateIso.isEmpty || fromDateIso == toDateIso) return fmt(fromDateIso);
+    return '${fmt(fromDateIso)}–${fmt(toDateIso)}';
+  }
+
+  /// Erstellt eine Kopie mit gezielt aktualisierten Feldern.
+  AwayLocationEntry copyWith({
+    String? id,
+    String? city,
+    String? fromDateIso,
+    String? toDateIso,
+    List<TrainingFacility>? facilities,
+    String? note,
+    double? lat,
+    double? lng,
+  }) {
+    return AwayLocationEntry(
+      id: id ?? this.id,
+      city: city ?? this.city,
+      fromDateIso: fromDateIso ?? this.fromDateIso,
+      toDateIso: toDateIso ?? this.toDateIso,
+      facilities: facilities ?? this.facilities,
+      note: note ?? this.note,
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
+    );
+  }
+
+  /// Serialisiert den Aufenthaltsort für Firestore.
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'city': city.trim(),
+      'fromDateIso': fromDateIso,
+      'toDateIso': toDateIso,
+      if (facilities.isNotEmpty)
+        'facilities': facilities.map((f) => f.code).toList(),
+      if (note.trim().isNotEmpty) 'note': note.trim(),
+      if (lat != null) 'lat': lat,
+      if (lng != null) 'lng': lng,
+    };
+  }
+
+  /// Deserialisiert einen Aufenthaltsort fehlertolerant aus Firestore.
+  factory AwayLocationEntry.fromMap(Map<String, dynamic> map) {
+    final rawFacilities = map['facilities'] as List<dynamic>? ?? const [];
+    final parsedFacilities = <TrainingFacility>[];
+    for (final raw in rawFacilities) {
+      final f = TrainingFacility.fromCode(raw?.toString());
+      if (f != null && !parsedFacilities.contains(f)) {
+        parsedFacilities.add(f);
+      }
+    }
+    return AwayLocationEntry(
+      id: (map['id'] as String?) ??
+          'away_${DateTime.now().millisecondsSinceEpoch}',
+      city: (map['city'] as String?) ?? '',
+      fromDateIso: (map['fromDateIso'] as String?) ?? '',
+      toDateIso: (map['toDateIso'] as String?) ?? '',
+      facilities: parsedFacilities,
+      note: (map['note'] as String?) ?? '',
+      lat: (map['lat'] as num?)?.toDouble(),
+      lng: (map['lng'] as num?)?.toDouble(),
+    );
+  }
+}
+
 /// Vollständiger Planungskontext eines Athleten (`users/{uid}.trainingContext`).
 ///
 /// Was: Bündelt Wochentags-Verfügbarkeiten (Mo–So), Trainingsmöglichkeiten,
@@ -325,11 +460,15 @@ class AthleteTrainingContext {
   /// Regulärer Wohnort des Athleten.
   final TrainingLocationInfo homeLocation;
 
-  /// Optionaler alternativer Aufenthaltsort (z. B. Trainingslager, Urlaub, Dienstreise).
+  /// Optionaler einzelner alternativer Aufenthaltsort (abwärtskompatibel für ältere Dokumente).
   final TrainingLocationInfo alternativeLocation;
 
-  /// Gibt an, ob aktuell der alternative Ort anstelle des Wohnorts gilt.
+  /// Abwärtskompatibles Flag für den einzelnen alternativen Ort.
   final bool useAlternativeLocation;
+
+  /// Beliebig viele individuelle zusätzliche Aufenthaltsorte mit eigenem Zeitraum
+  /// (z. B. Trainingslager, Dienstreisen, Urlaube) inkl. optional abweichender Ausstattung.
+  final List<AwayLocationEntry> awayLocations;
 
   /// Optionaler ISO-Zeitstempel des letzten lokalen `.ics`-Kalenderimports.
   final String? icsImportedAtIso;
@@ -342,6 +481,7 @@ class AthleteTrainingContext {
     this.homeLocation = const TrainingLocationInfo(),
     this.alternativeLocation = const TrainingLocationInfo(),
     this.useAlternativeLocation = false,
+    this.awayLocations = const [],
     this.icsImportedAtIso,
   });
 
@@ -410,37 +550,53 @@ class AthleteTrainingContext {
     return '';
   }
 
+  /// Liefert den am Kalendertag [day] aktiven alternativen Aufenthaltsort (falls vorhanden).
+  AwayLocationEntry? activeAwayLocationOnDay(DateTime day) {
+    for (final entry in awayLocations) {
+      if (entry.containsDay(day)) return entry;
+    }
+    if (useAlternativeLocation && alternativeLocation.hasValue) {
+      final legacyEntry = AwayLocationEntry(
+        id: 'legacy_alt',
+        city: alternativeLocation.displayLabel(includeDates: false),
+        fromDateIso: alternativeLocation.fromDateIso ?? '',
+        toDateIso: alternativeLocation.toDateIso ?? '',
+        lat: alternativeLocation.lat,
+        lng: alternativeLocation.lng,
+      );
+      if (legacyEntry.fromDateIso.isNotEmpty) {
+        if (legacyEntry.containsDay(day)) return legacyEntry;
+      } else {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final target = DateTime(day.year, day.month, day.day);
+        if (target == today) return legacyEntry;
+      }
+    }
+    return null;
+  }
+
   /// Prüft, ob am gegebenen Kalendertag [day] ein aktiver alternativer Aufenthaltsort
   /// (z. B. Trainingslager/Reise) als Termin im Kalender angezeigt werden soll.
-  bool isAlternativeLocationOnDay(DateTime day) {
-    if (!useAlternativeLocation || !alternativeLocation.hasValue) return false;
-    final target = DateTime(day.year, day.month, day.day);
-    final fromRaw = alternativeLocation.fromDateIso;
-    final toRaw = alternativeLocation.toDateIso;
-    final fromParsed = fromRaw != null ? DateTime.tryParse(fromRaw) : null;
-    final toParsed = toRaw != null ? DateTime.tryParse(toRaw) : null;
+  bool isAlternativeLocationOnDay(DateTime day) =>
+      activeAwayLocationOnDay(day) != null;
 
-    if (fromParsed != null && toParsed != null) {
-      final start = DateTime(fromParsed.year, fromParsed.month, fromParsed.day);
-      final end = DateTime(toParsed.year, toParsed.month, toParsed.day);
-      return !target.isBefore(start) && !target.isAfter(end);
+  /// Liefert die am Tag [day] gültigen Trainingsmöglichkeiten (vor Ort überschrieben oder Heim-Ausstattung).
+  List<TrainingFacility> effectiveFacilitiesForDay(DateTime day) {
+    final away = activeAwayLocationOnDay(day);
+    if (away != null && away.facilities.isNotEmpty) {
+      return away.facilities;
     }
-    if (fromParsed != null) {
-      final start = DateTime(fromParsed.year, fromParsed.month, fromParsed.day);
-      return !target.isBefore(start);
-    }
-    // Ohne expliziten Zeitraum: am heutigen Tag als aktiver Aufenthaltsort-Termin markieren
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    return target == today;
+    return facilities;
   }
 
   /// Liefert die exakte Ortsbezeichnung für einen ausgewählten Kalendertag [day]:
   /// - Liegt [day] im Zeitraum eines alternativen Aufenthaltsorts: nur der Ortsname (z. B. `"Mallorca"`).
   /// - Sonst (Zuhause): `"Zuhause, <Ort>"` (EN: `"Home, <City>"`).
   String locationLabelForDay(DateTime day, {required bool isEn}) {
-    if (isAlternativeLocationOnDay(day)) {
-      return alternativeLocation.displayLabel(includeDates: false);
+    final away = activeAwayLocationOnDay(day);
+    if (away != null && away.city.trim().isNotEmpty) {
+      return away.city.trim();
     }
     if (homeLocation.hasValue) {
       final home = homeLocation.displayLabel(includeDates: false);
@@ -469,6 +625,7 @@ class AthleteTrainingContext {
       equipmentNotes.trim().isNotEmpty ||
       homeLocation.hasValue ||
       alternativeLocation.hasValue ||
+      awayLocations.isNotEmpty ||
       weeklyAvailability.isNotEmpty;
 
   /// Erstellt eine Kopie mit gezielt aktualisierten Feldern.
@@ -479,6 +636,7 @@ class AthleteTrainingContext {
     TrainingLocationInfo? homeLocation,
     TrainingLocationInfo? alternativeLocation,
     bool? useAlternativeLocation,
+    List<AwayLocationEntry>? awayLocations,
     String? icsImportedAtIso,
   }) {
     return AthleteTrainingContext(
@@ -489,6 +647,7 @@ class AthleteTrainingContext {
       alternativeLocation: alternativeLocation ?? this.alternativeLocation,
       useAlternativeLocation:
           useAlternativeLocation ?? this.useAlternativeLocation,
+      awayLocations: awayLocations ?? this.awayLocations,
       icsImportedAtIso: icsImportedAtIso ?? this.icsImportedAtIso,
     );
   }
@@ -508,6 +667,7 @@ class AthleteTrainingContext {
       'homeLocation': homeLocation.toMap(),
       'alternativeLocation': alternativeLocation.toMap(),
       'useAlternativeLocation': useAlternativeLocation,
+      'awayLocations': awayLocations.map((e) => e.toMap()).toList(),
       if (icsImportedAtIso != null) 'icsImportedAtIso': icsImportedAtIso,
     };
   }
@@ -546,6 +706,33 @@ class AthleteTrainingContext {
       }
     }
 
+    final parsedAlt = TrainingLocationInfo.fromMap(
+      map['alternativeLocation'] as Map<String, dynamic>?,
+    );
+    final useAlt = map['useAlternativeLocation'] as bool? ?? false;
+
+    final rawAway = map['awayLocations'] as List<dynamic>? ?? const [];
+    final parsedAway = <AwayLocationEntry>[];
+    for (final item in rawAway) {
+      if (item is Map<String, dynamic>) {
+        final e = AwayLocationEntry.fromMap(item);
+        if (e.city.trim().isNotEmpty) parsedAway.add(e);
+      }
+    }
+    // Abwärtskompatible Übernahme eines einzelnen Alt-Orts, falls noch keine Liste existiert
+    if (parsedAway.isEmpty && useAlt && parsedAlt.hasValue) {
+      parsedAway.add(
+        AwayLocationEntry(
+          id: 'migrated_alt',
+          city: parsedAlt.displayLabel(includeDates: false),
+          fromDateIso: parsedAlt.fromDateIso ?? '',
+          toDateIso: parsedAlt.toDateIso ?? '',
+          lat: parsedAlt.lat,
+          lng: parsedAlt.lng,
+        ),
+      );
+    }
+
     return AthleteTrainingContext(
       weeklyAvailability: parsedAvail,
       facilities: parsedFacilities,
@@ -553,10 +740,9 @@ class AthleteTrainingContext {
       homeLocation: TrainingLocationInfo.fromMap(
         map['homeLocation'] as Map<String, dynamic>?,
       ),
-      alternativeLocation: TrainingLocationInfo.fromMap(
-        map['alternativeLocation'] as Map<String, dynamic>?,
-      ),
-      useAlternativeLocation: map['useAlternativeLocation'] as bool? ?? false,
+      alternativeLocation: parsedAlt,
+      useAlternativeLocation: useAlt,
+      awayLocations: parsedAway,
       icsImportedAtIso: map['icsImportedAtIso'] as String?,
     );
   }

@@ -204,7 +204,7 @@ class _V2BulkImportAndGarminHistoryScreenState
           if (rateLimited) {
             _historyFeedbackMessage = isEn
                 ? 'Garmin rate limit reached — backfill paused safely to protect your quota.'
-                : 'Garmin-Ratenlimit erreicht – Backfill zum Schutz deines Kontingents sicher pausiert.';
+                : 'Garmin-Ratenlimit erreicht – Verlaufs-Abruf zum Schutz deines Kontingents sicher pausiert.';
             _historyFeedbackIsError = true;
           } else if (simulated) {
             _historyFeedbackMessage = isEn
@@ -213,7 +213,7 @@ class _V2BulkImportAndGarminHistoryScreenState
           } else {
             _historyFeedbackMessage = isEn
                 ? 'Historical Garmin backfill started ($_selectedHistoryDays days in $totalWindows × 30-day windows).'
-                : 'Historischer Garmin-Backfill gestartet ($_selectedHistoryDays Tage in $totalWindows × 30-Tage-Fenstern).';
+                : 'Garmin-Verlaufs-Abruf gestartet ($_selectedHistoryDays Tage in $totalWindows × 30-Tage-Fenstern).';
           }
         });
       }
@@ -356,8 +356,8 @@ class _V2BulkImportAndGarminHistoryScreenState
               const SizedBox(height: 6),
               Text(
                 isEn
-                    ? 'Select hundreds of .fit, .fit.gz, .tcx or .gpx files at once. ORBIT uploads them in stable chunks with automatic duplicate detection, retry logic, and Phase 2.1 data quality checks.'
-                    : 'Wähle mehrere hundert .fit-, .fit.gz-, .tcx- oder .gpx-Dateien gleichzeitig aus. ORBIT verarbeitet sie in stabilen Stapeln (Chunks) mit automatischem Duplikat-Schutz, Retry-Logik und Datenqualitäts-Prüfung.',
+                    ? 'Select hundreds of .fit, .fit.gz, .tcx or .gpx files at once. ORBIT uploads them in stable batches with automatic duplicate detection and data quality checks.'
+                    : 'Wähle mehrere hundert .fit-, .fit.gz-, .tcx- oder .gpx-Dateien gleichzeitig aus. ORBIT verarbeitet sie zuverlässig in Stapeln mit automatischem Duplikat-Schutz und Datenqualitäts-Prüfung.',
                 style: AppTypography.bodySmall.copyWith(
                   color: secondaryText,
                   height: 1.4,
@@ -528,8 +528,8 @@ class _V2BulkImportAndGarminHistoryScreenState
                       children: [
                         Text(
                           isEn
-                              ? 'Data Quality Notes (Phase 2.1)'
-                              : 'Datenqualitäts-Hinweise (Phase 2.1)',
+                              ? 'Data Quality Notes'
+                              : 'Datenqualitäts-Hinweise',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -664,8 +664,8 @@ class _V2BulkImportAndGarminHistoryScreenState
             children: [
               Text(
                 isEn
-                    ? 'Historical Garmin Backfill'
-                    : 'Historischer Garmin-Backfill',
+                    ? 'Garmin Activity History'
+                    : 'Garmin-Trainingsverlauf',
                 style: AppTypography.title.copyWith(
                   color: primaryText,
                   fontSize: 16,
@@ -775,7 +775,7 @@ class _V2BulkImportAndGarminHistoryScreenState
                 children: [
                   Expanded(
                     child: Text(
-                      isEn ? 'Backfill Status' : 'Backfill-Status',
+                      isEn ? 'Sync Status' : 'Abruf-Status',
                       style: AppTypography.title.copyWith(
                         color: primaryText,
                         fontSize: 15,

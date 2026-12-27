@@ -27,7 +27,8 @@ class WorkoutBuilderState {
     this.selectedBlockIndex,
   });
 
-  bool get isValid => errors.isEmpty && structure != null;
+  bool get isValid =>
+      errors.isEmpty && structure != null && structure!.blocks.isNotEmpty;
 
   WorkoutBuilderState copyWith({
     String? sport,
@@ -88,10 +89,9 @@ class WorkoutBuilderNotifier extends StateNotifier<WorkoutBuilderState> {
       final parseResult = parser.parse(text);
       structure = parseResult.structure;
     } else if (text.isEmpty && structure == null) {
-      // Sinnvoller Standard für neue Einheit
-      text = "10' Z1, 4x(4' Z4 / 2' Z1), 10' Z1";
-      final parser = WorkoutParser(sport: sport);
-      structure = parser.parse(text).structure;
+      // Neue Workouts starten bewusst leer (ohne vorbefüllte Beispiel-Blöcke),
+      // während Bearbeiten/Duplizieren bestehende Blöcke unverändert lädt.
+      structure = WorkoutStructure(sport: sport, blocks: const []);
     }
 
     final calc = structure != null

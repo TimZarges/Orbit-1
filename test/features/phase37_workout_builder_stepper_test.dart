@@ -74,6 +74,13 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      // Neues Workout startet komplett leer mit einladendem Leerzustand
+      expect(find.byKey(const Key('builder_empty_state_card')), findsOneWidget);
+      expect(
+        find.byKey(const Key('builder_empty_add_first_button')),
+        findsOneWidget,
+      );
+
       // Quick-Add Buttons prüfen
       expect(find.byKey(const Key('quick_add_warmup')), findsOneWidget);
       expect(find.byKey(const Key('quick_add_work')), findsOneWidget);
@@ -81,24 +88,29 @@ void main() {
       expect(find.byKey(const Key('quick_add_repeat')), findsOneWidget);
       expect(find.byKey(const Key('quick_add_cooldown')), findsOneWidget);
 
-      // Initialer Repeat-Block (Index 1) ist vorhanden
-      final textFinder = find.byKey(const Key('repeat_count_text_1'));
+      // Repeat-Block über Quick-Add hinzufügen (Index 0)
+      await tester.ensureVisible(find.byKey(const Key('quick_add_repeat')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('quick_add_repeat')));
+      await tester.pumpAndSettle();
+
+      final textFinder = find.byKey(const Key('repeat_count_text_0'));
       expect(textFinder, findsOneWidget);
       final initialTextWidget = tester.widget<Text>(textFinder);
       expect(initialTextWidget.data, equals('4x Serie'));
 
       // Ensure visible and increment (+1 -> 5x Serie)
-      await tester.ensureVisible(find.byKey(const Key('repeat_increment_1')));
+      await tester.ensureVisible(find.byKey(const Key('repeat_increment_0')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('repeat_increment_1')));
+      await tester.tap(find.byKey(const Key('repeat_increment_0')));
       await tester.pumpAndSettle();
       final incTextWidget = tester.widget<Text>(textFinder);
       expect(incTextWidget.data, equals('5x Serie'));
 
       // Decrement (-1 -> 4x Serie)
-      await tester.ensureVisible(find.byKey(const Key('repeat_decrement_1')));
+      await tester.ensureVisible(find.byKey(const Key('repeat_decrement_0')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('repeat_decrement_1')));
+      await tester.tap(find.byKey(const Key('repeat_decrement_0')));
       await tester.pumpAndSettle();
       final decTextWidget = tester.widget<Text>(textFinder);
       expect(decTextWidget.data, equals('4x Serie'));

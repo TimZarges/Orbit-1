@@ -51,6 +51,9 @@ class V2OneHzChartsWidget extends StatefulWidget {
   /// Sprachcode (`de` oder `en`).
   final String languageCode;
 
+  /// Optionaler Callback beim Fahren/Tippen über die 1-Hz-Kurve (für synchrones GPX-Scrubbing).
+  final ValueChanged<ActivityStreamPoint?>? onScrubPointChanged;
+
   /// Erstellt das [V2OneHzChartsWidget].
   const V2OneHzChartsWidget({
     super.key,
@@ -58,6 +61,7 @@ class V2OneHzChartsWidget extends StatefulWidget {
     required this.gapResult,
     required this.sport,
     required this.languageCode,
+    this.onScrubPointChanged,
   });
 
   @override
@@ -456,6 +460,30 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                       ),
                     ),
                     lineTouchData: LineTouchData(
+                      touchCallback: (event, response) {
+                        if (widget.onScrubPointChanged == null) return;
+                        final spots = response?.lineBarSpots;
+                        if (spots == null || spots.isEmpty) {
+                          if (event is FlTapUpEvent ||
+                              event is FlPanEndEvent ||
+                              event is FlPointerExitEvent) {
+                            widget.onScrubPointChanged!(null);
+                          }
+                          return;
+                        }
+                        final targetSec = (spots.first.x * 60.0).round();
+                        // Nächstgelegenen realen 1-Hz-Punkt für synchrones GPX-Scrubbing finden
+                        ActivityStreamPoint? nearest;
+                        int bestDiff = 1 << 30;
+                        for (final pt in _downsampled) {
+                          final diff = (pt.timeSec - targetSec).abs();
+                          if (diff < bestDiff) {
+                            bestDiff = diff;
+                            nearest = pt;
+                          }
+                        }
+                        widget.onScrubPointChanged!(nearest);
+                      },
                       touchTooltipData: LineTouchTooltipData(
                         tooltipBgColor: isDark
                             ? AppColors.darkElevatedSurface

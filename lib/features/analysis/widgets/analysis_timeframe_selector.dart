@@ -16,10 +16,19 @@ class AnalysisTimeframeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.cardBorder.withValues(alpha: 0.4),
+        color: subtleBg,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
       ),
       padding: const EdgeInsets.all(4),
       child: Row(
@@ -34,27 +43,21 @@ class AnalysisTimeframeSelector extends StatelessWidget {
                 onTap: () => onSelected(timeframe),
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 48),
+                  constraints: const BoxConstraints(minHeight: 44),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: isSelected ? AppColors.white : Colors.transparent,
+                    color: isSelected ? cardBg : Colors.transparent,
                     borderRadius: BorderRadius.circular(8),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.05),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ]
+                    border: isSelected
+                        ? Border.all(color: accent.withValues(alpha: 0.45))
                         : null,
                   ),
                   child: Text(
                     timeframe.labelDe,
                     style: AppTypography.bodySmall.copyWith(
                       fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: isSelected ? AppColors.navy : Colors.grey.shade700,
+                          isSelected ? FontWeight.bold : FontWeight.w500,
+                      color: isSelected ? primaryText : secondaryText,
                     ),
                   ),
                 ),

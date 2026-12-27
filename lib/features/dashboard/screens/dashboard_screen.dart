@@ -451,13 +451,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       items: <PopupMenuEntry<String>>[
         PopupMenuItem(
           value: '/profile',
-          child: Text(AppStrings.navProfile(lang: lang)),
+          child: Text(
+            isV2Enabled
+                ? (lang == 'en'
+                    ? 'Profile & Settings'
+                    : 'Profil & Einstellungen')
+                : AppStrings.navProfile(lang: lang),
+          ),
         ),
         if (isV2Enabled) ...[
           PopupMenuItem(
             value: '/templates',
             child:
-                Text(lang == 'en' ? 'Workout Templates' : 'Workout-Vorlagen'),
+                Text(lang == 'en' ? 'Workout Library' : 'Trainings-Datenbank'),
           ),
           const PopupMenuItem(
             value: '/workout-builder',
@@ -481,10 +487,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           value: '/my-feedback',
           child: Text(AppStrings.navMyFeedback(lang: lang)),
         ),
-        PopupMenuItem(
-          value: '/settings',
-          child: Text(AppStrings.navSettings(lang: lang)),
-        ),
+        if (!isV2Enabled)
+          PopupMenuItem(
+            value: '/settings',
+            child: Text(AppStrings.navSettings(lang: lang)),
+          ),
         const PopupMenuDivider(),
         PopupMenuItem(
           value: 'logout',

@@ -26,10 +26,11 @@ class AnalysisInfoSheet extends StatelessWidget {
     required MetricTerm term,
     ExperienceLevel level = ExperienceLevel.beginner,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.white,
+      backgroundColor: AppColors.cardBg(isDark: isDark),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -39,10 +40,11 @@ class AnalysisInfoSheet extends StatelessWidget {
 
   /// Öffnet das Erklärungs-Sheet für die Form-Ampel.
   static void showFormTrafficLight(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.white,
+      backgroundColor: AppColors.cardBg(isDark: isDark),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -62,6 +64,14 @@ class AnalysisInfoSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
+
     final title = customTitle ??
         (term != null ? TermResolver.resolve(term!, level) : 'Information');
     final desc = customDescription ?? _getDescription(term);
@@ -79,18 +89,21 @@ class AnalysisInfoSheet extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
+                  color: borderColor,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
             const SizedBox(height: 20),
-            Text(title, style: AppTypography.headline),
+            Text(
+              title,
+              style: AppTypography.headline.copyWith(color: primaryText),
+            ),
             const SizedBox(height: 12),
             Text(
               desc,
               style: AppTypography.body
-                  .copyWith(color: AppColors.navy, height: 1.4),
+                  .copyWith(color: primaryText, height: 1.45),
             ),
             if (form != null) ...[
               const SizedBox(height: 16),
@@ -98,20 +111,25 @@ class AnalysisInfoSheet extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.techGrey,
+                  color: subtleBg,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.cardBorder),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Formel / Berechnung:',
-                        style: AppTypography.label
-                            .copyWith(color: Colors.grey.shade600),),
+                    Text(
+                      'Formel / Berechnung:',
+                      style: AppTypography.label.copyWith(color: secondaryText),
+                    ),
                     const SizedBox(height: 4),
-                    Text(form,
-                        style: AppTypography.bodySmall
-                            .copyWith(fontFamily: 'monospace'),),
+                    Text(
+                      form,
+                      style: AppTypography.bodySmall.copyWith(
+                        fontFamily: 'monospace',
+                        color: primaryText,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -123,10 +141,11 @@ class AnalysisInfoSheet extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: () => Navigator.of(context).pop(),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.navy,
-                  foregroundColor: AppColors.white,
+                  backgroundColor: accent,
+                  foregroundColor: onAccent,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
                 child: const Text('Verstanden'),
               ),
