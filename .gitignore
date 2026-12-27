@@ -98,5 +98,6 @@ public/app/assets/
 public/app/icons/
 public/app/*.js
 public/app/*.wasm
+**/.last_build_id
 public/app/*.json
 public/app/*.png

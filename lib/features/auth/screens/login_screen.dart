@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/contact_config.dart';
+import '../../../core/config/dev_auto_login_service.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
@@ -113,6 +114,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  /// Führt einen 1-Klick-Dev-Schnell-Login aus (strikt nur im lokalen Emulator-Build aktiv).
+  Future<void> _devQuickLogin({
+    required String email,
+    required bool isEn,
+  }) async {
+    final password = DevAutoLoginService.devEmulatorPassword;
+    if (!DevAutoLoginService.isEmulatorMode ||
+        email.isEmpty ||
+        password.isEmpty) {
+      return;
+    }
+    _emailController.text = email;
+    _passwordController.text = password;
+    await _login(isEn: isEn);
   }
 
   /// Öffnet den lokalisierten „Passwort zurücksetzen“-Dialog mit Ladezustand & Fehlerbehandlung.
@@ -250,6 +267,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     key: const Key('login_password_field'),
                     controller: _passwordController,
                     obscureText: true,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) {
+                      if (!_isLoading) _login(isEn: isEn);
+                    },
                     decoration: InputDecoration(
                       labelText: isEn ? 'Password' : 'Passwort',
                       prefixIcon: const Icon(Icons.lock_outline),
@@ -303,6 +324,78 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ),
                   ),
+                  // Streng gekapselte Dev-Schnell-Login-Buttons (nur bei USE_FIREBASE_EMULATOR == true)
+                  if (DevAutoLoginService.hasQuickLoginCredentials) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      key: const Key('login_dev_quick_login_panel'),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.subtleSurface(isDark: isDark),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.cardBorderFor(isDark: isDark),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            isEn
+                                ? 'Local Emulator Quick Login'
+                                : 'Lokaler Emulator Schnell-Login',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: secondaryText,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (DevAutoLoginService.devCoachEmail.isNotEmpty)
+                                OutlinedButton.icon(
+                                  key: const Key('login_dev_coach_button'),
+                                  onPressed: _isLoading
+                                      ? null
+                                      : () => _devQuickLogin(
+                                            email: DevAutoLoginService
+                                                .devCoachEmail,
+                                            isEn: isEn,
+                                          ),
+                                  icon: const Icon(
+                                    Icons.sports_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Dev-Login: Coach'),
+                                ),
+                              if (DevAutoLoginService
+                                  .devAthleteEmail.isNotEmpty)
+                                OutlinedButton.icon(
+                                  key: const Key('login_dev_athlete_button'),
+                                  onPressed: _isLoading
+                                      ? null
+                                      : () => _devQuickLogin(
+                                            email: DevAutoLoginService
+                                                .devAthleteEmail,
+                                            isEn: isEn,
+                                          ),
+                                  icon: const Icon(
+                                    Icons.directions_run_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Dev-Login: Athlet'),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   // Direkter 1-Klick-Zugang zu Datenschutz, Impressum & Haupt-Webseite
                   Wrap(

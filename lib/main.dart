@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -53,6 +54,14 @@ void main() async {
           9099,
           automaticHostMapping: false,
         );
+        if (kIsWeb) {
+          // Explizite lokale Persistence in Safari/Web für stabile Emulator-Sessions
+          try {
+            await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
+          } catch (e) {
+            debugPrint('[ORBIT Dev] Web Persistence-Hinweis: $e');
+          }
+        }
         await FirebaseStorage.instance.useStorageEmulator(
           localHostString,
           9199,

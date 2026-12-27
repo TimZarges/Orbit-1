@@ -36,6 +36,41 @@ class DevAutoLoginService {
   static const String _configuredPassword =
       String.fromEnvironment('DEV_AUTO_LOGIN_PASSWORD', defaultValue: '');
 
+  /// Optionale Dev-Coach-E-Mail aus `--dart-define=DEV_COACH_EMAIL=...` (nur lokaler Emulator).
+  static const String _devCoachEmail =
+      String.fromEnvironment('DEV_COACH_EMAIL', defaultValue: '');
+
+  /// Optionale Dev-Athleten-E-Mail aus `--dart-define=DEV_ATHLETE_EMAIL=...` (nur lokaler Emulator).
+  static const String _devAthleteEmail =
+      String.fromEnvironment('DEV_ATHLETE_EMAIL', defaultValue: '');
+
+  /// Optionales gemeinsames Emulator-Testpasswort aus `--dart-define=DEV_EMULATOR_PASSWORD=...`.
+  static const String _devEmulatorPassword =
+      String.fromEnvironment('DEV_EMULATOR_PASSWORD', defaultValue: '');
+
+  /// Gibt an, ob der Build explizit gegen lokale Firebase-Emulatoren kompiliert wurde.
+  static bool get isEmulatorMode => _useFirebaseEmulator;
+
+  /// Konfigurierte Dev-Coach-E-Mail (nur bei aktivem Emulator-Flag belegt).
+  static String get devCoachEmail => _useFirebaseEmulator ? _devCoachEmail : '';
+
+  /// Konfigurierte Dev-Athleten-E-Mail (nur bei aktivem Emulator-Flag belegt).
+  static String get devAthleteEmail =>
+      _useFirebaseEmulator ? _devAthleteEmail : '';
+
+  /// Konfiguriertes Emulator-Testpasswort (nur per `--dart-define`, niemals im Quellcode).
+  static String get devEmulatorPassword => _useFirebaseEmulator
+      ? (_devEmulatorPassword.isNotEmpty
+          ? _devEmulatorPassword
+          : _configuredPassword)
+      : '';
+
+  /// Gibt `true` zurück, wenn im lokalen Emulator-Modus mindestens ein Schnell-Login bereitsteht.
+  static bool get hasQuickLoginCredentials =>
+      _useFirebaseEmulator &&
+      devEmulatorPassword.isNotEmpty &&
+      (_devCoachEmail.isNotEmpty || _devAthleteEmail.isNotEmpty);
+
   /// Merkt sich pro Prozess-Kaltstart, ob der automatische Login bereits versucht wurde.
   static bool _hasAttemptedOnColdStart = false;
 
@@ -57,11 +92,13 @@ class DevAutoLoginService {
     required String password,
     required bool hasCurrentUser,
     required bool alreadyAttempted,
+    bool allowWebEmulatorRelease = false,
   }) {
-    // 1. Niemals außerhalb des Debug-Modus (Release/Profile bleiben strikt unberührt)
-    if (!isDebugMode) return false;
-    // 2. Niemals gegen das produktive Firebase-Projekt (nur gegen lokale Emulatoren)
+    // 1. Niemals gegen das produktive Firebase-Projekt (nur gegen lokale Emulatoren)
     if (!useFirebaseEmulator) return false;
+    // 2. Niemals außerhalb des Debug-Modus – einzige Ausnahme: lokaler Web-Emulator-Release-Build
+    //    (z. B. Safari-Test auf 127.0.0.1:8085 ohne DDC-Debug-White-Screen)
+    if (!isDebugMode && !allowWebEmulatorRelease) return false;
     // 3. Einmalig pro Kaltstart, damit manuelles Ausloggen nicht überschrieben wird
     if (alreadyAttempted) return false;
     // 4. Bestehende Anmeldung (z. B. persistierte Emulator-Session) nicht stören
@@ -96,6 +133,7 @@ class DevAutoLoginService {
       password: effectivePassword,
       hasCurrentUser: firebaseAuth.currentUser != null,
       alreadyAttempted: _hasAttemptedOnColdStart,
+      allowWebEmulatorRelease: kIsWeb && effectiveUseEmulator,
     );
 
     if (!allowed) {

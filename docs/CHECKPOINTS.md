@@ -26,6 +26,17 @@
 
 ## Einträge
 
+### [V2.0.0 Desktop-UX, Studio-Builder, Athleten-Planungskontext, Google-Kalender/.ics & Safari-Dev-Login] · RISIKO-MITTEL
+- **Branch / Basis:** `main` (Commits `5eb660a` bis `e157422` + Safari-Dev-Login & Repo-Hygiene; `release/v1.0.0` unverändert auf `e30bc84`, **kein** `firebase deploy` auf `orbit-app-mvp`)
+- **Umgesetzte Punkte:**
+  1. **Backend-Runtime-Fix (`5eb660a`):** Modulares `FieldValue.serverTimestamp()` (`firebase-admin/firestore`) in `functions/src/notifications/index.ts`.
+  2. **Fluides Desktop-Layout & Kalender-Boards (`43f5286`, `dca0de2`, `3677ac1`):** Künstliche Desktop-Mittelspalten (`ResponsiveContentFrame`, `Dashboard`, `Today`, `ActivityCockpit`, `Profile`, `CoachAthletesTable`, `MultiAthleteWeekGrid`) auf volle fluide Breite umgestellt; Monats- & Listenansicht im Wochenplanungs-Board-Stil inkl. Drag & Drop und Workout-Datenbank-Sidebar; „1:1 Nachrichten“ → „Chat“; kontraststarker Coach-Banner (`Light`: Weiß auf Navy `#001F47`, `Dark`: Navy auf Volt `#CDFB17`) in `athlete_context_wrapper.dart`.
+  3. **Workout-Datenbank & Studio-Builder (`01f9f75`, `dca0de2`):** Seed-Schema-Fix & fehlertolerantes Vorlagen-Parsing; kurze PDF-Codes (`R 01`–`R 41`, `L 01`–`L 32`) als Titel mit strukturierter Beschreibung (Nutzen, Ablauf, Verpflegung, Materialwahl); direkte In-Place-Bearbeitung aller R-/L-Einheiten; 2-Spalten-Desktop-Studio (Zwift/MyWhoosh/Garmin-Stil) mit 1-Klick-Bausteinpalette & Zeit-Presets.
+  4. **Athleten-Planungskontext, Standort & Google Kalender/`.ics` (`36a331b`, `34842d8`, `e157422`):** Wöchentliche Verfügbarkeiten (Mo–So), 10 Trainingsmöglichkeiten, Wohnort (`Zuhause, <Ort>`), alternativer Ort (`<Ort>` + Termin-Kennzeichnung im Kalender + optionale nutzerinitiierte Ortung), Tages-Informationszeile direkt über Woche/Monat/Liste sowie Google-Kalender-Direktlink, `.ics`-Export und DSGVO-sparsamer lokaler `.ics`-Import (ohne Speicherung privater Termin-Titel).
+  5. **Safari-Emulator-Login & Repo-Hygiene:** `DevAutoLoginService` erlaubt lokalen Web-Emulator-Auto-Login (`kIsWeb && USE_FIREBASE_EMULATOR == true`) ohne Passwörter im Code; explizite `Persistence.LOCAL` im Web-Emulator (`lib/main.dart`); zwei streng auf `USE_FIREBASE_EMULATOR == true` gekapselte Schnell-Login-Buttons (*„Dev-Login: Coach“* / *„Dev-Login: Athlet“*) auf `LoginScreen`; untracked `public/app/.last_build_id` entfernt und `**/.last_build_id` in `.gitignore` ergänzt.
+- **Vier-Perspektiven-Prüfung (`AGENTS.md` 8.3):** Sportwissenschaft & Daten-Integrität (keine privaten `.ics`-Titel, realistische Trainingsplanung nach Verfügbarkeit/Infrastruktur), Senior Developer (`0 Errors / 0 Warnings / 0 Infos`, `100 %` deutsche Kommentare, keine Passwörter im Quellcode), Athlet & Coach UX (`COLOR_SYSTEM_V1`, fluide Desktop-Layouts, 1-Klick-Dev-Testwechsel), DSGVO & Recht (Ortung nur auf expliziten Klick, `trainingContext` in `users/{uid}` voll export-/löschbar).
+- **Nachweise:** `bash scripts/check_phase_ready.sh` (`0/0/0`, `100 %` deutsche Kommentare, `339/339` Flutter-Tests), `npm --prefix functions test` (`16/16` Suiten, `166/166` Tests, `EXPORTS_COUNT=43`), GitHub Actions CI `success`.
+
 ### [V2.0.0 Retro-Audit, Garmin OAuth 2.0 PKCE, 52er PDF-Workout-Katalog, Grafiken, Planung & Chat] · RISIKO-HOCH
 - **Branch / Basis:** `main` (V1.0.3-Release-Branch `release/v1.0.0` unverändert auf `e30bc84`; **kein** `firebase deploy` auf `orbit-app-mvp`)
 - **Umgesetzte Arbeitspakete:**
