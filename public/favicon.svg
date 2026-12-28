@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none" role="img" aria-labelledby="orbitFaviconTitle">
+  <title id="orbitFaviconTitle">ORBIT Favicon</title>
+  <rect x="0" y="0" width="32" height="32" rx="7" fill="#001F47" />
+  <path d="M 25.43 14.84 A 9.5 9.5 0 1 1 17.16 6.57" stroke="#CDFB17" stroke-width="4.6" stroke-linecap="round" />
+  <circle cx="22.72" cy="9.28" r="2.5" fill="#FFFFFF" />
+</svg>

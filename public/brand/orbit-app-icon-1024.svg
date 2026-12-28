@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none" role="img" aria-labelledby="orbitAppIconTitle">
+  <title id="orbitAppIconTitle">ORBIT App Icon Master 1024x1024</title>
+  <defs>
+    <linearGradient id="orbitNavyBg" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#002D68" />
+      <stop offset="100%" stop-color="#001F47" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#orbitNavyBg)" />
+  <path d="M 753.48 447.30 A 250 250 0 1 1 576.70 270.52" stroke="#CDFB17" stroke-width="96" stroke-linecap="round" />
+  <circle cx="688.78" cy="335.22" r="52" fill="#FFFFFF" />
+</svg>

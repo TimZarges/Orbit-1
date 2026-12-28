@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" fill="none" role="img" aria-labelledby="orbitSpecTitle">
+  <title id="orbitSpecTitle">ORBIT Brand Logo Safezone und Mindestgrößen-Spezifikation</title>
+  <rect width="960" height="540" fill="#F6F8FB" />
+  <rect x="24" y="24" width="912" height="492" rx="16" fill="#FFFFFF" stroke="#DCE3EC" stroke-width="1" />
+  <text x="56" y="68" fill="#001F47" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">ORBIT — Logo-Schutzzonen, Mindestgrößen &amp; Farbgesetz</text>
+  <text x="56" y="90" fill="#64748B" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="12" font-weight="500">Verbindliche Vektor-Spezifikation · Bildmarke immer Volt (#CDFB17) + Weiß (#FFFFFF)</text>
+  <line x1="56" y1="108" x2="904" y2="108" stroke="#DCE3EC" stroke-width="1" />
+  <text x="56" y="138" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">1. SCHUTZZONE LIGHT MODE (x = 1/2 Badge-Höhe = 36 px)</text>
+  <rect x="56" y="156" width="380" height="144" rx="10" fill="#F6F8FB" stroke="#0284C7" stroke-width="1" stroke-dasharray="4 4" />
+  <rect x="92" y="192" width="308" height="72" fill="#FFFFFF" stroke="#DCE3EC" stroke-width="1" />
+  <rect x="56" y="156" width="36" height="36" fill="#0284C7" fill-opacity="0.14" />
+  <text x="70" y="179" fill="#0284C7" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">x</text>
+  <rect x="400" y="264" width="36" height="36" fill="#0284C7" fill-opacity="0.14" />
+  <text x="414" y="287" fill="#0284C7" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">x</text>
+  <g transform="translate(104, 192)">
+    <rect x="0" y="0" width="72" height="72" rx="16" fill="#001F47" />
+    <g transform="translate(8, 8) scale(0.56)">
+      <path d="M 82.84 41.20 A 34 34 0 1 1 58.80 17.16" stroke="#CDFB17" stroke-width="13" stroke-linecap="round" />
+      <circle cx="74.04" cy="25.96" r="7" fill="#FFFFFF" />
+    </g>
+    <g transform="translate(92, 18)" fill="#001F47">
+      <path fill-rule="evenodd" d="M 18 -0.4 A 18.4 18.4 0 1 0 18 36.4 A 18.4 18.4 0 1 0 18 -0.4 Z M 18 7.4 A 10.6 10.6 0 1 1 18 28.6 A 10.6 10.6 0 1 1 18 7.4 Z" />
+      <path fill-rule="evenodd" transform="translate(48, 0)" d="M 0 0 H 15.5 A 11.2 11.2 0 0 1 21.1 20.9 L 28.5 36 H 20.2 L 13.5 22.4 H 7.6 V 36 H 0 Z M 7.6 6.6 H 15.5 A 4.6 4.6 0 0 1 15.5 15.8 H 7.6 Z" />
+      <path fill-rule="evenodd" transform="translate(89, 0)" d="M 0 0 H 15.0 A 9.2 9.2 0 0 1 20.08 16.87 A 10.0 10.0 0 0 1 16.0 36.0 H 0 Z M 7.6 6.2 H 14.0 A 3.8 3.8 0 0 1 14.0 13.8 H 7.6 Z M 7.6 20.4 H 14.8 A 4.7 4.7 0 0 1 14.8 29.8 H 7.6 Z" />
+      <path d="M 128.5 0 H 136.1 V 36 H 128.5 Z" />
+      <path d="M 148 0 H 176 V 6.8 H 165.8 V 36 H 158.2 V 6.8 H 148 Z" />
+    </g>
+  </g>
+  <text x="484" y="138" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">2. SCHUTZZONE DARK MODE (FREIGESTELLT AUF #0B0E14)</text>
+  <rect x="484" y="156" width="420" height="144" rx="12" fill="#0B0E14" />
+  <rect x="504" y="172" width="380" height="112" rx="8" fill="none" stroke="#CDFB17" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 4" />
+  <g transform="translate(556, 192)">
+    <g transform="translate(4, 4) scale(0.64)">
+      <path d="M 82.84 41.20 A 34 34 0 1 1 58.80 17.16" stroke="#CDFB17" stroke-width="13" stroke-linecap="round" />
+      <circle cx="74.04" cy="25.96" r="7" fill="#FFFFFF" />
+    </g>
+    <g transform="translate(84, 18)" fill="#FFFFFF">
+      <path fill-rule="evenodd" d="M 18 -0.4 A 18.4 18.4 0 1 0 18 36.4 A 18.4 18.4 0 1 0 18 -0.4 Z M 18 7.4 A 10.6 10.6 0 1 1 18 28.6 A 10.6 10.6 0 1 1 18 7.4 Z" />
+      <path fill-rule="evenodd" transform="translate(48, 0)" d="M 0 0 H 15.5 A 11.2 11.2 0 0 1 21.1 20.9 L 28.5 36 H 20.2 L 13.5 22.4 H 7.6 V 36 H 0 Z M 7.6 6.6 H 15.5 A 4.6 4.6 0 0 1 15.5 15.8 H 7.6 Z" />
+      <path fill-rule="evenodd" transform="translate(89, 0)" d="M 0 0 H 15.0 A 9.2 9.2 0 0 1 20.08 16.87 A 10.0 10.0 0 0 1 16.0 36.0 H 0 Z M 7.6 6.2 H 14.0 A 3.8 3.8 0 0 1 14.0 13.8 H 7.6 Z M 7.6 20.4 H 14.8 A 4.7 4.7 0 0 1 14.8 29.8 H 7.6 Z" />
+      <path d="M 128.5 0 H 136.1 V 36 H 128.5 Z" />
+      <path d="M 148 0 H 176 V 6.8 H 165.8 V 36 H 158.2 V 6.8 H 148 Z" />
+    </g>
+  </g>
+  <text x="56" y="340" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">3. MINDESTGRÖSSEN</text>
+  <rect x="56" y="354" width="380" height="132" rx="10" fill="#F6F8FB" stroke="#DCE3EC" stroke-width="1" />
+  <text x="74" y="382" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">• Horizontal-Logo: min. 110 px Breite (Print: 28 mm)</text>
+  <text x="74" y="406" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">• Gestapeltes Logo: min. 72 px Breite (Print: 18 mm)</text>
+  <text x="74" y="430" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">• Bildmarke / App-Icon: min. 24 px (textfrei!)</text>
+  <text x="74" y="454" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">• 16×16 / 32×32 px: zwingend favicon.svg verwenden</text>
+  <text x="484" y="340" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">4. DO &amp; DON'T (VOLT+WEISS-GESETZ)</text>
+  <rect x="484" y="354" width="202" height="132" rx="10" fill="#F0FDF4" stroke="#059669" stroke-width="1" />
+  <text x="500" y="378" fill="#059669" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">✓ RICHTIG AUF HELL</text>
+  <g transform="translate(561, 394)">
+    <rect width="48" height="48" rx="11" fill="#001F47" />
+    <g transform="translate(6, 6) scale(0.36)">
+      <path d="M 82.84 41.20 A 34 34 0 1 1 58.80 17.16" stroke="#CDFB17" stroke-width="13" stroke-linecap="round" />
+      <circle cx="74.04" cy="25.96" r="7" fill="#FFFFFF" />
+    </g>
+  </g>
+  <text x="500" y="468" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="500">Immer im #001F47-Badge</text>
+  <rect x="702" y="354" width="202" height="132" rx="10" fill="#FEF2F2" stroke="#DC2626" stroke-width="1" />
+  <text x="718" y="378" fill="#DC2626" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">✕ VERBOTEN AUF HELL</text>
+  <g transform="translate(779, 394)">
+    <rect width="48" height="48" rx="11" fill="#FFFFFF" stroke="#DCE3EC" stroke-width="1" />
+    <g transform="translate(6, 6) scale(0.36)">
+      <path d="M 82.84 41.20 A 34 34 0 1 1 58.80 17.16" stroke="#CDFB17" stroke-width="13" stroke-linecap="round" />
+      <circle cx="74.04" cy="25.96" r="7" fill="#FFFFFF" />
+    </g>
+    <line x1="6" y1="42" x2="42" y2="6" stroke="#DC2626" stroke-width="2" />
+  </g>
+  <text x="718" y="468" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="500">Nie ohne dunkle Trägerfläche</text>
+</svg>

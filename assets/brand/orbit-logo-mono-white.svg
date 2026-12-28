@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 276 72" width="276" height="72" fill="none" role="img" aria-labelledby="orbitMonoWhiteTitle">
+  <title id="orbitMonoWhiteTitle">ORBIT Logo Monochrom Weiß</title>
+  <g id="orbit-mark" transform="translate(4, 4) scale(0.64)">
+    <path d="M 82.84 41.20 A 34 34 0 1 1 58.80 17.16" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round" />
+    <circle cx="74.04" cy="25.96" r="7" fill="#FFFFFF" />
+  </g>
+  <g id="orbit-wordmark" transform="translate(84, 18)" fill="#FFFFFF">
+    <path fill-rule="evenodd" d="M 18 -0.4 A 18.4 18.4 0 1 0 18 36.4 A 18.4 18.4 0 1 0 18 -0.4 Z M 18 7.4 A 10.6 10.6 0 1 1 18 28.6 A 10.6 10.6 0 1 1 18 7.4 Z" />
+    <path fill-rule="evenodd" transform="translate(48, 0)" d="M 0 0 H 15.5 A 11.2 11.2 0 0 1 21.1 20.9 L 28.5 36 H 20.2 L 13.5 22.4 H 7.6 V 36 H 0 Z M 7.6 6.6 H 15.5 A 4.6 4.6 0 0 1 15.5 15.8 H 7.6 Z" />
+    <path fill-rule="evenodd" transform="translate(89, 0)" d="M 0 0 H 15.0 A 9.2 9.2 0 0 1 20.08 16.87 A 10.0 10.0 0 0 1 16.0 36.0 H 0 Z M 7.6 6.2 H 14.0 A 3.8 3.8 0 0 1 14.0 13.8 H 7.6 Z M 7.6 20.4 H 14.8 A 4.7 4.7 0 0 1 14.8 29.8 H 7.6 Z" />
+    <path d="M 128.5 0 H 136.1 V 36 H 128.5 Z" />
+    <path d="M 148 0 H 176 V 6.8 H 165.8 V 36 H 158.2 V 6.8 H 148 Z" />
+  </g>
+</svg>

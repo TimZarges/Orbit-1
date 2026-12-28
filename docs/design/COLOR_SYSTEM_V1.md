@@ -5,14 +5,18 @@
 
 ---
 
-## 1. Drei unverrückbare Grundprinzipien
+## 1. Vier unverrückbare Grundprinzipien
 
 1. **Light Mode = Logo-Navy als Marken-Akzent (`#001F47`, ergänzt durch `#003B82`):**  
-   Logo-Volt (`#CDFB17`) wird im **Light Mode NICHT** für Text, Icons, Rahmen oder Standard-UI-Flächen verwendet (unzureichender Kontrast auf hellen Oberflächen). Logo-Volt bleibt im Light Mode ausschließlich für die zukünftige **GPX-Spur (`#CDFB17`)** auf Karten reserviert.
+   Logo-Volt (`#CDFB17`) wird im **Light Mode NICHT** für Text, Icons, Rahmen oder Standard-UI-Flächen verwendet (unzureichender Kontrast auf hellen Oberflächen). Logo-Volt bleibt im Light Mode ausschließlich für die **GPX-Spur (`#CDFB17`)** mit dunklem Halo auf Karten sowie innerhalb des geschlossenen Navy-Logo-Badges reserviert.
 2. **Dark Mode = Logo-Volt als Marken-Akzent (`#CDFB17`) auf ruhigen Dunkel-Flächen:**  
    Kontrastreiche Hervorhebung für primäre Aktionen, aktive Navigation und Fokus-Zustände auf ruhigem Tiefdunkel (`#0B0E14` / `#141923`).
-3. **Keine Markenfarben auf Sportarten & Matrix:**  
-   Sportarten (`Triathlon`, `Rad`, `Lauf`, `Schwimmen`, `Kraft`) sowie Trainingszonen (`Z1–Z7`), Matrix- und V2–V4-Analyse-Tokens nutzen eigene, von Logo-Navy (`#001F47`) und Logo-Volt (`#CDFB17`) vollständig unabhängige Farbtokens. Einzige Ausnahme bleibt die zukünftige **GPX-Spur (`#CDFB17`)**.
+3. **Verbindliches Logo-Farbgesetz (Option A+, siehe `docs/design/orbit-logo-safezone-spec.svg`):**  
+   Die ORBIT-Bildmarke besteht **immer aus Volt (`#CDFB17`) + Weiß (`#FFFFFF`)** (Ausnahme: reine 1-Farb-Monochrom-Druckvarianten).
+   - Auf dunklen Flächen (`#0B0E14`, `#141923`, `#001F47`) steht die Bildmarke frei (`orbit-mark-dark-volt.svg`, `orbit-logo-horizontal-dark.svg`, `orbit-logo-stacked-dark.svg`).
+   - Auf hellen Flächen (`#FFFFFF`, `#F6F8FB`) steht die Bildmarke **immer im Deep-Navy-Badge (`#001F47`)** (`orbit-mark-badge-light.svg`, `orbit-logo-horizontal-light.svg`, `orbit-logo-stacked-light.svg`) — niemals freigestellt auf weißem oder hellem Hintergrund.
+4. **Keine Markenfarben auf Sportarten & Matrix:**  
+   Sportarten (`Triathlon`, `Rad`, `Lauf`, `Schwimmen`, `Kraft`) sowie Trainingszonen (`Z1–Z7`), Matrix- und V2–V4-Analyse-Tokens nutzen eigene, von Logo-Navy (`#001F47`) und Logo-Volt (`#CDFB17`) vollständig unabhängige Farbtokens. Einzige Ausnahme bleibt die **GPX-Spur (`#CDFB17`)**.
 
 ---
 

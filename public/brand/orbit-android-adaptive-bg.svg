@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432" fill="none" role="img" aria-labelledby="orbitAndroidBgTitle">
+  <title id="orbitAndroidBgTitle">ORBIT Android Adaptive Icon Background</title>
+  <defs>
+    <linearGradient id="orbitAndroidNavy" x1="12" y1="8" x2="96" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#002D68" />
+      <stop offset="100%" stop-color="#001F47" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="108" height="108" fill="url(#orbitAndroidNavy)" />
+</svg>
