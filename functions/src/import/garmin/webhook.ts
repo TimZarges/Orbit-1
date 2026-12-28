@@ -23,6 +23,241 @@ import {
 } from "../activityParser";
 
 /**
+ * Erlaubte Garmin-API-Hosts für ausgehende Webhook-`callbackURL`-Abrufe.
+ *
+ * Warum: Verhindert SSRF sowie Exfiltration von OAuth-2.0-Bearer-Tokens an fremde
+ * oder interne Ziele (z. B. Cloud-Metadata-IP `169.254.169.254` oder Angreifer-Domains).
+ */
+export const ALLOWED_GARMIN_CALLBACK_HOSTS: ReadonlySet<string> = new Set([
+  "apis.garmin.com",
+  "healthapi.garmin.com",
+]);
+
+/** Maximale zulässige Payload-Größe eines eingehenden Garmin-Webhooks (1 MiB). */
+export const MAX_WEBHOOK_PAYLOAD_BYTES = 1024 * 1024;
+
+/** Maximale Anzahl zulässiger Webhook-Anfragen pro Quelle innerhalb des Zeitfensters. */
+export const WEBHOOK_RATE_LIMIT_MAX = 120;
+
+/** Zeitfenster für das Webhook-Rate-Limiting in Millisekunden (60 Sekunden). */
+export const WEBHOOK_RATE_LIMIT_WINDOW_MS = 60_000;
+
+/** Interner In-Memory-Speicher für das Rate-Limiting eingehender Webhook-Anfragen. */
+const webhookRateLimitBuckets = new Map<string, { count: number; windowStartMs: number }>();
+
+/**
+ * Setzt den internen Webhook-Rate-Limit-Zähler zurück (ausschließlich für Unit-Tests).
+ */
+export function resetWebhookRateLimitForTesting(): void {
+  webhookRateLimitBuckets.clear();
+}
+
+/**
+ * Prüft das Rate-Limit pro anfragender Quelle (IP-Adresse oder Garmin-User-ID).
+ *
+ * @param sourceKey Eindeutiger Schlüssel der Quelle (z. B. Client-IP)
+ * @param nowMs Aktueller Zeitstempel in Millisekunden
+ * @param maxRequests Optionales Limit pro Zeitfenster
+ * @returns `true`, wenn die Anfrage zulässig ist; `false` bei Überschreitung (HTTP 429)
+ */
+export function checkWebhookRateLimit(
+  sourceKey: string,
+  nowMs: number = Date.now(),
+  maxRequests: number = WEBHOOK_RATE_LIMIT_MAX
+): boolean {
+  const key = sourceKey.trim() || "unknown";
+  const existing = webhookRateLimitBuckets.get(key);
+  if (!existing || nowMs - existing.windowStartMs >= WEBHOOK_RATE_LIMIT_WINDOW_MS) {
+    webhookRateLimitBuckets.set(key, { count: 1, windowStartMs: nowMs });
+    return true;
+  }
+  if (existing.count >= maxRequests) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
+
+/**
+ * Validiert eine Garmin-`callbackURL` strikt gegen SSRF- und Token-Diebstahl-Angriffe.
+ *
+ * Was: Erlaubt ausschließlich HTTPS-URLs ohne Benutzerdaten auf offiziellen Garmin-Hosts
+ * (`apis.garmin.com`, `healthapi.garmin.com`) auf Standardport 443 ohne Pfad-Traversal.
+ * Warum: Verhindert, dass ein gefälschter Webhook das Live-OAuth2-Token an fremde Server
+ * oder interne Cloud-Metadata-Endpunkte (`169.254.169.254`) sendet.
+ *
+ * @param rawUrl Die zu prüfende `callbackURL`
+ * @returns Ergebnisobjekt mit `valid`-Flag und maschinenlesbarem Ablehnungsgrund
+ */
+export function validateGarminCallbackUrl(rawUrl: unknown): {
+  valid: boolean;
+  reason?: string;
+} {
+  if (typeof rawUrl !== "string" || rawUrl.trim().length === 0) {
+    return { valid: false, reason: "empty_url" };
+  }
+  if (rawUrl.length > 2048) {
+    return { valid: false, reason: "url_too_long" };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { valid: false, reason: "malformed_url" };
+  }
+
+  // Nur HTTPS zulassen — verhindert unverschlüsselten Token-Transfer & lokale Protokolle
+  if (parsed.protocol !== "https:") {
+    return { valid: false, reason: "non_https_protocol" };
+  }
+
+  // Keine eingebetteten Zugangsdaten (`https://user:pass@...`)
+  if (parsed.username !== "" || parsed.password !== "") {
+    return { valid: false, reason: "embedded_credentials" };
+  }
+
+  // Keine abweichenden Ports zulassen
+  if (parsed.port !== "" && parsed.port !== "443") {
+    return { valid: false, reason: "disallowed_port" };
+  }
+
+  // Strikte Host-Allowlist (schließt IP-Literale, localhost, 169.254.169.254 & Fremddomains aus)
+  const host = parsed.hostname.toLowerCase();
+  if (!ALLOWED_GARMIN_CALLBACK_HOSTS.has(host)) {
+    return { valid: false, reason: "disallowed_host" };
+  }
+
+  // Kein Path-Traversal in der Roh-URL oder im normalisierten Pfad
+  const lowerRaw = rawUrl.toLowerCase();
+  if (
+    rawUrl.includes("..") ||
+    lowerRaw.includes("%2e") ||
+    parsed.pathname.includes("..")
+  ) {
+    return { valid: false, reason: "path_traversal" };
+  }
+
+  // Nur offizielle Garmin-API-Pfadpräfixe zulassen
+  const allowedPathPrefixes = [
+    "/wellness-api/",
+    "/activity-api/",
+    "/training-api/",
+  ];
+  if (!allowedPathPrefixes.some((prefix) => parsed.pathname.startsWith(prefix))) {
+    return { valid: false, reason: "disallowed_path" };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Prüft rekursiv alle Einträge eines Garmin-Webhook-Payloads auf unzulässige `callbackURL`-Werte.
+ *
+ * @param payload Der eingehende Webhook-Body
+ * @returns Erster Verstoß (`url`, `reason`) oder `null`, falls alle URLs konform sind
+ */
+export function findDisallowedCallbackUrlInPayload(
+  payload: unknown
+): { url: string; reason: string } | null {
+  if (!payload || typeof payload !== "object") return null;
+
+  for (const value of Object.values(payload as Record<string, unknown>)) {
+    if (!Array.isArray(value)) continue;
+    for (const item of value) {
+      if (!item || typeof item !== "object") continue;
+      const rawUrl = (item as Record<string, unknown>).callbackURL;
+      if (rawUrl !== undefined && rawUrl !== null && rawUrl !== "") {
+        const check = validateGarminCallbackUrl(rawUrl);
+        if (!check.valid) {
+          return {
+            url: typeof rawUrl === "string" ? rawUrl : String(rawUrl),
+            reason: check.reason || "invalid_callback_url",
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Vergleicht zwei Zeichenketten zeitkonstant gegen Timing-Angriffe.
+ *
+ * @param a Erster String
+ * @param b Zweiter String
+ * @returns `true` bei byteweiser Übereinstimmung
+ */
+function timingSafeEqualString(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Prüft die Authentifizierung eines eingehenden Garmin-Webhooks über konfiguriertes
+ * Shared-Secret (`x-garmin-webhook-secret` / `?token=`) oder HMAC-SHA256-Signatur
+ * (`x-garmin-signature` / `x-hub-signature-256`).
+ *
+ * @param req Eingehender HTTP-Request
+ * @param expectedWebhookSecret Optional konfiguriertes Webhook-Secret
+ * @param consumerSecret Optionales Garmin-Consumer-Secret für HMAC-Prüfung
+ * @returns Prüfergebnis (`ok`, `status`, `reason`)
+ */
+export function verifyGarminWebhookAuth(
+  req: {
+    headers?: Record<string, string | string[] | undefined>;
+    query?: Record<string, unknown>;
+    rawBody?: Buffer | string;
+    body?: unknown;
+  },
+  expectedWebhookSecret?: string,
+  consumerSecret?: string
+): { ok: boolean; status?: number; reason?: string } {
+  const headers = req.headers || {};
+  const getHeader = (name: string): string | undefined => {
+    const val = headers[name] ?? headers[name.toLowerCase()];
+    if (Array.isArray(val)) return val[0];
+    return typeof val === "string" ? val : undefined;
+  };
+
+  // 1. Optionales HMAC-SHA256-Signaturverfahren prüfen, falls Header mitgesendet wurde
+  const sigHeader = getHeader("x-garmin-signature") || getHeader("x-hub-signature-256");
+  if (sigHeader && consumerSecret) {
+    const cleanSig = sigHeader.replace(/^sha256=/i, "").trim();
+    const bodyBuf = Buffer.isBuffer(req.rawBody)
+      ? req.rawBody
+      : typeof req.rawBody === "string"
+      ? Buffer.from(req.rawBody, "utf8")
+      : Buffer.from(JSON.stringify(req.body ?? {}), "utf8");
+    const expectedHmac = crypto
+      .createHmac("sha256", consumerSecret)
+      .update(bodyBuf)
+      .digest("hex");
+    if (timingSafeEqualString(cleanSig.toLowerCase(), expectedHmac.toLowerCase())) {
+      return { ok: true };
+    }
+    return { ok: false, status: 403, reason: "invalid_signature" };
+  }
+
+  // 2. Shared-Secret-Verifikation, sobald `GARMIN_WEBHOOK_SECRET` hinterlegt ist
+  if (expectedWebhookSecret && expectedWebhookSecret.trim().length > 0) {
+    const headerSecret = getHeader("x-garmin-webhook-secret");
+    const queryToken = typeof req.query?.token === "string" ? req.query.token : undefined;
+    const provided = headerSecret || queryToken;
+    if (!provided) {
+      return { ok: false, status: 401, reason: "missing_webhook_secret" };
+    }
+    if (!timingSafeEqualString(provided, expectedWebhookSecret.trim())) {
+      return { ok: false, status: 403, reason: "invalid_webhook_secret" };
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
  * Mappt Garmin-Aktivitätstypen auf die standardisierten ORBIT-Sportarten.
  */
 export function mapGarminSport(rawType?: string): { sport: string; subSport?: string } {
@@ -121,7 +356,6 @@ export async function resolveGarminWebhookItems(
   if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
 
   const resolved: any[] = [];
-  const db = admin.firestore();
 
   for (const item of rawItems) {
     if (!item || typeof item !== "object") continue;
@@ -132,8 +366,19 @@ export async function resolveGarminWebhookItems(
     }
 
     if (typeof item.callbackURL === "string" && item.callbackURL.length > 0) {
+      // Sicherheits-Check: Strikt nur offizielle Garmin-HTTPS-URLs zulassen (SSRF- & Token-Schutz)
+      const urlCheck = validateGarminCallbackUrl(item.callbackURL);
+      if (!urlCheck.valid) {
+        console.warn(
+          `resolveGarminWebhookItems: Unzulässige callbackURL blockiert (${urlCheck.reason})`
+        );
+        continue;
+      }
+
       const garminUserId = item.userId;
       if (!garminUserId) continue;
+
+      const db = admin.firestore();
 
       const uid = await getUidForGarminUser(garminUserId);
       if (!uid) {
@@ -164,7 +409,13 @@ export async function resolveGarminWebhookItems(
           garminData
         );
 
-        const response = await axios.get(item.callbackURL, { headers: authHeader });
+        // Redirects strikt verbieten (maxRedirects: 0), damit der OAuth-Header niemals umgeleitet wird
+        const response = await axios.get(item.callbackURL, {
+          headers: authHeader,
+          maxRedirects: 0,
+          timeout: 15000,
+          validateStatus: (status) => status >= 200 && status < 300,
+        });
         const fetchedData = response.data;
 
         if (Array.isArray(fetchedData)) {
@@ -359,6 +610,105 @@ export function extractGarminStreamsAndLaps(
 }
 
 /**
+ * Testbare Kern-Logik für eingehende Garmin-Webhook-HTTP-Requests.
+ *
+ * Was: Prüft HTTP-Methode, Rate-Limit, Authentifizierung, Payload-Größe und
+ * `callbackURL`-Allowlist, bevor der Roh-Payload in `webhookEvents` gespeichert wird.
+ * Warum: Blockiert gefälschte Webhooks, SSRF-Versuche und DoS-Fluten bereits am
+ * HTTP-Eingang ohne Token-Zugriff.
+ *
+ * @param req HTTP-Request
+ * @param res HTTP-Response
+ * @param options Optionale Test-/Konfigurations-Overrides
+ */
+export async function handleGarminWebhookRequest(
+  req: any,
+  res: any,
+  options?: {
+    webhookSecret?: string;
+    consumerSecret?: string;
+    maxPayloadBytes?: number;
+    maxRateLimit?: number;
+  }
+): Promise<void> {
+  // Garmin Health / Activity API sendet gelegentlich GET oder HEAD zur URL-Validierung
+  if (req.method === "GET" || req.method === "HEAD") {
+    res.status(200).send("OK");
+    return;
+  }
+
+  // Sicherheits-Check 1: Nur POST erlaubt für Payloads
+  if (req.method !== "POST") {
+    res.status(405).send("Method Not Allowed");
+    return;
+  }
+
+  // Sicherheits-Check 2: Rate-Limiting pro Quell-IP
+  const forwardedFor = req.headers?.["x-forwarded-for"];
+  const sourceIp =
+    (typeof forwardedFor === "string" ? forwardedFor.split(",")[0].trim() : undefined) ||
+    req.ip ||
+    "unknown";
+  if (!checkWebhookRateLimit(sourceIp, Date.now(), options?.maxRateLimit)) {
+    res.status(429).send("Too Many Requests");
+    return;
+  }
+
+  // Sicherheits-Check 3: Webhook-Authentifizierung (Secret oder HMAC-Signatur)
+  const expectedSecret = options?.webhookSecret ?? process.env.GARMIN_WEBHOOK_SECRET;
+  const consumerSec = options?.consumerSecret;
+  const authCheck = verifyGarminWebhookAuth(req, expectedSecret, consumerSec);
+  if (!authCheck.ok) {
+    res.status(authCheck.status || 403).send("Forbidden");
+    return;
+  }
+
+  // Sicherheits-Check 4: Payload-Größenlimit (Schutz vor Memory-/Firestore-DoS)
+  const maxBytes = options?.maxPayloadBytes ?? MAX_WEBHOOK_PAYLOAD_BYTES;
+  const contentLengthHeader = Number(req.headers?.["content-length"] || 0);
+  const rawByteLen = Buffer.isBuffer(req.rawBody)
+    ? req.rawBody.length
+    : typeof req.rawBody === "string"
+    ? Buffer.byteLength(req.rawBody, "utf8")
+    : Buffer.byteLength(JSON.stringify(req.body ?? {}), "utf8");
+  if (contentLengthHeader > maxBytes || rawByteLen > maxBytes) {
+    res.status(413).send("Payload Too Large");
+    return;
+  }
+
+  const payload = req.body;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    res.status(400).send("Invalid Payload");
+    return;
+  }
+
+  // Sicherheits-Check 5: Alle enthaltenen callbackURLs sofort gegen Allowlist prüfen
+  const disallowed = findDisallowedCallbackUrlInPayload(payload);
+  if (disallowed) {
+    console.warn(`Garmin Webhook blockiert: Unzulässige callbackURL (${disallowed.reason})`);
+    res.status(403).send("Disallowed callbackURL");
+    return;
+  }
+
+  try {
+    // Roh-Payload sofort in Firestore ablegen für asynchrone Bearbeitung (Antwortzeit <= 3s)
+    await admin.firestore().collection("webhookEvents").add({
+      source: "GARMIN",
+      payload: payload,
+      status: "RECEIVED",
+      receivedAt: FieldValue.serverTimestamp(),
+    });
+
+    // Garmin verlangt 200 OK oder 202 Accepted
+    res.status(200).send("OK");
+  } catch (error) {
+    console.error("Garmin Webhook Ingestion Error:", error);
+    // Bei internen Speicherfehlern nach bestandener Validierung 200 senden gegen Retry-Stürme
+    res.status(200).send("OK");
+  }
+}
+
+/**
  * Der HTTPS-Endpunkt, den Garmin aufruft.
  * Muss öffentlich erreichbar sein und innerhalb von <= 3 Sekunden mit HTTP 200 OK antworten.
  * Unterstützt auch GET-Pings für die Endpunkt-Verifizierung von Garmin.
@@ -366,36 +716,13 @@ export function extractGarminStreamsAndLaps(
 export const garminWebhook = onRequest(
   { secrets: [garminConsumerKey, garminConsumerSecret] },
   async (req, res) => {
-    // Garmin Health / Activity API sendet gelegentlich GET oder HEAD zur URL-Validierung
-    if (req.method === "GET" || req.method === "HEAD") {
-      res.status(200).send("OK");
-      return;
-    }
-
-    // Sicherheits-Check: Nur POST erlaubt für Payloads
-    if (req.method !== "POST") {
-      res.status(405).send("Method Not Allowed");
-      return;
-    }
-
+    let consumerSec: string | undefined;
     try {
-      const payload = req.body;
-
-      // Roh-Payload sofort in Firestore ablegen für asynchrone Bearbeitung (Antwortzeit <= 3s)
-      await admin.firestore().collection("webhookEvents").add({
-        source: "GARMIN",
-        payload: payload,
-        status: "RECEIVED",
-        receivedAt: FieldValue.serverTimestamp(),
-      });
-
-      // Garmin verlangt 200 OK oder 202 Accepted
-      res.status(200).send("OK");
-    } catch (error) {
-      console.error("Garmin Webhook Ingestion Error:", error);
-      // Bei internen Fehlern trotzdem 200 senden, um Garmin Retry-Stürme zu verhindern
-      res.status(200).send("OK");
+      consumerSec = garminConsumerSecret.value();
+    } catch {
+      consumerSec = undefined;
     }
+    await handleGarminWebhookRequest(req, res, { consumerSecret: consumerSec });
   }
 );
 
@@ -578,6 +905,13 @@ export async function handleGarminActivityFile(
 
   // 2. Falls noch nicht archiviert, per OAuth 2.0 Bearer (bzw. Legacy OAuth 1.0a) von Garmin callbackURL herunterladen
   if (!fitBuffer && typeof fileItem.callbackURL === "string" && fileItem.callbackURL.length > 0) {
+    // Sicherheits-Check: Strikte URL-Allowlist gegen SSRF & Token-Exfiltration
+    const urlCheck = validateGarminCallbackUrl(fileItem.callbackURL);
+    if (!urlCheck.valid) {
+      diagParts.push(`blocked_url=${urlCheck.reason}`);
+      return `activityFile(${targetActivityId}): ${diagParts.join(" ")}`;
+    }
+
     const tokenDoc = await db.collection("users").doc(uid).collection("private").doc("integrations").get();
     const garminData = tokenDoc.data()?.garmin;
     const key = secrets?.key || garminConsumerKey.value();
@@ -591,10 +925,13 @@ export async function handleGarminActivityFile(
           { key, secret },
           garminData
         );
+        // Redirects strikt deaktivieren (maxRedirects: 0), um Token-Weiterleitung auszuschließen
         const res = await axios.get(fileItem.callbackURL, {
           headers: authHeader,
           responseType: "arraybuffer",
           timeout: 15000,
+          maxRedirects: 0,
+          validateStatus: (status) => status >= 200 && status < 300,
         });
         diagParts.push(`dlStatus=${res.status}`);
         if (res.data) {
