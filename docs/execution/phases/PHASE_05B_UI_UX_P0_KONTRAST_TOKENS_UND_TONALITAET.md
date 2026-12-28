@@ -45,14 +45,14 @@
 - **Commit:** `fix(ui): cap desktop forms clean profile tooltips and remove mobile dead-ends`
 
 ## Verifikation (Definition of Done)
-- [ ] `flutter analyze` (`0/0/0`) + `flutter test` grün + `functions/`-Build & Tests grün.
-- [ ] **Automatische Guards (echte Live-Zahlen melden):**
+- [x] `flutter analyze` (`0/0/0`) + `flutter test` grün + `functions/`-Build & Tests grün.
+- [x] **Automatische Guards (echte Live-Zahlen melden):**
   - `fontSize` unter `11.5` in `lib/` → `0`
   - Hartes `0xFFF6C453` im Light Mode → `0`
   - Unterschiedliche `BorderRadius.circular`-Werte in `lib/` → exakt `3` (`16`, `10`, `999`)
   - `Datenminimierung` / `Art. 9 DSGVO` / `Art. 17 DSGVO` in Nutzer-UI (exkl. `legal_documents_sheet.dart` & Consent-Texten) → `0`
-- [ ] Tag setzen: `git tag phase-a5b-ui-done`.
-- [ ] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
+- [x] Tag setzen: `git tag phase-a5b-ui-done`.
+- [x] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
 
 ## Abschluss & STOP
 Gib den Pflicht-Abschlussbericht aus (inkl. konkreter Prüfliste für meinen Browser-Check bei `390 px` & `1440 px` Light/Dark) und **stoppe**. Warte auf meine Freigabe für `PHASE_05C_WEBSEITE_UND_HELP_P0.md`.
