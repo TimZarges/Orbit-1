@@ -62,10 +62,12 @@ class _AdminFeedbackScreenState extends ConsumerState<AdminFeedbackScreen> {
               ? FirebaseFirestore.instance
                   .collection('betaFeedback')
                   .orderBy('createdAt', descending: true)
+                  .limit(100)
                   .snapshots()
               : FirebaseFirestore.instance
                   .collection('betaFeedback')
                   .where('userId', isEqualTo: currentUid)
+                  .limit(50)
                   .snapshots();
         }
       } catch (_) {}

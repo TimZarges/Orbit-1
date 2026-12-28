@@ -1131,11 +1131,9 @@ export async function parseActivityAndSave(
     activityData.subSport = parsed.subSport;
   }
 
+  // Kanonische Aktivitäts-Ablage ausschließlich in der Root-Collection `activities/{id}`
+  // (kein veralteter Doppel-Spiegel unter `users/{uid}/activities/{id}`, halbiert Write-Kosten).
   await db.collection("activities").doc(targetActivityId).set(activityData, { merge: true });
-  const userDocRef = db.collection("users").doc(uid);
-  if (userDocRef && typeof userDocRef.collection === "function") {
-    await userDocRef.collection("activities").doc(targetActivityId).set(activityData, { merge: true });
-  }
 
   return { activityId: targetActivityId, isDuplicate };
 }

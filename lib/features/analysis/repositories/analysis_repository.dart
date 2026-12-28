@@ -5,6 +5,12 @@ import '../../calendar/models/planned_workout.dart';
 
 /// Repository für Analysedaten und vorberechnete Aggregate.
 class AnalysisRepository {
+  /// Maximalzahl geladener Tagesaggregate pro Abfrage (entspricht max. 1 vollen Schaltjahr).
+  static const int maxAggregatesLimit = 366;
+
+  /// Maximalzahl geladener geplanter Einheiten pro Soll-Ist-Abfrage.
+  static const int maxPlannedWorkoutsLimit = 200;
+
   final FirebaseFirestore _firestore;
 
   AnalysisRepository({FirebaseFirestore? firestore})
@@ -23,6 +29,7 @@ class AnalysisRepository {
           .collection('aggregates')
           .where(FieldPath.documentId, isGreaterThanOrEqualTo: startDate)
           .where(FieldPath.documentId, isLessThanOrEqualTo: endDate)
+          .limit(maxAggregatesLimit)
           .get();
 
       final list =
@@ -81,6 +88,7 @@ class AnalysisRepository {
           .where('athleteId', isEqualTo: athleteId)
           .where('localDate', isGreaterThanOrEqualTo: startDate)
           .where('localDate', isLessThanOrEqualTo: endDate)
+          .limit(maxPlannedWorkoutsLimit)
           .get();
 
       return snapshot.docs

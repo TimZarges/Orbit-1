@@ -321,6 +321,12 @@ class V1PendingCoachEmailInvite {
 /// Verwendet bewusst eine Einzel-Feld-Query (`coachId == uid`) mit clientseitiger
 /// Statusfilterung, damit auf Live-Firestore niemals ein fehlender Composite Index
 /// die Liste blockiert.
+/// Maximale Anzahl offener E-Mail-Einladungen im Coach-Stream.
+const int kCoachInvitesStreamLimit = 50;
+
+/// Maximale Anzahl abonnierter Coach-Athleten-Verknüpfungen pro Stream.
+const int kCoachLinksStreamLimit = 50;
+
 final v1CoachPendingEmailInvitesStreamProvider =
     StreamProvider.autoDispose<List<V1PendingCoachEmailInvite>>((ref) {
   final uid = ref.watch(authStateChangesProvider).valueOrNull?.uid;
@@ -329,6 +335,7 @@ final v1CoachPendingEmailInvitesStreamProvider =
   return FirebaseFirestore.instance
       .collection('coachInvites')
       .where('coachId', isEqualTo: uid)
+      .limit(kCoachInvitesStreamLimit)
       .snapshots()
       .map(
         (snap) => snap.docs
@@ -386,6 +393,7 @@ final v1CoachAthletesStreamProvider =
   return firestore
       .collection('coachLinks')
       .where('coachId', isEqualTo: uid)
+      .limit(kCoachLinksStreamLimit)
       .snapshots()
       .asyncMap((snapshot) async {
     final links = snapshot.docs
@@ -421,6 +429,7 @@ final v1AthleteCoachLinksStreamProvider =
   return firestore
       .collection('coachLinks')
       .where('athleteId', isEqualTo: uid)
+      .limit(kCoachLinksStreamLimit)
       .snapshots()
       .asyncMap((snapshot) async {
     final links = snapshot.docs

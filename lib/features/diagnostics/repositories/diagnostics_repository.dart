@@ -4,18 +4,25 @@ import '../models/threshold_entry.dart';
 
 /// Repository zur Verwaltung von Schwellenwert-Vorschlägen und Historie.
 class DiagnosticsRepository {
+  /// Maximale Anzahl gleichzeitig abonnierter offener Schwellenwert-Vorschläge.
+  static const int maxPendingProposalsLimit = 50;
+
+  /// Maximale Anzahl abonnierter Einträge aus der Schwellenwert-Historie.
+  static const int maxThresholdHistoryLimit = 100;
+
   final FirebaseFirestore _firestore;
 
   DiagnosticsRepository({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  /// Lädt alle offenen Schwellenwert-Vorschläge eines Athleten.
+  /// Lädt offene Schwellenwert-Vorschläge eines Athleten (gedeckelt auf [maxPendingProposalsLimit]).
   Stream<List<ThresholdProposal>> watchPendingProposals(String athleteId) {
     return _firestore
         .collection('users')
         .doc(athleteId)
         .collection('thresholdProposals')
         .where('status', isEqualTo: 'PENDING')
+        .limit(maxPendingProposalsLimit)
         .snapshots()
         .map((snapshot) {
       final list = snapshot.docs
@@ -26,7 +33,7 @@ class DiagnosticsRepository {
     });
   }
 
-  /// Lädt einmalig offene Schwellenwert-Vorschläge.
+  /// Lädt einmalig offene Schwellenwert-Vorschläge (gedeckelt auf [maxPendingProposalsLimit]).
   Future<List<ThresholdProposal>> getPendingProposals(String athleteId) async {
     try {
       final snapshot = await _firestore
@@ -34,6 +41,7 @@ class DiagnosticsRepository {
           .doc(athleteId)
           .collection('thresholdProposals')
           .where('status', isEqualTo: 'PENDING')
+          .limit(maxPendingProposalsLimit)
           .get();
 
       final list = snapshot.docs
@@ -46,18 +54,22 @@ class DiagnosticsRepository {
     }
   }
 
-  /// Lädt die vollständige Schwellenwert-Historie chronologisch aufsteigend.
+  /// Lädt die neuesten Einträge der Schwellenwert-Historie (gedeckelt auf [maxThresholdHistoryLimit])
+  /// und sortiert sie chronologisch aufsteigend für Verlaufsdiagramme.
   Stream<List<ThresholdEntry>> watchThresholdHistory(String athleteId) {
     return _firestore
         .collection('users')
         .doc(athleteId)
         .collection('thresholdHistory')
-        .orderBy('effectiveFrom', descending: false)
+        .orderBy('effectiveFrom', descending: true)
+        .limit(maxThresholdHistoryLimit)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs
+      final list = snapshot.docs
           .map((doc) => ThresholdEntry.fromDocument(doc))
           .toList();
+      list.sort((a, b) => a.effectiveFrom.compareTo(b.effectiveFrom));
+      return list;
     });
   }
 

@@ -997,13 +997,8 @@ export async function handleGarminActivityFile(
         enriched.deviceName = fileItem.deviceName;
       }
 
+      // Kanonische Ablage ausschließlich in Root-Collection `activities/{id}` (kein Doppel-Spiegel)
       await db.collection("activities").doc(saved.activityId).set(enriched, { merge: true });
-      await db
-        .collection("users")
-        .doc(uid)
-        .collection("activities")
-        .doc(saved.activityId)
-        .set(enriched, { merge: true });
 
       await db.collection("users").doc(uid).collection("integrationStatus").doc("garmin").set(
         {
@@ -1240,9 +1235,8 @@ export async function handleGarminActivity(act: any) {
     activityData.rawFilePath = rawFilePath;
   }
 
-  // Verlängerung / Merge in Firestore (Top-Level & Nutzer-Subcollection synchron halten)
+  // Kanonische Ablage ausschließlich in der Top-Level-Collection `activities/{id}` (kein Doppel-Spiegel)
   await activityDocRef.set(activityData, { merge: true });
-  await db.collection("users").doc(uid).collection("activities").doc(targetActivityId).set(activityData, { merge: true });
 
   // Falls Backfill aktiv ist, Zähler hochzählen
   await db.collection("users").doc(uid).collection("integrationStatus").doc("garmin").set({

@@ -8,6 +8,12 @@ final coachActivePreferenceProvider = StateProvider<CoachViewPreference>((ref) {
   return CoachViewPreference.defaultView;
 });
 
+/// Maximale Anzahl gespeicherter Ansichts-Präferenzen im Coach-Stream.
+const int kCoachPreferencesLimit = 30;
+
+/// Maximale Anzahl gleichzeitig gestreamter Athleten im Coach-Dashboard.
+const int kCoachDashboardAthletesLimit = 100;
+
 /// Provider für gespeicherte Ansichten des Trainers aus `users/{coachId}/preferences/{viewId}`.
 final coachSavedPreferencesProvider =
     StreamProvider.family<List<CoachViewPreference>, String>((ref, coachId) {
@@ -16,6 +22,7 @@ final coachSavedPreferencesProvider =
       .collection('users')
       .doc(coachId)
       .collection('preferences')
+      .limit(kCoachPreferencesLimit)
       .snapshots()
       .map((snapshot) {
     if (snapshot.docs.isEmpty) {
@@ -31,7 +38,7 @@ final coachSavedPreferencesProvider =
   });
 });
 
-/// Raw Stream der aggregierten Athleten-Dokumente aus `coachDashboard/{coachId}/athletes`.
+/// Raw Stream der aggregierten Athleten-Dokumente aus `coachDashboard/{coachId}/athletes` (gedeckelt).
 final coachRawAthletesStreamProvider =
     StreamProvider.family<List<CoachDashboardAthlete>, String>((ref, coachId) {
   final firestore = FirebaseFirestore.instance;
@@ -39,6 +46,7 @@ final coachRawAthletesStreamProvider =
       .collection('coachDashboard')
       .doc(coachId)
       .collection('athletes')
+      .limit(kCoachDashboardAthletesLimit)
       .snapshots()
       .map((snapshot) {
     if (snapshot.docs.isEmpty) {

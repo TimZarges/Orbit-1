@@ -3,6 +3,9 @@ import '../models/race.dart';
 
 /// Repository zur Verwaltung von Saison-Zielen und Wettkämpfen (`users/{uid}/races/{raceId}`).
 class RaceRepository {
+  /// Maximalzahl geladener Wettkämpfe pro Stream-/Einzelabfrage zur Read-Begrenzung.
+  static const int maxRacesLimit = 50;
+
   final FirebaseFirestore _firestore;
 
   RaceRepository({FirebaseFirestore? firestore})
@@ -12,16 +15,23 @@ class RaceRepository {
     return _firestore.collection('users').doc(userId).collection('races');
   }
 
-  /// Beobachtet alle geplanten Wettkämpfe eines Athleten, chronologisch sortiert.
+  /// Beobachtet geplante Wettkämpfe eines Athleten (gedeckelt auf [maxRacesLimit]), chronologisch sortiert.
   Stream<List<Race>> watchRaces(String userId) {
-    return _racesCollection(userId).orderBy('date').snapshots().map((snapshot) {
+    return _racesCollection(userId)
+        .orderBy('date')
+        .limit(maxRacesLimit)
+        .snapshots()
+        .map((snapshot) {
       return snapshot.docs.map((doc) => Race.fromDocument(doc)).toList();
     });
   }
 
-  /// Lädt alle Wettkämpfe eines Athleten einmalig.
+  /// Lädt Wettkämpfe eines Athleten einmalig (gedeckelt auf [maxRacesLimit]).
   Future<List<Race>> getRaces(String userId) async {
-    final snap = await _racesCollection(userId).orderBy('date').get();
+    final snap = await _racesCollection(userId)
+        .orderBy('date')
+        .limit(maxRacesLimit)
+        .get();
     return snap.docs.map((doc) => Race.fromDocument(doc)).toList();
   }
 
@@ -31,6 +41,7 @@ class RaceRepository {
     final snap = await _racesCollection(userId)
         .where('date', isGreaterThanOrEqualTo: nowStr)
         .orderBy('date')
+        .limit(maxRacesLimit)
         .get();
 
     final races = snap.docs.map((doc) => Race.fromDocument(doc)).toList();

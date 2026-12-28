@@ -16,15 +16,24 @@ import '../../coach_link/providers/athlete_context_provider.dart';
 import '../../coach_link/providers/v1_coach_connection_provider.dart';
 import '../models/activity.dart';
 
-/// Echtzeit-Stream-Provider für alle absolvierten Aktivitäten des aktuellen Athleten.
+/// Standard-Limit für den Aktivitäten-Echtzeit-Stream zur Begrenzung der Firestore-Read-Kosten.
+/// Kann bei Bedarf über [activitiesStreamLimitProvider] kontrolliert paginiert werden.
+const int kActivitiesStreamDefaultLimit = 120;
+
+/// Kontrollierbares Limit für den Echtzeit-Stream der absolvierten Aktivitäten (Pagination).
+final activitiesStreamLimitProvider =
+    StateProvider<int>((ref) => kActivitiesStreamDefaultLimit);
+
+/// Echtzeit-Stream-Provider für absolvierte Aktivitäten des aktuellen Athleten (gedeckelt).
 ///
-/// Was: Überwacht `activities` absteigend sortiert nach `startTimeUtc`.
+/// Was: Überwacht die kanonische Collection `activities` absteigend sortiert nach
+/// `startTimeUtc` mit striktem `.limit(...)` (Standard: 120 Einheiten).
 /// Bei eingeloggten Coaches (`role == 'TRAINER'`) wird zwingend die über
 /// [v1SelectedCoachAthleteIdProvider] bzw. explizite [viewedAthleteIdProvider]-
 /// Zuweisung gewählte Athleten-ID genutzt und niemals auf die eigene Coach-UID
 /// zurückgefallen.
-/// Warum: Verhindert leere oder falsche Aktivitätslisten im Coach-Kalender sowie
-/// unnötige Firestore-Abfragen ohne gültige Athleten-ID (`AGENTS.md` Regel 10).
+/// Warum: Verhindert unbegrenzte Vollscans bei 300+ importierten Einheiten sowie
+/// leere/falsche Aktivitätslisten im Coach-Kalender (`AGENTS.md` Regel 10).
 final activitiesProvider = StreamProvider.autoDispose<List<Activity>>((ref) {
   final role = ref.watch(
     userDocumentProvider.select((asyncDoc) => asyncDoc.valueOrNull?['role']),
@@ -32,6 +41,7 @@ final activitiesProvider = StreamProvider.autoDispose<List<Activity>>((ref) {
   final authUid = ref.watch(authStateChangesProvider).valueOrNull?.uid;
   final coachSelectedId = ref.watch(v1SelectedCoachAthleteIdProvider);
   final viewedId = ref.watch(viewedAthleteIdProvider);
+  final streamLimit = ref.watch(activitiesStreamLimitProvider);
 
   // Für Coaches niemals auf die eigene Trainer-UID zurückfallen
   final bool isTrainer = role == 'TRAINER';
@@ -47,6 +57,7 @@ final activitiesProvider = StreamProvider.autoDispose<List<Activity>>((ref) {
       .collection('activities')
       .where('athleteId', isEqualTo: athleteId)
       .orderBy('startTimeUtc', descending: true)
+      .limit(streamLimit > 0 ? streamLimit : kActivitiesStreamDefaultLimit)
       .snapshots()
       .map((snapshot) {
     return snapshot.docs.map((doc) => Activity.fromDocument(doc)).toList();
