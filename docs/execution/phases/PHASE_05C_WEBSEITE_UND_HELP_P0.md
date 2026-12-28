@@ -28,11 +28,11 @@
 - **Commit:** `fix(web): update help documentation and verify v2 release candidate build`
 
 ## Verifikation (Definition of Done)
-- [ ] `--brand-volt-hover` und `🐛` in `public/index.html` → `0` Treffer.
-- [ ] `Art. 9 DSGVO` / `Art. 17 DSGVO` / `Datenminimierung` in `public/index.html` & `public/help.html` → `0` Treffer.
-- [ ] Alle Backend-, Rules- & Flutter-Tests (`flutter analyze`, `flutter test`, `npm test`) komplett grün.
-- [ ] Tag setzen: `git tag phase-a5c-web-done`.
-- [ ] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
+- [x] `--brand-volt-hover` und `🐛` in `public/index.html` → `0` Treffer.
+- [x] `Art. 9 DSGVO` / `Art. 17 DSGVO` / `Datenminimierung` in `public/index.html` & `public/help.html` → `0` Treffer.
+- [x] Alle Backend-, Rules- & Flutter-Tests (`flutter analyze`, `flutter test`, `npm test`) komplett grün.
+- [x] Tag setzen: `git tag phase-a5c-web-done`.
+- [x] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
 
 ## Abschluss & STOP (Phase-A-Abnahme!)
 Gib den **Phase-A-Gesamtabschlussbericht** aus (alle Phasen `00` bis `05C`, offene `TODO(LEGAL_BEFORE_DEPLOY)`-Punkte, noch zu erstellende Store-Grafiken `1024×500` / `1200×630` und Merge-Bereitschaft für `main`) und **stoppe**. Starte **Phase 6** erst nach dem V2.0.0-Launch und meiner ausdrücklichen Freigabe!
