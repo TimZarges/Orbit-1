@@ -141,12 +141,12 @@
     <div id="content-de">
       <span class="badge">DSGVO ART. 9 · ART. 13/14 · ART. 17 KONFORM</span>
       <h1>Datenschutzerklärung</h1>
-      <p><strong>Stand:</strong> Version 1.0.0 (November 2026)</p>
+      <p><strong>Stand:</strong> Version 2.0.0 (Dezember 2026)</p>
 
       <h2>1. Verantwortlicher (Art. 13 DSGVO)</h2>
       <p>
         Verantwortlicher für die Datenverarbeitung auf der ORBIT-Plattform (Android-App, öffentliche Webseite unter <code>/</code> und ORBIT Web unter <code>/app/</code>):<br>
-        <strong>ORBIT Performance / ORBIT Training (ORBIT Endurance Technologies)</strong><br>
+        <strong>ORBIT Performance / ORBIT Training (ORBIT Endurance Technologies)</strong> — <code>TODO(LEGAL_BEFORE_DEPLOY): Rechtsform &amp; ladungsfähige Anschrift gemäß Impressum</code><br>
         Ansprechpartner: Tim Zarges<br>
         E-Mail Datenschutz: <a href="mailto:privacy@orbit-training.app">privacy@orbit-training.app</a><br>
         Allgemeiner Support: <a href="mailto:support@orbit-training.app">support@orbit-training.app</a>
@@ -164,19 +164,24 @@
         <strong>Rechtsgrundlage &amp; Freiwilligkeit (Art. 13 Abs. 2 lit. e &amp; f DSGVO):</strong> Ohne Konto-E-Mail und die ausdrückliche, jederzeit widerrufliche Einwilligung (ohne vorangekreuztes Häkchen) ist eine Nutzung der Plattform nicht möglich; optionale Körperdaten und die Garmin-Kopplung sind freiwillig. In <strong>Version 1.0.0</strong> findet keine automatisierte Entscheidungsfindung und kein KI-Scoring/Profiling statt.
       </p>
 
-      <h2>3. Garmin Connect™ API &amp; Manueller `.FIT`-Upload</h2>
+      <h2>3. Garmin Connect™ API (Garmin International, USA / CH) &amp; Manueller `.FIT`-Upload</h2>
       <p>
-        Bei Verbindung mit Garmin Connect™ erfolgt die Authentifizierung per OAuth 1.0a. Ihr Garmin-Passwort wird von ORBIT niemals gespeichert. ORBIT ist eine eigenständige Plattform und steht in keiner offiziellen Partnerschaft oder Zertifizierung mit Garmin Ltd. Synchronisierte Einheiten und manuell hochgeladene <code>.fit</code>-Dateien werden ausschließlich zur Anzeige im Kalender und zum eigenen Export abgelegt und lassen sich jederzeit in den Einstellungen trennen.
+        Bei freiwilliger Verbindung mit <strong>Garmin Connect™</strong> (Garmin International, Inc., USA / Garmin Würzburg GmbH / Garmin Schweiz) erfolgt die Authentifizierung über <strong>OAuth 2.0 mit PKCE</strong> (inkl. abwärtskompatiblem Legacy-OAuth-1.0a-Übergang). Ihr Garmin-Passwort wird von ORBIT niemals gespeichert; OAuth-Tokens liegen ausschließlich verschlüsselt und für Clients gesperrt auf unseren Servern. Etwaige Drittlandübermittlungen im Rahmen der Garmin-API erfolgen ausschließlich auf Grundlage Ihrer ausdrücklichen Einwilligung (Art. 49 Abs. 1 lit. a / Art. 46 DSGVO). ORBIT ist eine eigenständige Plattform und steht in keiner offiziellen Partnerschaft oder Zertifizierung mit Garmin Ltd. Synchronisierte Einheiten und manuell hochgeladene <code>.fit</code>-/<code>.tcx</code>-/<code>.gpx</code>-Dateien lassen sich jederzeit in den Einstellungen trennen oder löschen.
       </p>
 
-      <h2>4. Coach-Athleten-Freigabe (inkl. `.FIT`-Download)</h2>
+      <h2>4. Kartenansicht (OpenTopoMap / OpenStreetMap — nur nach aktivem Opt-in)</h2>
       <p>
-        Ein Coach erhält erst Zugriff auf den Kalender und den Download der zugehörigen <code>.fit</code>-Dateien eines Athleten, nachdem der Athlet den Einladungscode oder die Coach-Anfrage explizit inklusive DSGVO-Datenfreigabe bestätigt hat. Die Verbindung und alle Plattform-Zugriffsrechte lassen sich jederzeit mit <strong>1 Klick im Profil</strong> sofort widerrufen. <strong>Hinweis:</strong> Bereits vor einem Widerruf durch den Coach lokal auf dessen Endgerät heruntergeladene <code>.fit</code>-Dateien können technisch bedingt nicht automatisch remote beim Coach gelöscht werden.
+        Standardmäßig zeigt ORBIT GPX-Strecken datensparsam <strong>ohne</strong> externe Kartenabrufe an. Erst wenn Sie aktiv auf <em>„Topografie-Karte laden“</em> tippen (Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO, jederzeit widerrufbar), ruft Ihr Endgerät Kartenkacheln von <strong>OpenTopoMap</strong> (<code>tile.opentopomap.org</code>) bzw. <strong>OpenStreetMap</strong> (<code>tile.openstreetmap.org</code>, OpenStreetMap Foundation, UK) ab. Dabei wird technisch bedingt Ihre IP-Adresse an den jeweiligen Kachelserver übermittelt.
       </p>
 
-      <h2>5. Serverstandort EU (Frankfurt am Main), Auftragsverarbeitung (Art. 28 DSGVO) &amp; Endgeräte (§ 25 TDDDG)</h2>
+      <h2>5. Coach-Athleten-Freigabe (inkl. `.FIT`-Download &amp; 1:1-Chat)</h2>
       <p>
-        Sämtliche Datenbank-, Datei- und Funktionsprozesse laufen ausschließlich in der Europäischen Union am <strong>Serverstandort Frankfurt am Main (Deutschland / EU)</strong> über <strong>Google Cloud EMEA Limited / Google Ireland Limited</strong> (Firebase Authentication, Cloud Firestore, Cloud Storage, Cloud Functions) auf Grundlage eines EU-Auftragsverarbeitungsvertrags (Data Processing Addendum nach Art. 28 DSGVO). Es werden beim Seiten- und App-Aufruf keine Werbe-Tracker, keine Analyse-/Marketing-Cookies und keine externen Schriftart-Server (z. B. Google Fonts CDN) geladen. Lokale Speichermechanismen (<code>IndexedDB</code> / <code>localStorage</code>) dienen ausschließlich der technisch zwingend erforderlichen Authentifizierung sowie Sprach-/Darstellungspräferenzen (<strong>§ 25 Abs. 2 Nr. 2 TDDDG</strong>).
+        Ein Coach erhält erst Zugriff auf den Kalender, freigegebene Bereiche (Aktivitäten, Kalender, Gesundheit) und den Download der zugehörigen <code>.fit</code>-Dateien eines Athleten, nachdem der Athlet den Einladungscode oder die Coach-Anfrage explizit inklusive DSGVO-Datenfreigabe bestätigt hat. Die Verbindung und alle Plattform-Zugriffsrechte lassen sich jederzeit mit <strong>1 Klick im Profil</strong> sofort widerrufen. <strong>Hinweis:</strong> Bereits vor einem Widerruf durch den Coach lokal auf dessen Endgerät heruntergeladene <code>.fit</code>-Dateien können technisch bedingt nicht automatisch remote beim Coach gelöscht werden.
+      </p>
+
+      <h2>6. Serverstandort EU (Frankfurt am Main), Google LLC / Firebase (Art. 28 DSGVO), Push (FCM) &amp; Endgeräte (§ 25 TDDDG)</h2>
+      <p>
+        Sämtliche Datenbank-, Datei- und Funktionsprozesse laufen ausschließlich in der Europäischen Union am <strong>Serverstandort Frankfurt am Main (<code>europe-west3</code>, Deutschland / EU)</strong> über <strong>Google Cloud EMEA Limited / Google Ireland Limited / Google LLC</strong> (Firebase Authentication, Cloud Firestore, Cloud Storage, Cloud Functions sowie optional Firebase Cloud Messaging / FCM für Push-Mitteilungen nach Geräte-Freigabe) auf Grundlage eines EU-Auftragsverarbeitungsvertrags inkl. EU-Standardvertragsklauseln (Art. 28, 46 DSGVO). Es werden keine Werbe-Tracker, keine Analyse-/Marketing-Cookies und nach lokaler Schriftarten-Einbindung keine externen Schriftart-CDN-Server (Google Fonts CDN) geladen. Lokale Speichermechanismen (<code>IndexedDB</code> / <code>localStorage</code>) dienen ausschließlich der technisch zwingend erforderlichen Authentifizierung sowie Sprach-/Darstellungs- und Karten-Opt-in-Präferenzen (<strong>§ 25 Abs. 2 Nr. 2 TDDDG</strong>).
       </p>
 
       <h2>6. Speicherdauer &amp; Recht auf vollständige Löschung (Art. 17 DSGVO)</h2>
@@ -197,12 +202,12 @@
     <div id="content-en" style="display:none;">
       <span class="badge">GDPR ART. 9 · ART. 13/14 · ART. 17 COMPLIANT</span>
       <h1>Privacy Policy</h1>
-      <p><strong>Effective:</strong> Version 1.0.0 (November 2026)</p>
+      <p><strong>Effective:</strong> Version 2.0.0 (December 2026)</p>
 
       <h2>1. Data Controller (Art. 13 GDPR)</h2>
       <p>
         Controller responsible for data processing across ORBIT (Android app, public website <code>/</code>, and ORBIT Web <code>/app/</code>):<br>
-        <strong>ORBIT Performance / ORBIT Training (ORBIT Endurance Technologies)</strong><br>
+        <strong>ORBIT Performance / ORBIT Training (ORBIT Endurance Technologies)</strong> — <code>TODO(LEGAL_BEFORE_DEPLOY): Legal form &amp; summons-ready address per Legal Notice</code><br>
         Contact: Tim Zarges<br>
         Privacy Email: <a href="mailto:privacy@orbit-training.app">privacy@orbit-training.app</a><br>
         Support Email: <a href="mailto:support@orbit-training.app">support@orbit-training.app</a>
@@ -213,14 +218,14 @@
         ORBIT processes account/master data (email, role, name, country of residence for date/24h formatting, language/theme, and abuse protection via Firebase App Check) for service performance and security (<strong>Art. 6 (1) (b) &amp; (f) GDPR</strong>). Optional body details as well as endurance training and health telemetry (completed workouts, duration, distance, heart rate, power in watts, pace, calories, and original <code>.fit</code>/<code>.tcx</code>/<code>.gpx</code> files) are processed strictly based on your <strong>explicit, freely revocable consent pursuant to Art. 9 (2) (a) and Art. 7 GDPR</strong>. No automated profiling or AI scoring takes place in Version 1.0.0 (Art. 13 (2) (f) GDPR).
       </p>
 
-      <h2>3. Garmin Connect™ Sync &amp; Optional Coach Sharing</h2>
+      <h2>3. Garmin Connect™ (Garmin International, US / CH), Opt-in Maps (OpenTopoMap / OSM) &amp; Coach Sharing</h2>
       <p>
-        Garmin Connect™ authentication uses OAuth 1.0a; ORBIT never stores your Garmin password. ORBIT is an independent platform not affiliated with or endorsed by Garmin Ltd. Coaches can only view an athlete's completed calendar workouts and download <code>.fit</code> files after the athlete explicitly approves the connection with GDPR consent. Athletes can revoke platform access in 1 click at any time; note that <code>.fit</code> files already downloaded locally by a coach prior to revocation cannot be deleted remotely from the coach's local device.
+        Optional <strong>Garmin Connect™</strong> synchronization (Garmin International, Inc., US / Switzerland) uses <strong>OAuth 2.0 with PKCE</strong> (with backward-compatible legacy OAuth 1.0a transition); ORBIT never stores your Garmin password and keeps OAuth tokens server-side only (Art. 49 (1) (a) / Art. 46 GDPR). ORBIT is an independent platform not affiliated with or endorsed by Garmin Ltd. Interactive map tiles from <strong>OpenTopoMap</strong> / <strong>OpenStreetMap</strong> are loaded strictly after your active 1-click opt-in (Art. 6 (1) (a) GDPR, revocable at any time; minimal offline track view is the default). Coaches can only access shared athlete areas (activities, calendar, health) and download <code>.fit</code> files after explicit GDPR approval; access ends immediately in 1 click upon revocation (files already downloaded locally by a coach beforehand cannot be deleted remotely).
       </p>
 
-      <h2>4. EU Hosting (Frankfurt am Main), Processors (Art. 28 GDPR) &amp; Device Storage (§ 25 TDDDG)</h2>
+      <h2>4. EU Hosting (Frankfurt `europe-west3`), Google LLC / Firebase (Art. 28 GDPR), FCM &amp; Device Storage (§ 25 TDDDG)</h2>
       <p>
-        All Firestore databases, Cloud Storage buckets, and Cloud Functions operate exclusively in the European Union in <strong>Frankfurt am Main (Germany / EU)</strong> via <strong>Google Cloud EMEA Limited / Google Ireland Limited</strong> under an EU Data Processing Addendum (Art. 28 GDPR). No advertising trackers, analytics cookies, or external font servers are loaded. Local storage (<code>IndexedDB</code> / <code>localStorage</code>) is restricted to strictly necessary login sessions and language/theme preferences (Section 25 (2) No. 2 TDDDG).
+        All Firestore databases, Cloud Storage buckets, and Cloud Functions operate exclusively in the European Union in <strong>Frankfurt am Main (<code>europe-west3</code>, Germany / EU)</strong> via <strong>Google Cloud EMEA Limited / Google Ireland Limited / Google LLC</strong> (Firebase Auth, Firestore, Cloud Storage, Cloud Functions, and optional Firebase Cloud Messaging / FCM push delivery after device opt-in) under an EU Data Processing Addendum and Standard Contractual Clauses (Art. 28, 46 GDPR). No advertising trackers, analytics cookies, or external font CDN requests are loaded. Local storage (<code>IndexedDB</code> / <code>localStorage</code>) is restricted to strictly necessary login sessions and language/theme/map-opt-in preferences (Section 25 (2) No. 2 TDDDG).
       </p>
 
       <h2>5. Storage Duration, Erasure (Art. 17 GDPR) &amp; Your Rights (Art. 15–21, 77 GDPR)</h2>

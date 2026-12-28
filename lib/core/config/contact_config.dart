@@ -17,11 +17,35 @@ class ContactConfig {
   /// Offizieller Markenname der Plattform.
   static const String brandName = 'ORBIT Performance / ORBIT Training';
 
-  /// Offizielle Betreiberbezeichnung.
+  /// Offizielle Betreiberbezeichnung (Firma / Rechtsform gemäß § 5 Abs. 1 Nr. 1 DDG).
   static const String operatorName = 'ORBIT Endurance Technologies';
 
-  /// Verantwortliche Person gemäß § 5 DDG und § 18 Abs. 2 MStV.
+  /// Rechtsform / vollständige Firmenbezeichnung für § 5 DDG (vor Go-Live finalisieren).
+  static const String legalEntityName =
+      'ORBIT Endurance Technologies (TODO(LEGAL_BEFORE_DEPLOY): Rechtsform / GmbH eintragen)';
+
+  /// Verantwortliche / vertretungsberechtigte Person gemäß § 5 DDG und § 18 Abs. 2 MStV.
   static const String representativeName = 'Tim Zarges';
+
+  /// Ladungsfähige Straßenanschrift gemäß § 5 Abs. 1 Nr. 1 DDG (vor Go-Live eintragen).
+  static const String streetAddress =
+      'TODO(LEGAL_BEFORE_DEPLOY): Ladungsfähige Straße & Hausnummer';
+
+  /// Postleitzahl und Ort gemäß § 5 Abs. 1 Nr. 1 DDG (vor Go-Live eintragen).
+  static const String postalCodeAndCity =
+      'TODO(LEGAL_BEFORE_DEPLOY): PLZ & Ort, Deutschland';
+
+  /// Zweiter schneller elektronischer Kontaktweg / Telefon gemäß § 5 Abs. 1 Nr. 2 DDG.
+  static const String secondElectronicContact =
+      'TODO(LEGAL_BEFORE_DEPLOY): Telefonnummer oder 2. direkter Schnellkontakt';
+
+  /// Handelsregister-Angaben gemäß § 5 Abs. 1 Nr. 4 DDG (falls zutreffend).
+  static const String commercialRegister =
+      'TODO(LEGAL_BEFORE_DEPLOY): Registergericht & HRB-Nummer (falls vorhanden)';
+
+  /// Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG (falls vorhanden).
+  static const String vatId =
+      'TODO(LEGAL_BEFORE_DEPLOY): USt-IdNr. gemäß § 27a UStG (falls vorhanden)';
 
   /// Standort / EU-Jurisdiktion.
   static const String locationLabelDe = 'Deutschland (EU)';

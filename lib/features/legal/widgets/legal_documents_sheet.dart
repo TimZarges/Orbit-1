@@ -220,21 +220,21 @@ class _LegalDocumentsSheetState extends State<LegalDocumentsSheet> {
       ),
       _LegalSection(
         title: isEn
-            ? '3. Garmin Connect™ & Optional Coach Sharing (.FIT)'
-            : '3. Garmin Connect™ & Optionale Coach-Freigabe (.FIT)',
+            ? '3. Garmin Connect™ (OAuth 2.0 PKCE), Opt-in Maps & Coach Sharing'
+            : '3. Garmin Connect™ (OAuth 2.0 PKCE), Opt-in-Karten & Coach-Freigabe',
         body: isEn
-            ? 'Garmin Connect™ authentication uses OAuth 1.0a (no Garmin password stored). ORBIT is an independent platform and is not affiliated with, sponsored, or certified by Garmin Ltd. A connected coach only gains read access to completed calendar workouts and .fit downloads after your explicit GDPR opt-in and can be revoked in 1 click at any time (ending all platform access immediately). Please note: .fit files a coach already downloaded locally before revocation cannot be deleted remotely from the coach\'s local device.'
-            : 'Die Garmin Connect™ Verknüpfung nutzt OAuth 1.0a (ohne Speicherung deines Garmin-Passworts). ORBIT ist eine unabhängige Plattform ohne Partnerschaft oder Zertifizierung durch Garmin Ltd. Ein verbundener Coach erhält erst nach deiner ausdrücklichen DSGVO-Freigabe Einsicht in deine absolvierten Trainings im Kalender sowie den .FIT-Datei-Download – jederzeit mit 1 Klick widerrufbar (sofortiger Entzug aller Plattform-Rechte). Wichtiger Hinweis: Bereits vor dem Widerruf vom Coach lokal auf dessen Endgerät heruntergeladene .FIT-Dateien können technisch bedingt nicht automatisch remote beim Coach gelöscht werden.',
+            ? 'Optional Garmin Connect™ integration (Garmin International, US/CH) uses OAuth 2.0 with PKCE (plus legacy OAuth 1.0a transition; no Garmin password stored; tokens strictly server-side). ORBIT is an independent platform not affiliated with Garmin Ltd. Topographic map tiles from OpenTopoMap / OpenStreetMap are loaded strictly after your active 1-click opt-in (Art. 6(1)(a) GDPR, revocable anytime; minimal offline view is the default). A connected coach only gains access to approved areas and .fit downloads after your explicit GDPR opt-in and can be revoked in 1 click at any time (ending all platform access immediately; files already downloaded locally before revocation cannot be deleted remotely).'
+            : 'Die freiwillige Garmin Connect™ Verknüpfung (Garmin International, USA/CH) nutzt OAuth 2.0 mit PKCE (inkl. Legacy-OAuth-1.0a-Übergang; ohne Speicherung deines Garmin-Passworts, Tokens streng serverseitig). ORBIT ist eine unabhängige Plattform ohne Zertifizierung durch Garmin Ltd. Kartenkacheln von OpenTopoMap / OpenStreetMap werden erst nach deinem aktiven 1-Klick-Opt-in geladen (Art. 6 Abs. 1 lit. a DSGVO, jederzeit widerrufbar; Standard ist die datensparsame Offline-Ansicht). Ein verbundener Coach erhält erst nach deiner ausdrücklichen DSGVO-Freigabe Einsicht in freigegebene Bereiche sowie den .FIT-Download – jederzeit mit 1 Klick sofort widerrufbar (bereits lokal gespeicherte Dateien beim Coach können technisch nicht remote gelöscht werden).',
         primaryText: primaryText,
         secondaryText: secondaryText,
       ),
       _LegalSection(
         title: isEn
-            ? '4. Server Location Germany, Processors (Art. 28 GDPR) & Device Storage (§ 25 TDDDG)'
-            : '4. Serverstandort Deutschland, Auftragsverarbeitung (Art. 28 DSGVO) & Endgeräte (§ 25 TDDDG)',
+            ? '4. Server Location Germany (europe-west3), Google/Firebase (Art. 28 GDPR), FCM & Device Storage (§ 25 TDDDG)'
+            : '4. Serverstandort Deutschland (europe-west3), Google/Firebase (Art. 28 DSGVO), FCM & Endgeräte (§ 25 TDDDG)',
         body: isEn
-            ? 'All data is stored and processed exclusively inside the European Union in Frankfurt am Main (Germany / EU) via Google Cloud EMEA Limited / Google Ireland Limited (Firebase Auth, Firestore, Cloud Storage, Cloud Functions) under an EU Data Processing Addendum (Art. 28 GDPR). No ad trackers, analytics cookies, or external font servers are loaded. Local browser storage (IndexedDB / localStorage) is used solely where strictly necessary for login sessions, theme, and language settings (Section 25(2) No. 2 TDDDG).'
-            : 'Sicherer Serverstandort Deutschland: Sämtliche Daten werden ausschließlich innerhalb der EU in Frankfurt am Main (Deutschland / EU) über Google Cloud EMEA Limited / Google Ireland Limited (Firebase Auth, Firestore, Cloud Storage, Cloud Functions) auf Basis eines EU-Auftragsverarbeitungsvertrags (Art. 28 DSGVO) verarbeitet. Keine Werbe-Tracker, keine Analyse-Cookies, keine externen Schriftart-Abrufe. Lokale Speicherung im Browser/Endgerät (IndexedDB / localStorage) erfolgt ausschließlich für technisch zwingend erforderliche Login-Sitzungen sowie Sprach-/Design-Einstellungen (§ 25 Abs. 2 Nr. 2 TDDDG).',
+            ? 'All data is stored and processed exclusively inside the European Union in Frankfurt am Main (europe-west3, Germany / EU) via Google Cloud EMEA Limited / Google Ireland Limited / Google LLC (Firebase Auth, Firestore, Cloud Storage, Cloud Functions, and optional Firebase Cloud Messaging / FCM push delivery after device opt-in) under an EU Data Processing Addendum and Standard Contractual Clauses (Art. 28, 46 GDPR). No ad trackers, analytics cookies, or external font CDN requests are loaded. Local storage (IndexedDB / localStorage) is used solely for strictly necessary login sessions, theme, language, and map opt-in settings (Section 25(2) No. 2 TDDDG).'
+            : 'Sicherer Serverstandort Deutschland: Sämtliche Daten werden ausschließlich innerhalb der EU in Frankfurt am Main (europe-west3, Deutschland / EU) über Google Cloud EMEA Limited / Google Ireland Limited / Google LLC (Firebase Auth, Firestore, Cloud Storage, Cloud Functions sowie optional Firebase Cloud Messaging / FCM für Push-Benachrichtigungen nach Geräte-Freigabe) auf Basis eines EU-Auftragsverarbeitungsvertrags inkl. Standardvertragsklauseln (Art. 28, 46 DSGVO) verarbeitet. Keine Werbe-Tracker, keine Analyse-Cookies, keine externen Schriftart-CDN-Abrufe. Lokale Speicherung (IndexedDB / localStorage) erfolgt ausschließlich für technisch zwingend erforderliche Login-Sitzungen sowie Sprach-, Design- und Karten-Opt-in-Einstellungen (§ 25 Abs. 2 Nr. 2 TDDDG).',
         primaryText: primaryText,
         secondaryText: secondaryText,
       ),
@@ -290,10 +290,12 @@ class _LegalDocumentsSheetState extends State<LegalDocumentsSheet> {
       ),
       const SizedBox(height: 12),
       _LegalSection(
-        title: isEn ? 'Brand & Operator' : 'Marke & Betreiber der Plattform',
+        title: isEn
+            ? 'Brand, Provider & Representative (§ 5 DDG)'
+            : 'Marke, Anbieter & Vertretungsberechtigter (§ 5 DDG)',
         body: isEn
-            ? '${ContactConfig.brandName}\nOperator: ${ContactConfig.representativeName} (${ContactConfig.operatorName})\nLocation: ${ContactConfig.locationLabelEn}\nSupport Email: ${ContactConfig.supportEmail}\nPrivacy Email: ${ContactConfig.privacyEmail}\nDirect Web Contact: ${ContactConfig.websiteUrl}#contact\nWebsite: ${ContactConfig.websiteUrl}'
-            : '${ContactConfig.brandName}\nBetreiber & Verantwortlicher nach § 5 DDG & § 18 Abs. 2 MStV: ${ContactConfig.representativeName} (${ContactConfig.operatorName})\nStandort: ${ContactConfig.locationLabelDe}\nE-Mail Support: ${ContactConfig.supportEmail}\nE-Mail Datenschutz: ${ContactConfig.privacyEmail}\nDirektkontakt-Webformular: ${ContactConfig.websiteUrl}#contact\nWebseite: ${ContactConfig.websiteUrl}',
+            ? '${ContactConfig.brandName}\nProvider: ${ContactConfig.legalEntityName}\nRepresentative: ${ContactConfig.representativeName}\nAddress: ${ContactConfig.streetAddress}, ${ContactConfig.postalCodeAndCity}\nSupport Email: ${ContactConfig.supportEmail}\nPrivacy Email: ${ContactConfig.privacyEmail}\n2nd Fast Electronic Contact: ${ContactConfig.secondElectronicContact}\nCommercial Register: ${ContactConfig.commercialRegister}\nVAT ID: ${ContactConfig.vatId}\nDirect Web Contact: ${ContactConfig.websiteUrl}#contact\nWebsite: ${ContactConfig.websiteUrl}'
+            : '${ContactConfig.brandName}\nAnbieter: ${ContactConfig.legalEntityName}\nVertretungsberechtigter (§ 5 DDG / § 18 Abs. 2 MStV): ${ContactConfig.representativeName}\nLadungsfähige Anschrift: ${ContactConfig.streetAddress}, ${ContactConfig.postalCodeAndCity}\nE-Mail Support: ${ContactConfig.supportEmail}\nE-Mail Datenschutz: ${ContactConfig.privacyEmail}\nZweiter elektronischer Schnellkontakt / Telefon: ${ContactConfig.secondElectronicContact}\nHandelsregister: ${ContactConfig.commercialRegister}\nUSt-IdNr.: ${ContactConfig.vatId}\nDirektkontakt-Webformular: ${ContactConfig.websiteUrl}#contact\nWebseite: ${ContactConfig.websiteUrl}',
         primaryText: primaryText,
         secondaryText: secondaryText,
       ),
