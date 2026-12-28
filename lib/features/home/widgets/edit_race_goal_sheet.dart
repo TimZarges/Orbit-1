@@ -1,5 +1,11 @@
-import 'package:flutter/material.dart';
+/// Datei-Header: `lib/features/home/widgets/edit_race_goal_sheet.dart`
+/// Zweck: Theme-konformes Modal-Sheet zur Eingabe und Bearbeitung von Saisonzielen
+/// (A-, B-, C-Rennen) in Light & Dark Mode ohne Light-Mode-Volt (`COLOR_SYSTEM_V1.md`).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/home/widgets/`).
+library;
+
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../races/repositories/race_repository.dart';
@@ -10,12 +16,14 @@ class EditRaceGoalSheet extends StatefulWidget {
   final RaceGoal? initialGoal;
   final VoidCallback onSaved;
 
+  /// Erstellt ein [EditRaceGoalSheet].
   const EditRaceGoalSheet({
     super.key,
     this.initialGoal,
     required this.onSaved,
   });
 
+  /// Öffnet das Saisonziel-Sheet als modales BottomSheet.
   static Future<void> show(
     BuildContext context, {
     RaceGoal? initialGoal,
@@ -53,9 +61,10 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
     _targetTimeController =
         TextEditingController(text: widget.initialGoal?.targetTime ?? '');
     _targetPowerController = TextEditingController(
-        text: widget.initialGoal?.targetPowerWatts != null
-            ? widget.initialGoal!.targetPowerWatts.toString()
-            : '',);
+      text: widget.initialGoal?.targetPowerWatts != null
+          ? widget.initialGoal!.targetPowerWatts.toString()
+          : '',
+    );
     _notesController =
         TextEditingController(text: widget.initialGoal?.notes ?? '');
     _selectedDate = widget.initialGoal?.date ??
@@ -74,6 +83,7 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
     super.dispose();
   }
 
+  /// Validiert und speichert das Wettkampfziel im [RaceRepository].
   Future<void> _handleSave() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
@@ -118,10 +128,20 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accentColor = AppColors.primaryAccent(isDark: isDark);
+    final onAccentColor = AppColors.onPrimaryAccent(isDark: isDark);
+
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: sheetBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        border: Border(top: BorderSide(color: borderColor)),
       ),
       padding: EdgeInsets.only(
         left: 20,
@@ -141,31 +161,40 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
+                    color: borderColor,
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
               Text(
                 'Wettkampfziel festlegen',
-                style: AppTypography.title
-                    .copyWith(fontSize: 18, color: AppColors.navy),
+                style: AppTypography.title.copyWith(
+                  fontSize: 18,
+                  color: primaryText,
+                ),
               ),
               const SizedBox(height: 16),
 
               // Prioritäts-Auswahl (A / B / C)
-              Text('Priorität des Wettkampfs',
-                  style: AppTypography.label.copyWith(
-                      fontWeight: FontWeight.bold, color: AppColors.navy,),),
+              Text(
+                'Priorität des Wettkampfs',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: primaryText,
+                ),
+              ),
               const SizedBox(height: 8),
               Row(
                 children: [
                   _PrioritySegment(
                     code: 'A',
                     label: 'A-Hauptziel',
-                    color: AppColors.volt,
-                    textColor: AppColors.navy,
+                    color: accentColor,
+                    textColor: onAccentColor,
+                    unselectedBg: subtleBg,
+                    unselectedText: secondaryText,
+                    borderColor: borderColor,
                     isSelected: _selectedPriority == 'A',
                     onTap: () => setState(() => _selectedPriority = 'A'),
                   ),
@@ -173,8 +202,13 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                   _PrioritySegment(
                     code: 'B',
                     label: 'B-Vorbereitung',
-                    color: const Color(0xFF00D2FF),
-                    textColor: AppColors.navy,
+                    color: isDark
+                        ? const Color(0xFF0284C7)
+                        : const Color(0xFF0369A1),
+                    textColor: Colors.white,
+                    unselectedBg: subtleBg,
+                    unselectedText: secondaryText,
+                    borderColor: borderColor,
                     isSelected: _selectedPriority == 'B',
                     onTap: () => setState(() => _selectedPriority = 'B'),
                   ),
@@ -182,8 +216,11 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                   _PrioritySegment(
                     code: 'C',
                     label: 'C-Trainingsrennen',
-                    color: const Color(0xFFE2E8F0),
-                    textColor: const Color(0xFF475569),
+                    color: subtleBg,
+                    textColor: primaryText,
+                    unselectedBg: subtleBg,
+                    unselectedText: secondaryText,
+                    borderColor: borderColor,
                     isSelected: _selectedPriority == 'C',
                     onTap: () => setState(() => _selectedPriority = 'C'),
                   ),
@@ -198,10 +235,11 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                   labelText: 'Name des Wettkampfs',
                   hintText: 'z. B. Ironman 70.3 Kraichgau',
                   filled: true,
-                  fillColor: AppColors.lightBackground,
+                  fillColor: subtleBg,
                   border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,),
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
@@ -228,17 +266,21 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                   decoration: BoxDecoration(
-                    color: AppColors.lightBackground,
-                    borderRadius: BorderRadius.circular(12),
+                    color: subtleBg,
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Datum: $_selectedDate',
-                          style: AppTypography.body
-                              .copyWith(color: AppColors.navy),),
-                      const Icon(Icons.calendar_month,
-                          size: 20, color: AppColors.navy,),
+                      Text(
+                        'Datum: $_selectedDate',
+                        style: AppTypography.body.copyWith(color: primaryText),
+                      ),
+                      Icon(
+                        Icons.calendar_month,
+                        size: 20,
+                        color: accentColor,
+                      ),
                     ],
                   ),
                 ),
@@ -254,21 +296,30 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                       decoration: InputDecoration(
                         labelText: 'Sportart',
                         filled: true,
-                        fillColor: AppColors.lightBackground,
+                        fillColor: subtleBg,
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,),
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                       items: const [
                         DropdownMenuItem(
-                            value: 'TRIATHLON', child: Text('Triathlon'),),
+                          value: 'TRIATHLON',
+                          child: Text('Triathlon'),
+                        ),
                         DropdownMenuItem(
-                            value: 'BIKE', child: Text('Radsport'),),
+                          value: 'BIKE',
+                          child: Text('Radsport'),
+                        ),
                         DropdownMenuItem(value: 'RUN', child: Text('Laufen')),
                         DropdownMenuItem(
-                            value: 'SWIM', child: Text('Schwimmen'),),
+                          value: 'SWIM',
+                          child: Text('Schwimmen'),
+                        ),
                         DropdownMenuItem(
-                            value: 'OTHER', child: Text('Sonstige'),),
+                          value: 'OTHER',
+                          child: Text('Sonstige'),
+                        ),
                       ],
                       onChanged: (val) =>
                           setState(() => _selectedSport = val ?? 'TRIATHLON'),
@@ -281,28 +332,42 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                       decoration: InputDecoration(
                         labelText: 'Distanz',
                         filled: true,
-                        fillColor: AppColors.lightBackground,
+                        fillColor: subtleBg,
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,),
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                       items: const [
                         DropdownMenuItem(
-                            value: 'Sprint', child: Text('Sprint'),),
+                          value: 'Sprint',
+                          child: Text('Sprint'),
+                        ),
                         DropdownMenuItem(
-                            value: 'Olympisch', child: Text('Olympisch'),),
+                          value: 'Olympisch',
+                          child: Text('Olympisch'),
+                        ),
                         DropdownMenuItem(
-                            value: 'Mitteldistanz',
-                            child: Text('Mitteldistanz'),),
+                          value: 'Mitteldistanz',
+                          child: Text('Mitteldistanz'),
+                        ),
                         DropdownMenuItem(
-                            value: 'Langdistanz', child: Text('Langdistanz'),),
+                          value: 'Langdistanz',
+                          child: Text('Langdistanz'),
+                        ),
                         DropdownMenuItem(
-                            value: 'Marathon', child: Text('Marathon'),),
+                          value: 'Marathon',
+                          child: Text('Marathon'),
+                        ),
                         DropdownMenuItem(
-                            value: 'Halbmarathon', child: Text('Halbmarathon'),),
+                          value: 'Halbmarathon',
+                          child: Text('Halbmarathon'),
+                        ),
                         DropdownMenuItem(value: '10 km', child: Text('10 km')),
                         DropdownMenuItem(
-                            value: 'Sonstige', child: Text('Sonstige'),),
+                          value: 'Sonstige',
+                          child: Text('Sonstige'),
+                        ),
                       ],
                       onChanged: (val) =>
                           setState(() => _selectedDistance = val),
@@ -322,10 +387,11 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                         labelText: 'Zielzeit (opt.)',
                         hintText: 'z. B. 4:30:00',
                         filled: true,
-                        fillColor: AppColors.lightBackground,
+                        fillColor: subtleBg,
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,),
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),
@@ -338,10 +404,11 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                         labelText: 'Ziel-Watt (opt.)',
                         hintText: 'z. B. 260 W',
                         filled: true,
-                        fillColor: AppColors.lightBackground,
+                        fillColor: subtleBg,
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,),
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),
@@ -349,29 +416,35 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
               ),
               const SizedBox(height: 20),
 
-              // Speichern-Button
+              // Speichern-Button (Light: Navy + Weiß, Dark: Volt + Navy)
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: _isSaving ? null : _handleSave,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.volt,
-                    foregroundColor: AppColors.navy,
+                    backgroundColor: accentColor,
+                    foregroundColor: onAccentColor,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     elevation: 0,
                   ),
                   child: _isSaving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),)
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: onAccentColor,
+                          ),
+                        )
                       : Text(
                           'Wettkampf speichern',
                           style: AppTypography.body.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.navy,),
+                            fontWeight: FontWeight.bold,
+                            color: onAccentColor,
+                          ),
                         ),
                 ),
               ),
@@ -383,11 +456,15 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
   }
 }
 
+/// Einzelsegment der A-/B-/C-Prioritätsauswahl im Wettkampf-Sheet.
 class _PrioritySegment extends StatelessWidget {
   final String code;
   final String label;
   final Color color;
   final Color textColor;
+  final Color unselectedBg;
+  final Color unselectedText;
+  final Color borderColor;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -396,6 +473,9 @@ class _PrioritySegment extends StatelessWidget {
     required this.label,
     required this.color,
     required this.textColor,
+    required this.unselectedBg,
+    required this.unselectedText,
+    required this.borderColor,
     required this.isSelected,
     required this.onTap,
   });
@@ -407,12 +487,12 @@ class _PrioritySegment extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           decoration: BoxDecoration(
-            color: isSelected ? color : AppColors.lightBackground,
+            color: isSelected ? color : unselectedBg,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isSelected ? color : Colors.grey.shade300,
+              color: isSelected ? color : borderColor,
               width: isSelected ? 2 : 1,
             ),
           ),
@@ -423,15 +503,15 @@ class _PrioritySegment extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
-                  color: isSelected ? textColor : Colors.grey.shade700,
+                  color: isSelected ? textColor : unselectedText,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 10,
-                  color: isSelected ? textColor : Colors.grey.shade600,
+                  fontSize: 11.5,
+                  color: isSelected ? textColor : unselectedText,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
                 maxLines: 1,

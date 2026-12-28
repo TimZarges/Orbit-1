@@ -24,6 +24,7 @@ class FormTrafficLightCard extends StatelessWidget {
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final accent = AppColors.primaryAccent(isDark: isDark);
+    final statusColor = form.statusColorFor(isDark: isDark);
 
     return Semantics(
       container: true,
@@ -72,23 +73,23 @@ class FormTrafficLightCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Status-Badge mit Leitfarbe
+            // Status-Badge mit kontrastgeprüfter Leitfarbe (Light & Dark)
             Row(
               children: [
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: form.statusColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
+                    color: statusColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: form.statusColor.withValues(alpha: 0.45),
+                      color: statusColor.withValues(alpha: 0.45),
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(form.icon, size: 16, color: form.statusColor),
+                      Icon(form.icon, size: 16, color: statusColor),
                       const SizedBox(width: 6),
                       Text(
                         form.titleDe,
@@ -145,7 +146,7 @@ class FormTrafficLightCard extends StatelessWidget {
                         : '${form.tsb.round()}'),
                     term: MetricTerm.tsb,
                     level: experienceLevel,
-                    highlightColor: form.statusColor,
+                    highlightColor: statusColor,
                   ),
                 ],
               ),

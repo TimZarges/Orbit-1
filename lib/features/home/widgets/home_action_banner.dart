@@ -1,3 +1,11 @@
+/// Datei-Header: `lib/features/home/widgets/home_action_banner.dart`
+/// Zweck: Ruhige, kontraststarke Aktions-Banner auf der Heute-Ansicht (z. B. neue
+/// Schwellenwerte, ungelesene Trainer-Nachrichten, offene Workout-Zuordnungen).
+/// Strikt gemäß `docs/design/COLOR_SYSTEM_V1.md` (Light: `#EEF2F7` + `1 px` Border
+/// + Navy-CTA; Dark: Elevated Surface + `1 px` Border + Volt-CTA).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/home/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
@@ -11,6 +19,7 @@ class HomeActionBanner extends StatelessWidget {
   final VoidCallback? onChatTap;
   final VoidCallback? onMatchTap;
 
+  /// Erstellt ein [HomeActionBanner].
   const HomeActionBanner({
     super.key,
     this.pendingThresholdsCount = 0,
@@ -23,80 +32,91 @@ class HomeActionBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final items = <Widget>[];
 
     if (pendingThresholdsCount > 0) {
-      items.add(_buildBannerTile(
-        icon: Icons.auto_awesome,
-        iconColor: AppColors.navy,
-        badgeText: '$pendingThresholdsCount NEU',
-        title:
-            '$pendingThresholdsCount neuer Schwellenwert-Vorschlag verfügbar',
-        actionLabel: 'Prüfen',
-        onTap: onThresholdsTap,
-      ),);
+      items.add(
+        _buildBannerTile(
+          isDark: isDark,
+          icon: Icons.auto_awesome,
+          title:
+              '$pendingThresholdsCount neuer Schwellenwert-Vorschlag verfügbar',
+          actionLabel: 'Prüfen',
+          onTap: onThresholdsTap,
+        ),
+      );
     }
 
     if (unreadChatMessagesCount > 0) {
-      items.add(_buildBannerTile(
-        icon: Icons.chat_bubble_outline,
-        iconColor: AppColors.navy,
-        badgeText: '$unreadChatMessagesCount',
-        title: unreadChatMessagesCount == 1
-            ? '1 neue Nachricht von deinem Trainer'
-            : '$unreadChatMessagesCount neue Nachrichten von deinem Trainer',
-        actionLabel: 'Chat',
-        onTap: onChatTap,
-      ),);
+      items.add(
+        _buildBannerTile(
+          isDark: isDark,
+          icon: Icons.chat_bubble_outline,
+          title: unreadChatMessagesCount == 1
+              ? '1 neue Nachricht von deinem Trainer'
+              : '$unreadChatMessagesCount neue Nachrichten von deinem Trainer',
+          actionLabel: 'Chat',
+          onTap: onChatTap,
+        ),
+      );
     }
 
     if (unmatchedActivitiesCount > 0) {
-      items.add(_buildBannerTile(
-        icon: Icons.link,
-        iconColor: AppColors.navy,
-        badgeText: '$unmatchedActivitiesCount',
-        title: 'Einheit noch keinem geplanten Workout zugeordnet',
-        actionLabel: 'Zuordnen',
-        onTap: onMatchTap,
-      ),);
+      items.add(
+        _buildBannerTile(
+          isDark: isDark,
+          icon: Icons.link,
+          title: 'Einheit noch keinem geplanten Workout zugeordnet',
+          actionLabel: 'Zuordnen',
+          onTap: onMatchTap,
+        ),
+      );
     }
 
     if (items.isEmpty) return const SizedBox.shrink();
 
     return Column(
       children: items
-          .map((w) =>
-              Padding(padding: const EdgeInsets.only(bottom: 10), child: w),)
+          .map(
+            (w) => Padding(padding: const EdgeInsets.only(bottom: 10), child: w),
+          )
           .toList(),
     );
   }
 
+  /// Baut eine ruhige, theme-konforme Aktionszeile ohne Volt-Fläche im Light Mode.
   Widget _buildBannerTile({
+    required bool isDark,
     required IconData icon,
-    required Color iconColor,
-    required String badgeText,
     required String title,
     required String actionLabel,
     VoidCallback? onTap,
   }) {
+    final bgColor = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final accentColor = AppColors.primaryAccent(isDark: isDark);
+    final onAccentColor = AppColors.onPrimaryAccent(isDark: isDark);
+    final textColor = AppColors.primaryText(isDark: isDark);
+
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.volt.withValues(alpha: 0.16),
+        color: bgColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.volt),
+        border: Border.all(color: borderColor),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
-          Icon(icon, color: iconColor, size: 20),
+          Icon(icon, color: accentColor, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               title,
-              style: AppTypography.body.copyWith(
-                fontWeight: FontWeight.bold,
+              style: AppTypography.bodySmall.copyWith(
+                fontWeight: FontWeight.w600,
                 fontSize: 13,
-                color: AppColors.navy,
+                color: textColor,
               ),
             ),
           ),
@@ -104,19 +124,20 @@ class HomeActionBanner extends StatelessWidget {
           ElevatedButton(
             onPressed: onTap,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.navy,
-              foregroundColor: AppColors.white,
+              backgroundColor: accentColor,
+              foregroundColor: onAccentColor,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),),
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             child: Text(
               actionLabel,
-              style: AppTypography.body.copyWith(
+              style: AppTypography.label.copyWith(
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
-                color: AppColors.white,
+                color: onAccentColor,
               ),
             ),
           ),

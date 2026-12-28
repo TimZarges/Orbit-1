@@ -1,3 +1,9 @@
+/// Datei-Header: `lib/features/home/widgets/race_countdown_card.dart`
+/// Zweck: Theme-konforme Saisonziel- und Wettkampf-Countdown-Karte (A-, B-, C-Rennen)
+/// ohne Drop-Shadow und ohne Volt-Fläche im Light Mode (`COLOR_SYSTEM_V1.md`).
+/// Architektur-Einordnung: Präsentationsschicht (`lib/features/home/widgets/`).
+library;
+
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
@@ -9,6 +15,7 @@ class RaceCountdownCard extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onTap;
 
+  /// Erstellt eine [RaceCountdownCard].
   const RaceCountdownCard({
     super.key,
     required this.raceGoal,
@@ -16,29 +23,33 @@ class RaceCountdownCard extends StatelessWidget {
     this.onTap,
   });
 
-  Color _getPriorityBgColor() {
+  /// Liefert die kontrastgeprüfte Hintergrundfarbe des Prioritäts-Badges.
+  Color _getPriorityBgColor({required bool isDark}) {
     switch (raceGoal.priority.toUpperCase()) {
       case 'A':
-        return AppColors.volt;
+        return AppColors.primaryAccent(isDark: isDark);
       case 'B':
-        return const Color(0xFF00D2FF); // Cyan
+        return isDark ? const Color(0xFF0284C7) : const Color(0xFF0369A1);
       case 'C':
       default:
-        return const Color(0xFFE2E8F0);
+        return AppColors.subtleSurface(isDark: isDark);
     }
   }
 
-  Color _getPriorityTextColor() {
+  /// Liefert die kontrastgeprüfte Textfarbe des Prioritäts-Badges.
+  Color _getPriorityTextColor({required bool isDark}) {
     switch (raceGoal.priority.toUpperCase()) {
       case 'A':
+        return AppColors.onPrimaryAccent(isDark: isDark);
       case 'B':
-        return AppColors.navy;
+        return Colors.white;
       case 'C':
       default:
-        return const Color(0xFF475569);
+        return AppColors.primaryText(isDark: isDark);
     }
   }
 
+  /// Liefert das passende Sportart-Icon für den Wettkampf.
   IconData _getSportIcon() {
     switch (raceGoal.sport.toUpperCase()) {
       case 'BIKE':
@@ -55,6 +66,16 @@ class RaceCountdownCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final subtleBg = AppColors.subtleSurface(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accentColor = AppColors.primaryAccent(isDark: isDark);
+    final priorityBg = _getPriorityBgColor(isDark: isDark);
+    final priorityText = _getPriorityTextColor(isDark: isDark);
+
     final days = raceGoal.daysRemaining;
     final isUpcoming = days >= 0;
 
@@ -64,19 +85,12 @@ class RaceCountdownCard extends StatelessWidget {
           'Wettkampf ${raceGoal.title}, Priorität ${raceGoal.priority}, am ${raceGoal.date}. ${raceGoal.formattedCountdown}',
       child: InkWell(
         onTap: onTap ?? onEdit,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
           decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.cardBorder),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            color: cardBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
           ),
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -91,33 +105,38 @@ class RaceCountdownCard extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: AppColors.techGrey,
-                          borderRadius: BorderRadius.circular(8),
+                          color: subtleBg,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(_getSportIcon(),
-                            size: 18, color: AppColors.navy,),
+                        child: Icon(
+                          _getSportIcon(),
+                          size: 18,
+                          color: accentColor,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         'Saisonziel',
-                        style: AppTypography.label
-                            .copyWith(color: Colors.grey.shade600),
+                        style:
+                            AppTypography.label.copyWith(color: secondaryText),
                       ),
                       const SizedBox(width: 8),
                       // Prioritäts-Badge
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2,),
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: _getPriorityBgColor(),
-                          borderRadius: BorderRadius.circular(6),
+                          color: priorityBg,
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           '${raceGoal.priority}-Rennen',
-                          style: TextStyle(
-                            fontSize: 10,
+                          style: AppTypography.label.copyWith(
+                            fontSize: 11.5,
                             fontWeight: FontWeight.bold,
-                            color: _getPriorityTextColor(),
+                            color: priorityText,
                           ),
                         ),
                       ),
@@ -125,8 +144,11 @@ class RaceCountdownCard extends StatelessWidget {
                   ),
                   if (onEdit != null)
                     IconButton(
-                      icon: const Icon(Icons.edit_outlined,
-                          size: 18, color: Colors.grey,),
+                      icon: Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                        color: secondaryText,
+                      ),
                       onPressed: onEdit,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
@@ -142,7 +164,7 @@ class RaceCountdownCard extends StatelessWidget {
                 style: AppTypography.headline.copyWith(
                   fontWeight: FontWeight.bold,
                   fontSize: 18,
-                  color: AppColors.navy,
+                  color: primaryText,
                 ),
               ),
               const SizedBox(height: 6),
@@ -151,47 +173,64 @@ class RaceCountdownCard extends StatelessWidget {
               if (raceGoal.distance != null ||
                   raceGoal.targetTime != null ||
                   raceGoal.targetPowerWatts != null) ...[
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (raceGoal.distance != null) ...[
                       Text(
                         raceGoal.distance!,
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.grey.shade600,
+                          color: secondaryText,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
                       if (raceGoal.targetTime != null ||
                           raceGoal.targetPowerWatts != null)
-                        Text(' • ',
-                            style: TextStyle(color: Colors.grey.shade400),),
+                        Text('•', style: TextStyle(color: secondaryText)),
                     ],
                     if (raceGoal.targetTime != null) ...[
-                      const Icon(Icons.timer_outlined,
-                          size: 14, color: AppColors.navy,),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Ziel: ${raceGoal.targetTime}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.navy,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.timer_outlined,
+                            size: 14,
+                            color: primaryText,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Ziel: ${raceGoal.targetTime}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: primaryText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                     if (raceGoal.targetPowerWatts != null) ...[
-                      const SizedBox(width: 6),
-                      const Icon(Icons.bolt_outlined,
-                          size: 14, color: AppColors.navy,),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${raceGoal.targetPowerWatts} W',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.navy,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.bolt_outlined,
+                            size: 14,
+                            color: AppColors.channelPowerFor(isDark: isDark),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${raceGoal.targetPowerWatts} W',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: primaryText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ],
@@ -207,16 +246,15 @@ class RaceCountdownCard extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: isUpcoming
-                          ? _getPriorityBgColor().withValues(alpha: 0.25)
-                          : Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(8),
+                          ? accentColor.withValues(alpha: 0.14)
+                          : subtleBg,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       raceGoal.formattedCountdown,
                       style: AppTypography.label.copyWith(
                         fontWeight: FontWeight.bold,
-                        color:
-                            isUpcoming ? AppColors.navy : Colors.grey.shade700,
+                        color: isUpcoming ? accentColor : secondaryText,
                         fontSize: 12,
                       ),
                     ),
@@ -224,8 +262,7 @@ class RaceCountdownCard extends StatelessWidget {
                   const Spacer(),
                   Text(
                     raceGoal.date,
-                    style: AppTypography.label
-                        .copyWith(color: Colors.grey.shade500),
+                    style: AppTypography.label.copyWith(color: secondaryText),
                   ),
                 ],
               ),

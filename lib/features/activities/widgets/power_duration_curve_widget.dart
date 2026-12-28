@@ -22,6 +22,17 @@ class PowerDurationCurveWidget extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final powerColor = AppColors.channelPowerFor(isDark: isDark);
+    final accentColor = AppColors.primaryAccent(isDark: isDark);
+    final onAccentColor = AppColors.onPrimaryAccent(isDark: isDark);
+    final seasonColor =
+        isDark ? const Color(0xFF22D3EE) : const Color(0xFF0284C7);
+
     final maxWatt = curve.points
         .map((p) =>
             [p.activityWatts, p.seasonBestWatts ?? 0, p.allTimeBestWatts ?? 0],)
@@ -30,9 +41,9 @@ class PowerDurationCurveWidget extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: cardBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF334155)),
+        border: Border.all(color: borderColor),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -45,14 +56,12 @@ class PowerDurationCurveWidget extends StatelessWidget {
               Expanded(
                 child: Row(
                   children: [
-                    const Icon(Icons.show_chart,
-                        color: Color(0xFFF6C453), size: 20,),
+                    Icon(Icons.show_chart, color: powerColor, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Power-Duration-Kurve (MMP)',
-                        style:
-                            AppTypography.title.copyWith(color: Colors.white),
+                        style: AppTypography.title.copyWith(color: primaryText),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -65,20 +74,18 @@ class PowerDurationCurveWidget extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: AppColors
-                        .accentVolt, // Volt-Regel: Volt-Fläche mit Navy-Text
-                    borderRadius: BorderRadius.circular(16),
+                    color: accentColor,
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.emoji_events,
-                          size: 14, color: AppColors.navy,),
+                      Icon(Icons.emoji_events, size: 14, color: onAccentColor),
                       const SizedBox(width: 4),
                       Text(
                         '${curve.prCount}x PR',
                         style: AppTypography.label.copyWith(
-                          color: AppColors.navy,
+                          color: onAccentColor,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -92,11 +99,11 @@ class PowerDurationCurveWidget extends StatelessWidget {
           // Legende
           Row(
             children: [
-              _buildLegend(const Color(0xFFF6C453), 'Diese Aktivität'),
+              _buildLegend(powerColor, 'Diese Aktivität', secondaryText),
               const SizedBox(width: 16),
-              _buildLegend(const Color(0xFF22D3EE), 'Saison-Best'),
+              _buildLegend(seasonColor, 'Saison-Best', secondaryText),
               const SizedBox(width: 16),
-              _buildLegend(const Color(0xFF94A3B8), 'Allzeit-Best'),
+              _buildLegend(secondaryText, 'Allzeit-Best', secondaryText),
             ],
           ),
           const SizedBox(height: 16),
@@ -111,6 +118,9 @@ class PowerDurationCurveWidget extends StatelessWidget {
                   painter: _PowerDurationPainter(
                     curve: curve,
                     maxWatt: maxWatt > 0 ? maxWatt * 1.15 : 500.0,
+                    powerColor: powerColor,
+                    seasonColor: seasonColor,
+                    axisColor: secondaryText,
                   ),
                 );
               },
@@ -128,14 +138,13 @@ class PowerDurationCurveWidget extends StatelessWidget {
                 children: [
                   Text(
                     p.formattedDuration,
-                    style: AppTypography.label
-                        .copyWith(color: Colors.grey.shade400),
+                    style: AppTypography.label.copyWith(color: secondaryText),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '${p.activityWatts.round()} W',
                     style: AppTypography.title.copyWith(
-                      color: const Color(0xFFF6C453),
+                      color: powerColor,
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
                     ),
@@ -144,17 +153,19 @@ class PowerDurationCurveWidget extends StatelessWidget {
                     Container(
                       margin: const EdgeInsets.only(top: 2),
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 4, vertical: 1,),
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
-                        color: AppColors.accentVolt,
-                        borderRadius: BorderRadius.circular(4),
+                        color: accentColor,
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         'PR',
                         style: AppTypography.label.copyWith(
-                          color: AppColors.navy,
+                          color: onAccentColor,
                           fontWeight: FontWeight.bold,
-                          fontSize: 9,
+                          fontSize: 11.5,
                         ),
                       ),
                     ),
@@ -167,17 +178,17 @@ class PowerDurationCurveWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildLegend(Color color, String label) {
+  Widget _buildLegend(Color color, String label, Color textColor) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),),
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
         const SizedBox(width: 6),
-        Text(label,
-            style: TextStyle(color: Colors.grey.shade400, fontSize: 11),),
+        Text(label, style: TextStyle(color: textColor, fontSize: 11.5)),
       ],
     );
   }
@@ -186,8 +197,17 @@ class PowerDurationCurveWidget extends StatelessWidget {
 class _PowerDurationPainter extends CustomPainter {
   final PowerDurationCurve curve;
   final double maxWatt;
+  final Color powerColor;
+  final Color seasonColor;
+  final Color axisColor;
 
-  _PowerDurationPainter({required this.curve, required this.maxWatt});
+  _PowerDurationPainter({
+    required this.curve,
+    required this.maxWatt,
+    required this.powerColor,
+    required this.seasonColor,
+    required this.axisColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -212,16 +232,16 @@ class _PowerDurationPainter extends CustomPainter {
 
     // 1. Allzeit-Linie
     _drawPath(canvas, points, toX, toY, (p) => p.allTimeBestWatts,
-        const Color(0xFF94A3B8), 1.0,
+        axisColor, 1.0,
         isDashed: true,);
 
     // 2. Saison-Linie
     _drawPath(canvas, points, toX, toY, (p) => p.seasonBestWatts,
-        const Color(0xFF22D3EE), 1.5,);
+        seasonColor, 1.5,);
 
     // 3. Aktivitäts-Linie
     _drawPath(canvas, points, toX, toY, (p) => p.activityWatts,
-        const Color(0xFFF6C453), 2.5,);
+        powerColor, 2.5,);
 
     // X-Achsen-Labels
     final labelPainter = TextPainter(textDirection: TextDirection.ltr);
@@ -231,7 +251,7 @@ class _PowerDurationPainter extends CustomPainter {
       final x = toX(sec);
       labelPainter.text = TextSpan(
         text: _formatShortSec(sec),
-        style: TextStyle(color: Colors.grey.shade500, fontSize: 9),
+        style: TextStyle(color: axisColor, fontSize: 11.5),
       );
       labelPainter.layout();
       labelPainter.paint(canvas, Offset(x - (labelPainter.width / 2), h + 4));

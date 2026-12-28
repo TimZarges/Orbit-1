@@ -322,7 +322,28 @@ class AppColors {
   static const Color zone7 = z7Dark;
 
   // Telemetrie-Kanäle (V2 Analyse-Cockpit)
-  static const Color channelPower = Color(0xFFF6C453);
+  /// Leistungs-Kanal im Light Mode (`#A15C00`, Kontrast 5,19:1 auf `#FFFFFF`, WCAG AA).
+  static const Color channelPowerLight = Color(0xFFA15C00);
+
+  /// Leistungs-Kanal im Dark Mode (`#F6C453`, kontrastreich auf `#0B0E14` / `#141923`).
+  static const Color channelPowerDark = Color(0xFFF6C453);
+
+  /// Liefert die kontrastgeprüfte Leistungs-Kanalfarbe für Light (`#A15C00`) bzw. Dark (`#F6C453`).
+  static Color channelPowerFor({required bool isDark}) =>
+      isDark ? channelPowerDark : channelPowerLight;
+
+  /// Liefert die kontrastgeprüfte Vordergrundfarbe auf [primaryAccent] (Light: Weiß, Dark: Navy).
+  static Color onPrimaryAccent({required bool isDark}) =>
+      isDark ? navy : lightCardSurface;
+
+  /// Liefert die kontrastgeprüfte Warnfarbe für Light (`#B45309`) bzw. Dark (`#F59E0B`).
+  static Color warningFor({required bool isDark}) =>
+      isDark ? warningDark : warningLight;
+
+  @Deprecated(
+    'Nutze AppColors.channelPowerFor(isDark: isDark) für WCAG-AA-Kontrast in Light & Dark.',
+  )
+  static const Color channelPower = channelPowerDark;
   static const Color channelHeartRate = Color(0xFFFF6B6B);
   static const Color channelPace = Color(0xFF38BDF8);
   static const Color channelSwimPace = Color(0xFF818CF8);

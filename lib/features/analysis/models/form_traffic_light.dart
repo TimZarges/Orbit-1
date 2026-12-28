@@ -143,23 +143,26 @@ class FormTrafficLight {
     return 'Based on $daysOfHistory days of training';
   }
 
-  /// Leitfarbe des Zustands gemäß Design-System.
-  Color get statusColor {
+  /// Kontrastgeprüfte Leitfarbe des Zustands für Light- oder Dark-Mode
+  /// gemäß `docs/design/COLOR_SYSTEM_V1.md` (kein Volt im Light Mode).
+  Color statusColorFor({required bool isDark}) {
     switch (status) {
       case FormStatus.veryTired:
-        return const Color(
-            0xFFDD6B20,); // Warmes Amber/Orange (neutral statt Alarm-Rot)
+        return AppColors.warningFor(isDark: isDark);
       case FormStatus.wellLoaded:
-        return AppColors.volt; // Performance Volt / Grün
+        return isDark ? AppColors.volt : AppColors.successLight;
       case FormStatus.balanced:
-        return AppColors.navy; // Neutrales Navy
+        return isDark ? AppColors.darkTextPrimary : AppColors.navy;
       case FormStatus.fresh:
-        return const Color(0xFF0EA5E9); // Cyan / Frisch
+        return isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
       case FormStatus.lowBaseline:
       case FormStatus.insufficientData:
-        return const Color(0xFF94A3B8); // Neutral Slate
+        return AppColors.secondaryText(isDark: isDark);
     }
   }
+
+  /// Abwärtskompatible Leitfarbe (Light-Mode-sicher ohne Volt auf Hell).
+  Color get statusColor => statusColorFor(isDark: false);
 
   /// Icon für den Zustand.
   IconData get icon {

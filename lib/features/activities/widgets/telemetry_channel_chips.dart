@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 
 /// Die auswählbaren Telemetrie-Kanäle im Analyse-Cockpit.
@@ -51,25 +52,34 @@ extension TelemetryChannelX on TelemetryChannel {
     }
   }
 
-  /// Exakte Telemetrie-Kanalfarben gemäß docs/DESIGN.md §3.2 (auf #0F172A kontrastreich).
-  Color get color {
+  /// Liefert die kontrastgeprüfte Telemetrie-Kanalfarbe für Light- oder Dark-Mode.
+  Color colorFor({required bool isDark}) {
     switch (this) {
       case TelemetryChannel.power:
-        return const Color(0xFFF6C453); // Leistung (Gelb/Gold)
+        return AppColors.channelPowerFor(isDark: isDark);
       case TelemetryChannel.wBal:
         return const Color(0xFFF43F5E); // W'bal (Rose / Dynamischer Tank)
       case TelemetryChannel.heartRate:
         return const Color(0xFFFF6B6B); // Herzfrequenz (Helles Korallenrot)
       case TelemetryChannel.speed:
-        return const Color(0xFF22D3EE); // Pace / Speed (Cyan)
+        return isDark
+            ? const Color(0xFF22D3EE)
+            : const Color(0xFF0284C7); // Pace / Speed (Cyan)
       case TelemetryChannel.cadence:
-        return const Color(0xFF4ADE80); // Kadenz (Hellgrün)
+        return isDark
+            ? const Color(0xFF4ADE80)
+            : const Color(0xFF059669); // Kadenz (Grün)
       case TelemetryChannel.altitude:
-        return const Color(0xFF94A3B8); // Höhe (Backdrop Slate)
+        return const Color(0xFF64748B); // Höhe (Slate)
       case TelemetryChannel.temperature:
-        return const Color(0xFFFB923C); // Temperatur (Orange)
+        return isDark
+            ? const Color(0xFFFB923C)
+            : const Color(0xFFC2410C); // Temperatur (Orange)
     }
   }
+
+  /// Abwärtskompatible Kanalfarbe (Dark-Mode-Standard).
+  Color get color => colorFor(isDark: true);
 
   IconData get icon {
     switch (this) {
@@ -106,6 +116,7 @@ class TelemetryChannelChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -113,7 +124,7 @@ class TelemetryChannelChips extends StatelessWidget {
             .where(availableChannels.contains)
             .map((channel) {
           final isActive = activeChannels.contains(channel);
-          final color = channel.color;
+          final color = channel.colorFor(isDark: isDark);
 
           return Padding(
             padding: const EdgeInsets.only(right: 8.0),

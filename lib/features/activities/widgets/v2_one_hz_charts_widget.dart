@@ -175,15 +175,15 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
     }
   }
 
-  /// Liefert die zugehörige Telemetrie-Kanalfarbe.
-  Color _channelColor(V2ChartChannel channel) {
+  /// Liefert die zugehörige, kontrastgeprüfte Telemetrie-Kanalfarbe für Light & Dark.
+  Color _channelColor(V2ChartChannel channel, {required bool isDark}) {
     switch (channel) {
       case V2ChartChannel.heartRate:
         return AppColors.channelHeartRate;
       case V2ChartChannel.paceGap:
         return _isSwim ? AppColors.channelSwimPace : AppColors.channelPace;
       case V2ChartChannel.power:
-        return AppColors.channelPower;
+        return AppColors.channelPowerFor(isDark: isDark);
       case V2ChartChannel.altitude:
         return AppColors.channelAltitude;
       case V2ChartChannel.cadence:
@@ -301,7 +301,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
 
     final primarySpots = _cachedPrimarySpots;
     final gapSpots = _cachedGapSpots;
-    final lineColor = _channelColor(_selectedChannel);
+    final lineColor = _channelColor(_selectedChannel, isDark: isDark);
     final unit = _channelUnit(_selectedChannel);
 
     return Container(

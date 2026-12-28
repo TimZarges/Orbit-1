@@ -143,7 +143,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
       case TelemetryMapColorMode.powerZone:
         final p = pt.power;
         if (p == null || p <= 0 || widget.ftpWatts <= 0) {
-          return AppColors.channelPower;
+          return AppColors.channelPowerFor(isDark: true);
         }
         final pct = p / widget.ftpWatts;
         if (pct < 0.55) return AppColors.zoneColor(1);
