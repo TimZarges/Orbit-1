@@ -9,6 +9,7 @@ library;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/contact_config.dart';
@@ -202,31 +203,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Center(
-                    child: Container(
-                      width: 88,
-                      height: 88,
-                      decoration: BoxDecoration(
-                        color:
-                            isDark ? AppColors.anthraciteCard : AppColors.navy,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: AppColors.volt, width: 2),
-                      ),
-                      child: Center(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Image.asset(
-                            'assets/images/logo.png',
-                            width: 60,
-                            height: 60,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const Icon(
-                              Icons.bolt,
-                              size: 42,
-                              color: AppColors.volt,
-                            ),
-                          ),
-                        ),
-                      ),
+                    // Option-A+-Farbgesetz: Im Dark Mode freigestellte Volt+Weiß-Bildmarke,
+                    // im Light Mode zwingend im #001F47-Navy-Badge ohne Volt auf Hell.
+                    child: SvgPicture.asset(
+                      isDark
+                          ? 'assets/brand/orbit-mark-dark-volt.svg'
+                          : 'assets/brand/orbit-mark-badge-light.svg',
+                      width: 84,
+                      height: 84,
+                      semanticsLabel: 'ORBIT Logo',
                     ),
                   ),
                   const SizedBox(height: 18),
