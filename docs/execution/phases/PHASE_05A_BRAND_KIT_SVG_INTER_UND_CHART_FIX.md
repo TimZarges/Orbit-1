@@ -42,11 +42,11 @@
 - **Commit:** `fix(ui): bundle local inter font and fix workout profile chart artifacts`
 
 ## Verifikation (Definition of Done)
-- [ ] `flutter analyze` (`0/0/0`) + `flutter test` grün.
-- [ ] `flutter build web` grün; `Inter` in `FontManifest.json` verifiziert; `logo.png`-Referenzen im produktiven Code = `0`.
-- [ ] Android-Build-Sanity-Check (`flutter build apk --debug` falls Android SDK lokal vorhanden, sonst Ressourcen-XML-Validierung).
-- [ ] Tag setzen: `git tag phase-a5a-brand-done`.
-- [ ] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
+- [x] `flutter analyze` (`0/0/0`) + `flutter test` grün.
+- [x] `flutter build web` grün; `Inter` in `FontManifest.json` verifiziert; `logo.png`-Referenzen im produktiven Code = `0`.
+- [x] Android-Build-Sanity-Check (`flutter build apk --debug` falls Android SDK lokal vorhanden, sonst Ressourcen-XML-Validierung).
+- [x] Tag setzen: `git tag phase-a5a-brand-done`.
+- [x] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
 
 ## Abschluss & STOP
 Gib den Pflicht-Abschlussbericht aus (inkl. Liste für meinen visuellen Schnellcheck von Logo, Icons, `Inter` & `WorkoutProfileChart` in Light & Dark) und **stoppe**. Warte auf meine Freigabe für `PHASE_05B_UI_UX_P0_KONTRAST_TOKENS_UND_TONALITAET.md`.
