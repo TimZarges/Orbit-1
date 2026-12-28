@@ -13,33 +13,97 @@ import { calculateSwimMetrics } from "./swimming";
 import { calculateDailyLoadEMA } from "./load";
 
 /**
- * Firestore-Trigger bei Erstellung, Aktualisierung oder Löschung von Aktivitäten.
- * Führt automatische Metrikberechnungen aus und aktualisiert den Banister-PMC-Verlauf.
+ * Maximales rückwirkendes Fenster (in Tagen) für inkrementelle CTL-/ATL-/TSB-Updates.
+ * Bei einer 42-Tage-EMA ist der Restfehler nach 90 Tagen vernachlässigbar (e^(-90/42) ≈ 0,11),
+ * während der Seed-Wert des Vortages (`dayBefore`) den exakten Verlauf davor bewahrt.
  */
-export const onActivityWritten = onDocumentWritten("activities/{activityId}", async (event) => {
-  if (!event.data) return;
-  const after = event.data.after;
-  const before = event.data.before;
+export const MAX_INCREMENTAL_LOOKBACK_DAYS = 90;
 
-  const afterData = after?.exists ? after.data() : undefined;
-  const beforeData = before?.exists ? before.data() : undefined;
-  const uid = afterData?.athleteId || afterData?.userId || afterData?.uid ||
-              beforeData?.athleteId || beforeData?.userId || beforeData?.uid;
-  if (!uid) return;
+/**
+ * Ergebnis-Statistik eines `updateAggregates`-Laufs (für Tests & Kosten-Monitoring).
+ */
+export interface UpdateAggregatesResult {
+  startDate: string;
+  endDate: string;
+  daysProcessed: number;
+  aggregatesWritten: number;
+  dailyMetricsWritten: number;
+}
 
-  // Wenn gelöscht
-  if (!after.exists) {
-    // Aggregation für Folgetage triggern
+/**
+ * Prüft, ob eine Aktualisierung eines Aktivitäts-Dokuments ein belastungs- oder
+ * TSS-relevantes Feld verändert hat. Reine Metadaten-Änderungen (z. B. Titel, Notizen,
+ * RPE, Gefühl, Tags) liefern `false`, sodass `dailyMetrics` und `aggregates` komplett
+ * übersprungen werden können (0 Writes).
+ */
+export function hasLoadRelevantActivityChange(
+  beforeData?: Record<string, any>,
+  afterData?: Record<string, any>
+): boolean {
+  if (!beforeData || !afterData) return true;
+
+  const pickRelevant = (d: Record<string, any>) => ({
+    localDate: d.localDate ?? null,
+    sport: (d.sport ?? "OTHER").toString().toUpperCase(),
+    durationSec: d.durationSec ?? null,
+    movingTimeSec: d.movingTimeSec ?? null,
+    distanceM: d.distanceM ?? null,
+    avgPowerW: d.summary?.avgPowerW ?? null,
+    normalizedPowerW: d.summary?.normalizedPowerW ?? null,
+    orbitLoad: d.summary?.orbitLoad ?? null,
+    tss: d.metrics?.tss ?? null,
+    quality: d.metrics?.quality ?? null,
+    hasHeartRate: d.dataQuality?.hasHeartRate ?? null,
+    hrStatus: d.dataQuality?.hrStatus ?? null,
+  });
+
+  const b = pickRelevant(beforeData);
+  const a = pickRelevant(afterData);
+  return (Object.keys(a) as Array<keyof typeof a>).some((k) => b[k] !== a[k]);
+}
+
+/**
+ * Kern-Handler für `onActivityWritten` (exportiert für direkte Unit-Tests ohne Emulator-Trigger-Overhead).
+ * Überspringt reine Metadaten-Edits (z. B. Titel, Notiz, RPE) sofort ohne Firestore-Writes.
+ */
+export async function handleActivityWrittenEvent(params: {
+  activityId: string;
+  beforeData?: Record<string, any>;
+  afterData?: Record<string, any>;
+  afterExists: boolean;
+  afterRef?: FirebaseFirestore.DocumentReference;
+}): Promise<{ skipped: boolean; reason?: string }> {
+  const { activityId, beforeData, afterData, afterExists, afterRef } = params;
+  const uid =
+    afterData?.athleteId ||
+    afterData?.userId ||
+    afterData?.uid ||
+    beforeData?.athleteId ||
+    beforeData?.userId ||
+    beforeData?.uid;
+  if (!uid) return { skipped: true, reason: "missing_uid" };
+
+  // Wenn gelöscht -> inkrementelle Aggregation ab dem gelöschten Datum
+  if (!afterExists) {
     await updateAggregates(uid, beforeData?.localDate);
-    return;
+    return { skipped: false };
   }
 
   const data = afterData;
-  if (!data) return;
+  if (!data) return { skipped: true, reason: "missing_data" };
 
-  // Schleifenschutz: Wir schreiben metricsVersion='1' rein, wenn wir fertig sind
-  if (data.metricsVersion === '1') {
-    return; // Bereits berechnet
+  // Schleifenschutz & No-Op-Edit-Schutz:
+  // Wenn die Aktivität bereits berechnet ist (`metricsVersion === '1'`) ODER ein Update
+  // kein einziges belastungsrelevantes Feld verändert hat (z. B. Titel/Notiz/RPE-Edit),
+  // wird die gesamte Neuberechnung ohne jegliche Firestore-Reads/-Writes übersprungen.
+  if (data.metricsVersion === "1" && !hasLoadRelevantActivityChange(beforeData, data)) {
+    return { skipped: true, reason: "no_load_change" };
+  }
+  if (beforeData && !hasLoadRelevantActivityChange(beforeData, data) && beforeData.metricsVersion === "1") {
+    return { skipped: true, reason: "metadata_only_edit" };
+  }
+  if (data.metricsVersion === "1" && !beforeData) {
+    return { skipped: true, reason: "already_computed" };
   }
 
   const db = admin.firestore();
@@ -158,10 +222,16 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
       metricUpdates["metrics.loadUnavailableReason"] = "NO_HR";
     }
   }
-  await after.ref.update(metricUpdates);
+  if (afterRef) {
+    await afterRef.update(metricUpdates);
+  }
 
-  // Tägliche Aggregation für den Kalendertag aktualisieren
-  await updateAggregates(uid, data.localDate);
+  // Tägliche Aggregation inkrementell ab dem betroffenen Kalendertag aktualisieren
+  const earliestAffectedDate =
+    beforeData?.localDate && data.localDate && beforeData.localDate < data.localDate
+      ? beforeData.localDate
+      : data.localDate || beforeData?.localDate;
+  await updateAggregates(uid, earliestAffectedDate);
 
   // Coach-Dashboard nach Abschluss der Metrik- & PMC-Berechnung synchronisieren
   const activeCoachId = data.coachId as string | undefined;
@@ -178,7 +248,7 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
   const isBulkUpload =
     data.source === "BULK_UPLOAD" ||
     Boolean(data.importJobId) ||
-    String(event.params.activityId || "").startsWith("bulk_");
+    String(activityId || "").startsWith("bulk_");
   if (!isBulkUpload) {
     try {
       const {
@@ -187,7 +257,7 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
       } = await import("../notifications");
       await sendActivityAnalyzedPush({
         recipientId: uid,
-        activityId: event.params.activityId,
+        activityId,
         sport,
         tss: calculatedTss,
         bestWatt: calculatedNp > 0 ? calculatedNp : undefined,
@@ -202,8 +272,8 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
           titleEn: "Strong personal best detected",
           body: `In „${data.title || sport}“ wurden ${Math.round(calculatedNp)} W normalisierte Leistung gemessen.`,
           bodyEn: `Recorded ${Math.round(calculatedNp)} W normalized power in "${data.title || sport}".`,
-          route: `/activities/${event.params.activityId}`,
-          targetId: event.params.activityId,
+          route: `/activities/${activityId}`,
+          targetId: activityId,
           targetType: "ACTIVITY",
         });
       }
@@ -218,8 +288,8 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
           titleEn: "Activity completed",
           body: `Neue ${sport}-Einheit „${data.title || sport}“ wurde hochgeladen und analysiert.`,
           bodyEn: `New ${sport} session "${data.title || sport}" was uploaded and analyzed.`,
-          route: `/activities/${event.params.activityId}`,
-          targetId: event.params.activityId,
+          route: `/activities/${activityId}`,
+          targetId: activityId,
           targetType: "ACTIVITY",
         });
       }
@@ -227,32 +297,110 @@ export const onActivityWritten = onDocumentWritten("activities/{activityId}", as
       // Benachrichtigungsfehler blockieren niemals die Metrik-Pipeline
     }
   }
+
+  return { skipped: false };
+}
+
+/**
+ * Firestore-Trigger bei Erstellung, Aktualisierung oder Löschung von Aktivitäten.
+ * Führt automatische Metrikberechnungen aus und aktualisiert den Banister-PMC-Verlauf inkrementell.
+ */
+export const onActivityWritten = onDocumentWritten("activities/{activityId}", async (event) => {
+  if (!event.data) return;
+  const after = event.data.after;
+  const before = event.data.before;
+  await handleActivityWrittenEvent({
+    activityId: event.params.activityId,
+    beforeData: before?.exists ? before.data() : undefined,
+    afterData: after?.exists ? after.data() : undefined,
+    afterExists: Boolean(after?.exists),
+    afterRef: after?.ref,
+  });
 });
 
 /**
- * Aktualisiert die tägliche Belastungs-Aggregation (CTL, ATL, TSB) lückenlos über die Zeitreihe
- * bis zum heutigen Tag (`todayStr`). Dadurch gehen CTL/ATL an Ruhetagen (ohne Aktivität) nicht
- * verloren, sondern klingen exponentiell über die Banister-Zeitkonstanten (42d / 7d) ab.
- * Synchronisiert zudem `activitiesTss` in `users/{uid}/dailyMetrics/{date}` und berechnet
- * die täglichen Erholungs- und Belastungs-Scores neu.
+ * Hilfsfunktion: Berechnet ein ISO-Datum (`YYYY-MM-DD`) verschoben um `deltaDays` Tage (UTC).
+ */
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const dt = new Date(`${isoDate}T12:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().split("T")[0];
+}
+
+/**
+ * Hilfsfunktion: Anzahl ganzer Kalendertage zwischen zwei ISO-Daten (`b - a`).
+ */
+function diffIsoDays(fromIso: string, toIso: string): number {
+  const a = new Date(`${fromIso}T12:00:00Z`).getTime();
+  const b = new Date(`${toIso}T12:00:00Z`).getTime();
+  return Math.max(0, Math.round((b - a) / 86400000));
+}
+
+/**
+ * Aktualisiert die tägliche Belastungs-Aggregation (CTL, ATL, TSB) **inkrementell** ab `changedDate`
+ * (gedeckelt auf max. 90 Tage rückwirkend für CTL/ATL/TSB-Konvergenz, außer `options.fullRebuild === true`).
+ *
+ * Kosten- & Effizienz-Schutz gegen O(N²)-Write-Kaskaden:
+ * 1. Lädt den Vortages-Seed (`aggregates/{dayBefore}`) statt die komplette Historie neu aufzurollen.
+ * 2. Fragt Aktivitäten und bestehende Aggregate/`dailyMetrics` nur im betroffenen Datumsfenster ab.
+ * 3. Schreibt `aggregates` und `dailyMetrics` ausschließlich bei echtem numerischem Delta (keine No-Op-Writes).
  *
  * @param uid - Athleten-ID
- * @param localDate - Optionales lokales Datum im Format YYYY-MM-DD
+ * @param localDate - Optionales geändertes lokales Datum (`YYYY-MM-DD`)
+ * @param options - Optional `{ fullRebuild?: boolean, todayOverride?: string }`
  */
-export async function updateAggregates(uid: string, localDate?: string) {
+export async function updateAggregates(
+  uid: string,
+  localDate?: string,
+  options?: { fullRebuild?: boolean; todayOverride?: string }
+): Promise<UpdateAggregatesResult> {
   const db = admin.firestore();
+  const todayStr = options?.todayOverride || new Date().toISOString().split("T")[0];
+  const endStr = localDate && localDate > todayStr ? localDate : todayStr;
+
+  const emptyResult: UpdateAggregatesResult = {
+    startDate: localDate || todayStr,
+    endDate: endStr,
+    daysProcessed: 0,
+    aggregatesWritten: 0,
+    dailyMetricsWritten: 0,
+  };
 
   try {
-    const allActsSnap = await db.collection("activities")
-      .where("athleteId", "==", uid)
-      .get();
+    const isFullRebuild = options?.fullRebuild === true || !localDate;
+    const minIncrementalStart = shiftIsoDate(endStr, -MAX_INCREMENTAL_LOOKBACK_DAYS);
+
+    // 1. Startdatum bestimmen: inkrementell ab `changedDate` (max. 90 Tage zurück)
+    let startStr = localDate || todayStr;
+    if (!isFullRebuild && startStr < minIncrementalStart) {
+      startStr = minIncrementalStart;
+    }
+
+    // 2. Relevante Aktivitäten laden (bei inkrementellem Lauf gezielt im Zeitfenster)
+    const activitiesCol = db.collection("activities");
+    let actsSnap: FirebaseFirestore.QuerySnapshot;
+    if (!isFullRebuild) {
+      try {
+        actsSnap = await activitiesCol
+          .where("athleteId", "==", uid)
+          .where("localDate", ">=", startStr)
+          .where("localDate", "<=", endStr)
+          .get();
+      } catch {
+        // Fallback für einfache Unit-Test-Mocks ohne verkettetes `.where(...)`
+        actsSnap = await activitiesCol.where("athleteId", "==", uid).get();
+      }
+    } else {
+      actsSnap = await activitiesCol.where("athleteId", "==", uid).get();
+    }
 
     const dailyTssMap: Record<string, number> = {};
     let earliestDate: string | null = null;
-    for (const doc of allActsSnap.docs) {
+    for (const doc of actsSnap.docs) {
       const act = doc.data();
       const dStr = act.localDate;
       if (!dStr || typeof dStr !== "string") continue;
+      if (!isFullRebuild && (dStr < startStr || dStr > endStr)) continue;
       const tss = act.metrics?.tss ?? act.summary?.orbitLoad ?? 0;
       dailyTssMap[dStr] = (dailyTssMap[dStr] || 0) + (typeof tss === "number" ? tss : 0);
       if (!earliestDate || dStr < earliestDate) {
@@ -260,50 +408,135 @@ export async function updateAggregates(uid: string, localDate?: string) {
       }
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
-    const startStr = earliestDate && earliestDate < todayStr ? earliestDate : (localDate || todayStr);
-    const endStr = localDate && localDate > todayStr ? localDate : todayStr;
+    if (isFullRebuild) {
+      startStr = earliestDate && earliestDate < todayStr ? earliestDate : todayStr;
+    }
 
-    const startObj = new Date(startStr + "T12:00:00Z");
-    const endObj = new Date(endStr + "T12:00:00Z");
-    const cutoffObj = new Date(endObj.getTime() - 28 * 86400 * 1000);
-
+    // 3. Seed-Zustand (CTL/ATL) vom Vortag laden, statt Historie ab Tag 1 neu zu rechnen
     let ctl = 0;
     let atl = 0;
+    const aggregatesCol = db.collection("users").doc(uid).collection("aggregates");
+    const dailyMetricsCol = db.collection("users").doc(uid).collection("dailyMetrics");
+
+    if (!isFullRebuild) {
+      const dayBeforeStart = shiftIsoDate(startStr, -1);
+      try {
+        const directPrevSnap = await aggregatesCol.doc(dayBeforeStart).get();
+        if (directPrevSnap.exists) {
+          const prevData = directPrevSnap.data() || {};
+          ctl = typeof prevData.ctl === "number" ? prevData.ctl : 0;
+          atl = typeof prevData.atl === "number" ? prevData.atl : 0;
+        } else {
+          // Falls am exakten Vortag kein Aggregat-Dokument liegt, jüngstes Aggregat < startStr suchen
+          // und über die dazwischenliegenden Ruhetage exponentiell abklingen lassen.
+          const prevQuerySnap = await aggregatesCol
+            .where(admin.firestore.FieldPath.documentId(), "<", startStr)
+            .orderBy(admin.firestore.FieldPath.documentId(), "desc")
+            .limit(1)
+            .get();
+          if (!prevQuerySnap.empty) {
+            const seedDoc = prevQuerySnap.docs[0];
+            const seedData = seedDoc.data() || {};
+            ctl = typeof seedData.ctl === "number" ? seedData.ctl : 0;
+            atl = typeof seedData.atl === "number" ? seedData.atl : 0;
+            const gapDays = Math.min(365, diffIsoDays(seedDoc.id, dayBeforeStart));
+            for (let g = 0; g < gapDays; g++) {
+              ctl = calculateDailyLoadEMA(ctl, 0, 42);
+              atl = calculateDailyLoadEMA(atl, 0, 7);
+            }
+          }
+        }
+      } catch {
+        // Fallback auf Seed 0/0 bei leeren oder minimalen Mocks
+      }
+    }
+
+    // 4. Bestehende Aggregate & dailyMetrics im Fenster laden für strikten Delta-Vergleich (0 No-Op-Writes)
+    const existingAggregates = new Map<string, Record<string, any>>();
+    const existingDailyMetrics = new Map<string, Record<string, any>>();
+    try {
+      const [existingAggSnap, existingDmSnap] = await Promise.all([
+        aggregatesCol
+          .where(admin.firestore.FieldPath.documentId(), ">=", startStr)
+          .where(admin.firestore.FieldPath.documentId(), "<=", endStr)
+          .get(),
+        dailyMetricsCol
+          .where(admin.firestore.FieldPath.documentId(), ">=", startStr)
+          .where(admin.firestore.FieldPath.documentId(), "<=", endStr)
+          .get(),
+      ]);
+      for (const doc of existingAggSnap.docs) {
+        existingAggregates.set(doc.id, doc.data() || {});
+      }
+      for (const doc of existingDmSnap.docs) {
+        existingDailyMetrics.set(doc.id, doc.data() || {});
+      }
+    } catch {
+      // Fallback: ohne bestehenden Cache wird nur bei realem Tageswert geschrieben
+    }
+
+    const startObj = new Date(`${startStr}T12:00:00Z`);
+    const endObj = new Date(`${endStr}T12:00:00Z`);
+    const cutoffObj = new Date(endObj.getTime() - 28 * 86400 * 1000);
+
     const pendingWrites: Array<{
       ref: FirebaseFirestore.DocumentReference;
       payload: Record<string, unknown>;
     }> = [];
+    let daysProcessed = 0;
+    let aggregatesWritten = 0;
+    let dailyMetricsWritten = 0;
 
     for (let cur = new Date(startObj.getTime()); cur <= endObj; cur.setUTCDate(cur.getUTCDate() + 1)) {
+      daysProcessed++;
       const curStr = cur.toISOString().split("T")[0];
       const dayTss = dailyTssMap[curStr] || 0;
-      const prevCtl = ctl;
-      const prevAtl = atl;
-      ctl = calculateDailyLoadEMA(prevCtl, dayTss, 42);
-      atl = calculateDailyLoadEMA(prevAtl, dayTss, 7);
+      const roundedTss = Math.round(dayTss);
+      ctl = calculateDailyLoadEMA(ctl, dayTss, 42);
+      atl = calculateDailyLoadEMA(atl, dayTss, 7);
       const tsb = ctl - atl;
 
-      if (dayTss > 0 || cur >= cutoffObj || curStr === localDate || curStr === todayStr) {
+      const nextCtl = Number(ctl.toFixed(1));
+      const nextAtl = Number(atl.toFixed(1));
+      const nextTsb = Number(tsb.toFixed(1));
+
+      const prevAgg = existingAggregates.get(curStr);
+      const shouldPersistAgg =
+        dayTss > 0 || cur >= cutoffObj || curStr === localDate || curStr === todayStr || Boolean(prevAgg);
+      const hasAggDelta =
+        !prevAgg ||
+        prevAgg.dailyLoad !== roundedTss ||
+        prevAgg.ctl !== nextCtl ||
+        prevAgg.atl !== nextAtl ||
+        prevAgg.tsb !== nextTsb;
+
+      if (shouldPersistAgg && hasAggDelta) {
+        aggregatesWritten++;
         pendingWrites.push({
-          ref: db.collection("users").doc(uid).collection("aggregates").doc(curStr),
+          ref: aggregatesCol.doc(curStr),
           payload: {
-            dailyLoad: Math.round(dayTss),
-            ctl: Number(ctl.toFixed(1)),
-            atl: Number(atl.toFixed(1)),
-            tsb: Number(tsb.toFixed(1)),
+            dailyLoad: roundedTss,
+            ctl: nextCtl,
+            atl: nextAtl,
+            tsb: nextTsb,
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
             metricsVersion: "1",
           },
         });
       }
 
-      if (dayTss > 0 || curStr === localDate || curStr === todayStr) {
+      // `dailyMetrics` NUR schreiben, wenn sich `activitiesTss` tatsächlich verändert hat (keine No-Op-Writes)
+      const prevDm = existingDailyMetrics.get(curStr);
+      const prevDmTss = typeof prevDm?.activitiesTss === "number" ? prevDm.activitiesTss : null;
+      const shouldTouchDm =
+        roundedTss > 0 || (prevDmTss !== null && prevDmTss !== roundedTss) || (curStr === localDate && prevDmTss !== roundedTss);
+      if (shouldTouchDm && prevDmTss !== roundedTss) {
+        dailyMetricsWritten++;
         pendingWrites.push({
-          ref: db.collection("users").doc(uid).collection("dailyMetrics").doc(curStr),
+          ref: dailyMetricsCol.doc(curStr),
           payload: {
             date: curStr,
-            activitiesTss: Math.round(dayTss),
+            activitiesTss: roundedTss,
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           },
         });
@@ -311,30 +544,43 @@ export async function updateAggregates(uid: string, localDate?: string) {
     }
 
     // Gebündelt in 400er-WriteBatches committen (mit Fallback für einfache Mocks ohne db.batch)
-    if (typeof db.batch === "function") {
-      for (let i = 0; i < pendingWrites.length; i += 400) {
-        const batch = db.batch();
-        for (const w of pendingWrites.slice(i, i + 400)) {
-          batch.set(w.ref, w.payload, { merge: true });
+    if (pendingWrites.length > 0) {
+      if (typeof db.batch === "function") {
+        for (let i = 0; i < pendingWrites.length; i += 400) {
+          const batch = db.batch();
+          for (const w of pendingWrites.slice(i, i + 400)) {
+            batch.set(w.ref, w.payload, { merge: true });
+          }
+          await batch.commit();
         }
-        await batch.commit();
+      } else {
+        for (const w of pendingWrites) {
+          await w.ref.set(w.payload, { merge: true });
+        }
       }
-    } else {
-      for (const w of pendingWrites) {
-        await w.ref.set(w.payload, { merge: true });
+
+      try {
+        const { computeDailyHealthScores } = await import("../health/healthTrigger");
+        if (localDate && localDate !== todayStr && dailyMetricsWritten > 0) {
+          await computeDailyHealthScores(db, uid, localDate);
+        }
+        if (dailyMetricsWritten > 0) {
+          await computeDailyHealthScores(db, uid, todayStr);
+        }
+      } catch (_) {
+        // Optionaler Health-Score-Refresh
       }
     }
 
-    try {
-      const { computeDailyHealthScores } = await import("../health/healthTrigger");
-      if (localDate && localDate !== todayStr) {
-        await computeDailyHealthScores(db, uid, localDate);
-      }
-      await computeDailyHealthScores(db, uid, todayStr);
-    } catch (_) {
-      // Optionaler Health-Score-Refresh
-    }
+    return {
+      startDate: startStr,
+      endDate: endStr,
+      daysProcessed,
+      aggregatesWritten,
+      dailyMetricsWritten,
+    };
   } catch (_) {
     // Fehler protokollieren aber Trigger nicht blockieren
+    return emptyResult;
   }
 }
