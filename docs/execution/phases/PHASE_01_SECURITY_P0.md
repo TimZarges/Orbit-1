@@ -46,10 +46,10 @@
 - **Commit:** `fix(security): add hosting security headers and clean garmin callback`
 
 ## Verifikation (Definition of Done)
-- [ ] `npm run build` + `npm run lint` + `npm test` (inkl. aller neuen Negativ- & Rules-Tests) grün.
-- [ ] `flutter analyze` (`0/0/0`) + `flutter test` grün.
-- [ ] Tag setzen: `git tag phase-a1-security-done`.
-- [ ] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
+- [x] `npm run build` + `npm run lint` + `npm test` (inkl. aller neuen Negativ- & Rules-Tests) grün.
+- [x] `flutter analyze` (`0/0/0`) + `flutter test` grün.
+- [x] Tag setzen: `git tag phase-a1-security-done`.
+- [x] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
 
 ## Abschluss & STOP
 Gib den Pflicht-Abschlussbericht aus (inkl. Liste aller neuen rot→grün bewiesenen Negativ-Tests) und **stoppe**. Warte auf meine Freigabe für `PHASE_02_KOSTEN_UND_STABILITAET_P0.md`.
