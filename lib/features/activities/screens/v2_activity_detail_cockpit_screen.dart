@@ -103,6 +103,8 @@ class _V2ActivityDetailCockpitScreenState
   double _maxHrBpm = 190.0;
   double? _lthrBpm;
   TrimpGender _gender = TrimpGender.other;
+  double? _ftpWatts;
+  double? _thresholdPaceSecPerKm;
   double? _personalTrimpAnchor;
   Map<String, double> _deviceRecordsSec = const {};
   ActivityRpe2d? _rpe2d;
@@ -183,6 +185,8 @@ class _V2ActivityDetailCockpitScreenState
     double restingHr = _restingHrBpm;
     double maxHr = _maxHrBpm;
     double? lthr = _lthrBpm;
+    double? ftpW = _ftpWatts;
+    double? thresholdPace = _thresholdPaceSecPerKm;
     TrimpGender gender = _gender;
     final deviceRecords = <String, double>{..._deviceRecordsSec};
 
@@ -212,10 +216,21 @@ class _V2ActivityDetailCockpitScreenState
               (thresholds['maxHrBpm'] as num? ?? profile['maxHrBpm'] as num?)
                   ?.toDouble();
           final lHr = (thresholds['lthrBpm'] as num?)?.toDouble();
+          final rawFtp = (thresholds['ftpW'] as num? ??
+                  thresholds['ftpWatts'] as num? ??
+                  profile['ftpW'] as num? ??
+                  profile['ftpWatts'] as num?)
+              ?.toDouble();
+          final rawTPace = (thresholds['runThresholdPaceSecPerKm'] as num? ??
+                  thresholds['thresholdPaceSecPerKm'] as num? ??
+                  profile['runThresholdPaceSecPerKm'] as num?)
+              ?.toDouble();
 
           if (rHr != null && rHr > 25 && rHr < 110) restingHr = rHr;
           if (mHr != null && mHr > 120 && mHr < 230) maxHr = mHr;
           if (lHr != null && lHr > 100 && lHr < 220) lthr = lHr;
+          if (rawFtp != null && rawFtp > 50) ftpW = rawFtp;
+          if (rawTPace != null && rawTPace > 120) thresholdPace = rawTPace;
 
           final gStr = profile['gender'] as String?;
           if (gStr == 'male') {
@@ -270,6 +285,8 @@ class _V2ActivityDetailCockpitScreenState
         _restingHrBpm = widget.restingHrOverride ?? restingHr;
         _maxHrBpm = widget.maxHrOverride ?? maxHr;
         _lthrBpm = widget.lthrOverride ?? lthr;
+        _ftpWatts = ftpW;
+        _thresholdPaceSecPerKm = thresholdPace;
         _gender = widget.genderOverride ?? gender;
         _deviceRecordsSec = widget.deviceRecordsOverride ?? deviceRecords;
         _isLoading = false;
@@ -804,7 +821,10 @@ class _V2ActivityDetailCockpitScreenState
                         V2LapBlocksCard(
                           laps: widget.activity.laps!,
                           sport: widget.activity.sport,
+                          ftpWatts: _ftpWatts,
+                          lthrBpm: _lthrBpm,
                           maxHrBpm: _maxHrBpm,
+                          thresholdPaceSecPerKm: _thresholdPaceSecPerKm,
                           languageCode: lang,
                         ),
                         const SizedBox(height: 14),

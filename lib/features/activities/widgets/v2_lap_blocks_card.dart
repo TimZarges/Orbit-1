@@ -34,6 +34,9 @@ class V2LapBlocksCard extends StatefulWidget {
   /// Optionale maximale Herzfrequenz in bpm als Fallback.
   final double? maxHrBpm;
 
+  /// Optionale Schwellen-Pace beim Laufen in Sekunden pro Kilometer (s/km).
+  final double? thresholdPaceSecPerKm;
+
   /// Sprachcode (`de` oder `en`).
   final String languageCode;
 
@@ -45,6 +48,7 @@ class V2LapBlocksCard extends StatefulWidget {
     this.ftpWatts,
     this.lthrBpm,
     this.maxHrBpm,
+    this.thresholdPaceSecPerKm,
     this.languageCode = 'de',
   });
 
@@ -59,21 +63,25 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
       widget.sport.toUpperCase() == 'SWIM' ||
       widget.sport.toUpperCase() == 'SWIMMING';
 
-  /// Bestimmt die gemittelte Trainingszone (`1..7`) und relative Balkenhöhe (`0.22..1.0`)
-  /// einer einzelnen Runde anhand Leistung (FTP), Puls (LTHR/HFmax) oder relativer Pace.
-  ({int zone, double heightFactor}) _resolveZoneAndHeight(
+  /// Bestimmt die gemittelte Trainingszone (`1..7` oder `null` bei fehlenden Schwellenwerten)
+  /// sowie die relative Balkenhöhe (`0.24..1.0`) einer einzelnen Runde.
+  ///
+  /// Fachliche Regel (Phase 03 Block 3.4):
+  /// - Zonenfärbung erfolgt ausschließlich gegen echte Schwellenwerte (FTP, LTHR/%HFmax, Schwellen-Pace).
+  /// - Fehlen passende Schwellenwerte, wird `zone: null` geliefert (neutrale Darstellung ohne geratene Zonen).
+  ({int? zone, double heightFactor}) _resolveZoneAndHeight(
     ActivityLapData lap, {
     required double maxWatts,
     required double maxHr,
     required double fastestPace,
     required double slowestPace,
   }) {
-    // 1. Leistung (FTP-basiert nach Coggan Z1–Z7)
-    if (lap.avgWatts != null && lap.avgWatts! > 0) {
-      final ftp = (widget.ftpWatts != null && widget.ftpWatts! > 50)
-          ? widget.ftpWatts!
-          : (maxWatts > 0 ? maxWatts * 0.85 : 250.0);
-      final pct = lap.avgWatts! / ftp;
+    // 1. Leistung (ausschließlich mit echter FTP nach Coggan Z1–Z7)
+    if (lap.avgWatts != null &&
+        lap.avgWatts! > 0 &&
+        widget.ftpWatts != null &&
+        widget.ftpWatts! > 50) {
+      final pct = lap.avgWatts! / widget.ftpWatts!;
       final zone = pct < 0.56
           ? 1
           : pct < 0.76
@@ -128,17 +136,50 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
       }
     }
 
-    // 3. Relative Pace über die Runden der Einheit
+    // 3. Lauf-Pace gegen echte Schwellen-Pace (lückenlose ORBIT-Bänder: <84%, 84–94%, 94–102%, 102–112%, ≥112%)
+    if (lap.avgPaceSecPerKm != null &&
+        lap.avgPaceSecPerKm! > 0 &&
+        widget.thresholdPaceSecPerKm != null &&
+        widget.thresholdPaceSecPerKm! > 0) {
+      final speedRatio = widget.thresholdPaceSecPerKm! / lap.avgPaceSecPerKm!;
+      final zone = speedRatio < 0.84
+          ? 1
+          : speedRatio < 0.94
+              ? 2
+              : speedRatio < 1.02
+                  ? 3
+                  : speedRatio < 1.12
+                      ? 4
+                      : 5;
+      return (
+        zone: zone,
+        heightFactor: ((speedRatio - 0.60) / 0.65).clamp(0.24, 1.0),
+      );
+    }
+
+    // 4. Keine passenden Schwellenwerte hinterlegt -> ehrliche neutrale Darstellung (`zone: null`)
+    //    Höhe bildet nur die relative Ausprägung innerhalb der Einheit ab, ohne falsche Z1–Z5-Farben.
+    if (lap.avgWatts != null && lap.avgWatts! > 0 && maxWatts > 0) {
+      return (
+        zone: null,
+        heightFactor: (lap.avgWatts! / maxWatts).clamp(0.24, 1.0),
+      );
+    }
+    if (lap.avgHr != null && lap.avgHr! > 0 && maxHr > 0) {
+      return (
+        zone: null,
+        heightFactor: (lap.avgHr! / maxHr).clamp(0.24, 1.0),
+      );
+    }
     if (lap.avgPaceSecPerKm != null &&
         lap.avgPaceSecPerKm! > 0 &&
         slowestPace > fastestPace) {
       final norm = (slowestPace - lap.avgPaceSecPerKm!) /
           (slowestPace - fastestPace);
-      final zone = (1 + (norm * 4).round()).clamp(1, 5);
-      return (zone: zone, heightFactor: (0.28 + norm * 0.72).clamp(0.24, 1.0));
+      return (zone: null, heightFactor: (0.28 + norm * 0.72).clamp(0.24, 1.0));
     }
 
-    return (zone: 2, heightFactor: 0.45);
+    return (zone: null, heightFactor: 0.45);
   }
 
   /// Formatiert Sekunden pro km (oder pro 100 m beim Schwimmen) als `mm:ss`.
@@ -261,10 +302,12 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
                               fastestPace: fastestPace,
                               slowestPace: slowestPace,
                             );
-                            final zoneColor = AppColors.zoneColor(
-                              resolved.zone,
-                              isDark: isDark,
-                            );
+                            final zoneColor = resolved.zone != null
+                                ? AppColors.zoneColor(
+                                    resolved.zone!,
+                                    isDark: isDark,
+                                  )
+                                : secondaryText;
                             final isSelected = i == safeIndex;
 
                             return Expanded(
@@ -298,7 +341,7 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
                                               : null,
                                         ),
                                         alignment: Alignment.topCenter,
-                                        child: barW >= 24
+                                        child: barW >= 24 && resolved.zone != null
                                             ? Padding(
                                                 padding: const EdgeInsets.only(
                                                   top: 3,
