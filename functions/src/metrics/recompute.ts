@@ -97,14 +97,15 @@ export const recomputeMetrics = onCall(
 
         if (sport === "BIKE" && (calculatedNp > 0 || (data.summary?.avgPowerW ?? 0) > 0)) {
           const avgW = Number(data.summary?.avgPowerW || 0);
-          if (calculatedNp <= 0) {
-            calculatedNp = Math.round(avgW * 1.05);
-          }
-          calculatedIf = Number((calculatedNp / athleteFtp).toFixed(3));
+          // Keine künstliche NP-Hochrechnung: liegt keine echte 30-s-NP vor,
+          // bleibt `metrics.np` ehrlich `null` und IF/Load werden als `ESTIMATED` aus Ø-Watt berechnet.
+          const hasMeasuredNp = calculatedNp > 0;
+          const effectivePowerW = hasMeasuredNp ? calculatedNp : avgW;
+          calculatedIf = Number((effectivePowerW / athleteFtp).toFixed(3));
           calculatedTss = Number(
-            (((durationSec * calculatedNp * calculatedIf) / (athleteFtp * 3600)) * 100).toFixed(1)
+            (((durationSec * effectivePowerW * calculatedIf) / (athleteFtp * 3600)) * 100).toFixed(1)
           );
-          quality = "COMPLETE";
+          quality = hasMeasuredNp ? "COMPLETE" : "ESTIMATED";
         } else if (sport === "RUN" && distM > 0 && durationSec > 0) {
           const avgSpeedMps = distM / durationSec;
           const vThreshMps = 1000 / thresholdPaceSecPerKm;

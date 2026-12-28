@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../calendar/models/planned_workout.dart';
@@ -74,21 +75,26 @@ class _ThreeRingsHeroCardState extends State<ThreeRingsHeroCard>
 
   @override
   Widget build(BuildContext context) {
+    // Keine erfundenen Default-Biometrie-Scores (65 / 80 / 78): ohne echte `dailyMetrics`
+    // werden ehrliche Null-/Leerwerte und ein klarer Datenhinweis angezeigt.
     final metrics = widget.dailyMetrics;
-    final recoveryScore = metrics?.effectiveRecoveryScore ?? 65;
-    final classification = metrics?.recoveryTrafficLight ?? 'GREEN';
+    final hasMetrics = metrics != null;
+    final recoveryScore = metrics?.effectiveRecoveryScore ?? 0;
+    final classification = metrics?.recoveryTrafficLight ?? 'YELLOW';
     final recoveryColor = _getRecoveryColor(classification);
 
-    final strainScore = metrics?.effectiveStrainScore ??
-        (widget.actualLoad > 0 ? (widget.actualLoad * 0.4).round() : 0);
-    final targetMin = metrics?.strainTargetMin ?? 50;
-    final targetMax = metrics?.strainTargetMax ?? 75;
+    final strainScore = metrics?.effectiveStrainScore ?? 0;
+    final targetMin = metrics?.strainTargetMin ?? 0;
+    final targetMax = metrics?.strainTargetMax ?? 0;
 
-    final sleepScore = metrics?.effectiveSleepScore ?? 80;
-    final orbitScore = metrics?.effectiveOrbitScore ?? 78;
+    final sleepScore = metrics?.effectiveSleepScore ?? 0;
+    final orbitScore = metrics?.effectiveOrbitScore ?? 0;
     final recommendation = metrics?.recoveryRecommendation ??
-        'Exzellente Erholung. Bereit für Schwellenintervalle und intensive Einheiten.';
-    final isGraceful = metrics?.hasGracefulDegradation ?? false;
+        'Noch keine Gesundheitsdaten für heute vorhanden.';
+    final isGraceful = !hasMetrics || (metrics.hasGracefulDegradation);
+    // V3-Health-Cockpit-Launcher strikt hinter ReleaseConfig.isV3Enabled kapseln
+    final VoidCallback? effectiveHealthLauncher =
+        ReleaseConfig.isV3Enabled ? widget.onOpenHealthCockpit : null;
 
     final hasPlan = widget.plannedWorkout != null;
 
@@ -139,9 +145,9 @@ class _ThreeRingsHeroCardState extends State<ThreeRingsHeroCard>
                 ),
               ),
               const SizedBox(width: 8),
-              // ORBIT Gesamt-Score Badge
+              // ORBIT Gesamt-Score Badge (V3-Launcher nur bei aktiviertem V3-Feature-Flag)
               InkWell(
-                onTap: widget.onOpenHealthCockpit,
+                onTap: effectiveHealthLauncher,
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
                   padding:

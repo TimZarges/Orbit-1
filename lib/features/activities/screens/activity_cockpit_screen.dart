@@ -1026,21 +1026,8 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
             ),
           ];
 
-    final metrics = widget.activity.metrics ??
-        ActivityMetrics(
-          np: widget.activity.summary?.avgPowerW != null
-              ? (widget.activity.summary!.avgPowerW! * 1.05).roundToDouble()
-              : 265,
-          iff: 0.94,
-          vi: 1.04,
-          ef: 1.82,
-          aerobicDecouplingPercent: 3.4,
-          decouplingClassification: 'COUPLED',
-          brickPaceDropSecPerKm:
-              widget.activity.sport.toUpperCase() == 'TRIATHLON' ? 14 : null,
-          cpWatts: 280,
-          wPrimeKj: 20.0,
-        );
+    // Keine erfundenen Fallback-Metriken (weder geschätzte NP noch hartcodierte CP/W'-Werte)
+    final metrics = widget.activity.metrics;
 
     return Activity(
       id: widget.activity.id,

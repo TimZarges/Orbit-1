@@ -275,12 +275,14 @@ class ActivityDetailScreen extends ConsumerWidget {
                     value:
                         '${summary!.avgCadence!.round()} ${activity.sport.toUpperCase() == 'BIKE' ? 'rpm' : 'spm'}',
                   ),
-                // Belastungs-Metriken über TermResolver (nur bei Fortgeschritten & Experte)
+                // Belastungs-Metriken über TermResolver (nur reale Werte, niemals Platzhalter-TSS)
                 if (experienceLevel != ExperienceLevel.beginner)
                   _MetricCard(
                     title:
                         TermResolver.resolve(MetricTerm.tss, experienceLevel),
-                    value: '45',
+                    value: activity.metrics?.tss != null
+                        ? '${activity.metrics!.tss!.round()}'
+                        : '–',
                   ),
               ],
             ),

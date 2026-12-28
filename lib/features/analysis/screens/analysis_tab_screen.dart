@@ -478,12 +478,13 @@ class AnalysisTabScreen extends ConsumerWidget {
             races: races,
           ),
           const SizedBox(height: 16),
+          // Ehrlicher Leerzustand ohne erfundene Default-CP/W'-Werte, solange keine echten MMP-Daten vorliegen
           const PerformanceProfileCard(
             recentMmp: {},
             seasonMmp: {},
-            cpWatts: 280,
-            wPrimeKj: 20.4,
-            pMaxWatts: 980,
+            cpWatts: 0,
+            wPrimeKj: 0,
+            pMaxWatts: 0,
           ),
           const SizedBox(height: 16),
           ThresholdProgressCard(athleteId: athleteId),
