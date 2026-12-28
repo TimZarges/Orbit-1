@@ -22,7 +22,7 @@ Arbeite strikt nach `AGENTS.md`, `.agents/skills/orbit-advisory-board/SKILL.md` 
 | 01 | `PHASE_01_SECURITY_P0.md` | Webhook-SSRF, Rules, Storage-IDOR, DoS, Header | `phase-a1-security-done` | [x] |
 | 02 | `PHASE_02_KOSTEN_UND_STABILITAET_P0.md` | O(N²)-Fix, doppelte Trigger, Stream-Limits, Bulk/Cron | `phase-a2-cost-done` | [x] |
 | 03 | `PHASE_03_SPORTWISSENSCHAFT_P0.md` | Kanonische HF/VDOT-Zonen, alle Fake-Werte weg, TSB/PR | `phase-a3-metrics-done` | [x] |
-| 04 | `PHASE_04_RECHT_UND_DSGVO_P0.md` | Impressum, Datenschutz, Art. 17/20, HTML-Duplikate | `phase-a4-legal-done` | [ ] |
+| 04 | `PHASE_04_RECHT_UND_DSGVO_P0.md` | Impressum, Datenschutz, Art. 17/20, HTML-Duplikate | `phase-a4-legal-done` | [x] |
 | 05A | `PHASE_05A_BRAND_KIT_SVG_INTER_UND_CHART_FIX.md` | SVG-Brand-Kit, Icons, `Inter` lokal, `WorkoutProfileChart` | `phase-a5a-brand-done` | [ ] |
 | 05B | `PHASE_05B_UI_UX_P0_KONTRAST_TOKENS_UND_TONALITAET.md` | `#A15C00`, Volt-Brüche, 3 Radii, `>= 11.5 pt`, `1280 px`, Profil | `phase-a5b-ui-done` | [ ] |
 | 05C | `PHASE_05C_WEBSEITE_UND_HELP_P0.md` | `public/index.html` (Option A+), `.webp`-Hero, `help.html` | `phase-a5c-web-done` | [ ] |

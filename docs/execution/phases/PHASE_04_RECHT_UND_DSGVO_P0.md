@@ -36,11 +36,11 @@ Falls finale GmbH-Handelsregisterdaten / ladungsfähige Adresse / Zweitkontakt n
 - **Commit:** `fix(legal): deduplicate legal html pages and replace mailto delete flow`
 
 ## Verifikation (Definition of Done)
-- [ ] `npm run build` + `npm run lint` + `npm test` (inkl. neuer Art.-17/20-Tests) grün.
-- [ ] `flutter analyze` (`0/0/0`) + `flutter test` grün.
-- [ ] Alle `TODO(LEGAL_BEFORE_DEPLOY)`-Stellen explizit aufgelistet.
-- [ ] Tag setzen: `git tag phase-a4-legal-done`.
-- [ ] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
+- [x] `npm run build` + `npm run lint` + `npm test` (inkl. neuer Art.-17/20-Tests) grün.
+- [x] `flutter analyze` (`0/0/0`) + `flutter test` grün.
+- [x] Alle `TODO(LEGAL_BEFORE_DEPLOY)`-Stellen explizit aufgelistet.
+- [x] Tag setzen: `git tag phase-a4-legal-done`.
+- [x] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
 
 ## Abschluss & STOP
 Gib den Pflicht-Abschlussbericht aus und **stoppe**. Warte auf meine Freigabe für `PHASE_05A_BRAND_KIT_SVG_INTER_UND_CHART_FIX.md`.
