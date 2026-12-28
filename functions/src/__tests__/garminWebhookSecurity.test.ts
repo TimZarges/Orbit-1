@@ -89,14 +89,15 @@ describe("Block 1.1 — Garmin Webhook SSRF-, Redirect- & Auth-Härtung", () => 
       {
         method: "POST",
         ip: "198.51.100.10",
-        headers: {},
+        headers: { "x-garmin-webhook-secret": "test-webhook-secret" },
         body: {
           activities: [
             { userId: "victim-garmin-id", callbackURL: "https://evil.example/steal" },
           ],
         },
       },
-      res1
+      res1,
+      { webhookSecret: "test-webhook-secret" }
     );
     expect(res1.statusCode).toBe(403);
     expect(mockedAxios.get).not.toHaveBeenCalled();
@@ -106,17 +107,39 @@ describe("Block 1.1 — Garmin Webhook SSRF-, Redirect- & Auth-Härtung", () => 
       {
         method: "POST",
         ip: "198.51.100.11",
-        headers: {},
+        headers: { "x-garmin-webhook-secret": "test-webhook-secret" },
         body: {
           activityFiles: [
             { userId: "victim-garmin-id", callbackURL: "http://169.254.169.254/latest/meta-data/" },
           ],
         },
       },
-      res2
+      res2,
+      { webhookSecret: "test-webhook-secret" }
     );
     expect(res2.statusCode).toBe(403);
     expect(mockedAxios.get).not.toHaveBeenCalled();
+  });
+
+  test("handleGarminWebhookRequest verweigert Fail-Closed (500), wenn GARMIN_WEBHOOK_SECRET fehlt und keine HMAC-Signatur vorliegt", async () => {
+    const prevSecret = process.env.GARMIN_WEBHOOK_SECRET;
+    delete process.env.GARMIN_WEBHOOK_SECRET;
+    try {
+      const resNoSecret = createMockRes();
+      await handleGarminWebhookRequest(
+        {
+          method: "POST",
+          ip: "198.51.100.19",
+          headers: {},
+          body: { activities: [] },
+        },
+        resNoSecret
+      );
+      expect(resNoSecret.statusCode).toBe(500);
+      expect(mockedAxios.get).not.toHaveBeenCalled();
+    } finally {
+      if (prevSecret !== undefined) process.env.GARMIN_WEBHOOK_SECRET = prevSecret;
+    }
   });
 
   test("resolveGarminWebhookItems sendet bei bösartiger callbackURL niemals einen OAuth-Token nach außen", async () => {
@@ -219,11 +242,11 @@ describe("Block 1.1 — Garmin Webhook SSRF-, Redirect- & Auth-Härtung", () => 
         {
           method: "POST",
           ip: "198.51.100.31",
-          headers: {},
+          headers: { "x-garmin-webhook-secret": "test-webhook-secret" },
           body: { activities: [{ userId: "u1", callbackURL: "https://evil.example/x" }] },
         },
         r,
-        { maxRateLimit: 2 }
+        { maxRateLimit: 2, webhookSecret: "test-webhook-secret" }
       );
       expect(r.statusCode).toBe(403);
     }
@@ -232,11 +255,11 @@ describe("Block 1.1 — Garmin Webhook SSRF-, Redirect- & Auth-Härtung", () => 
       {
         method: "POST",
         ip: "198.51.100.31",
-        headers: {},
+        headers: { "x-garmin-webhook-secret": "test-webhook-secret" },
         body: { activities: [] },
       },
       resLimited,
-      { maxRateLimit: 2 }
+      { maxRateLimit: 2, webhookSecret: "test-webhook-secret" }
     );
     expect(resLimited.statusCode).toBe(429);
   });

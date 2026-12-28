@@ -244,17 +244,21 @@ export function verifyGarminWebhookAuth(
     return { ok: false, status: 403, reason: "invalid_signature" };
   }
 
-  // 2. Shared-Secret-Verifikation, sobald `GARMIN_WEBHOOK_SECRET` hinterlegt ist
-  if (expectedWebhookSecret && expectedWebhookSecret.trim().length > 0) {
-    const headerSecret = getHeader("x-garmin-webhook-secret");
-    const queryToken = typeof req.query?.token === "string" ? req.query.token : undefined;
-    const provided = headerSecret || queryToken;
-    if (!provided) {
-      return { ok: false, status: 401, reason: "missing_webhook_secret" };
-    }
-    if (!timingSafeEqualString(provided, expectedWebhookSecret.trim())) {
-      return { ok: false, status: 403, reason: "invalid_webhook_secret" };
-    }
+  // 2. Strikte Fail-Closed Shared-Secret-Verifikation (`GARMIN_WEBHOOK_SECRET`)
+  // Ist weder eine gültige HMAC-Signatur noch ein konfiguriertes Shared-Secret vorhanden,
+  // weist der Webhook jede Anfrage ab (kein Fail-Open-Bypass!).
+  if (!expectedWebhookSecret || expectedWebhookSecret.trim().length === 0) {
+    return { ok: false, status: 500, reason: "webhook_secret_not_configured" };
+  }
+
+  const headerSecret = getHeader("x-garmin-webhook-secret");
+  const queryToken = typeof req.query?.token === "string" ? req.query.token : undefined;
+  const provided = headerSecret || queryToken;
+  if (!provided) {
+    return { ok: false, status: 401, reason: "missing_webhook_secret" };
+  }
+  if (!timingSafeEqualString(provided, expectedWebhookSecret.trim())) {
+    return { ok: false, status: 403, reason: "invalid_webhook_secret" };
   }
 
   return { ok: true };
