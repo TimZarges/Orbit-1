@@ -45,11 +45,11 @@
 - **Commit:** `fix(metrics): pass real thresholds to lap blocks and drop fake zone colors`
 
 ## Verifikation (Definition of Done)
-- [ ] `npm run build` + `npm run lint` + `npm test` grün.
-- [ ] `flutter analyze` (`0/0/0`) + `flutter test` grün.
-- [ ] Fake-Wert-`grep` liefert `0` Treffer.
-- [ ] Tag setzen: `git tag phase-a3-metrics-done`.
-- [ ] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
+- [x] `npm run build` + `npm run lint` + `npm test` grün.
+- [x] `flutter analyze` (`0/0/0`) + `flutter test` grün.
+- [x] Fake-Wert-`grep` liefert `0` Treffer.
+- [x] Tag setzen: `git tag phase-a3-metrics-done`.
+- [x] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
 
 ## Abschluss & STOP
 Gib den Pflicht-Abschlussbericht (inkl. kurzer Liste geänderter Testvektoren für die Experten-Abnahme) aus und **stoppe**. Warte auf meine Freigabe für `PHASE_04_RECHT_UND_DSGVO_P0.md`.
