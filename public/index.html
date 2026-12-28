@@ -3,1537 +3,883 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ORBIT V1.0.0 — Ausdauertraining, Garmin Sync &amp; Coaching für Athleten &amp; Trainer</title>
+  <title>ORBIT V2.0 — Ausdauer-Telemetrie, Trainingsplanung &amp; Coaching</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <meta name="description" content="ORBIT V1.0.0 verbindet Garmin Sync, .FIT-Dateimanagement, klare Heute- &amp; Kalender-Ansichten sowie DSGVO-konformes Athlet-Coach-Zusammenspiel (Server Frankfurt am Main, Deutschland / EU).">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="description" content="ORBIT V2.0 verbindet 1-Hz-Trainingsanalyse, DSGVO-konforme Topografie-Karten, Desktop-Workout-Studio und 1:1-Coaching für Ausdauersportler und Vereinstrainer — gehostet in Deutschland.">
   <style>
     :root {
-      --brand-navy: #001F47;
-      --brand-navy-light: #003B82;
-      --brand-volt: #CDFB17;
+      --navy: #001F47;
+      --navy-hover: #003B82;
+      --volt: #CDFB17;
       --accent: #001F47;
       --accent-hover: #003B82;
       --on-accent: #FFFFFF;
-      --brand-amber: #D97706;
-      --brand-cyan: #0284C7;
-      --brand-emerald: #059669;
-      --brand-purple: #7C3AED;
-      --brand-indigo: #4F46E5;
-      --font-stack: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-      /* Light Theme (Verankertes ORBIT Farbsystem: Ruhiges Hell + Logo-Navy) */
       --bg-page: #F6F8FB;
       --bg-card: #FFFFFF;
-      --bg-card-subtle: #EEF2F7;
+      --bg-subtle: #EEF2F7;
       --text-main: #0F172A;
       --text-muted: #64748B;
-      --text-dim: #64748B;
-      --border-card: #DCE3EC;
-      --shadow-soft: 0 12px 32px rgba(0, 31, 71, 0.06);
-      --hero-card-bg: #0B0E14;
-      --hero-card-text: #F8FAFC;
-      --header-bg: rgba(255, 255, 255, 0.95);
+      --border: #DCE3EC;
+      --radius-card: 16px;
+      --radius-control: 10px;
+      --radius-pill: 999px;
+      --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     [data-theme="dark"] {
       --accent: #CDFB17;
-      --accent-hover: #CDFB17;
+      --accent-hover: #B8E600;
       --on-accent: #001F47;
-      --brand-amber: #F59E0B;
-      --brand-cyan: #38BDF8;
-      --brand-emerald: #10B981;
-      --brand-purple: #A78BFA;
-      --brand-indigo: #818CF8;
       --bg-page: #0B0E14;
       --bg-card: #141923;
-      --bg-card-subtle: #1B2230;
+      --bg-subtle: #1B2230;
       --text-main: #F8FAFC;
       --text-muted: #94A3B8;
-      --text-dim: #94A3B8;
-      --border-card: rgba(255, 255, 255, 0.14);
-      --shadow-soft: 0 16px 40px rgba(0, 0, 0, 0.5);
-      --hero-card-bg: #141923;
-      --hero-card-text: #F8FAFC;
-      --header-bg: rgba(11, 14, 20, 0.95);
+      --border: rgba(255, 255, 255, 0.14);
     }
-
-    /* Zweisprachige Steuerung (DE Standard, EN bei lang="en") */
-    html[lang="de"] .lang-en { display: none !important; }
-    html[lang="en"] .lang-de { display: none !important; }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     body {
-      background-color: var(--bg-page);
+      font-family: var(--font-sans);
+      background: var(--bg-page);
       color: var(--text-main);
-      font-family: var(--font-stack);
-      line-height: 1.55;
+      line-height: 1.6;
       -webkit-font-smoothing: antialiased;
-      transition: background-color 0.25s, color 0.25s;
     }
 
-    /* Header Navigation */
-    header.site-header {
+    /* Sprachsteuerung DE / EN */
+    html[lang="de"] .lang-en { display: none !important; }
+    html[lang="en"] .lang-de { display: none !important; }
+
+    /* Option-A+ Theme-Logo-Wechsel */
+    .logo-dark { display: none; }
+    [data-theme="dark"] .logo-light { display: none; }
+    [data-theme="dark"] .logo-dark { display: block; }
+
+    /* Header */
+    .site-header {
       position: sticky;
       top: 0;
-      z-index: 100;
-      background: var(--header-bg);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--border-card);
-      padding: 14px 28px;
+      z-index: 40;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 14px 24px;
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       gap: 16px;
     }
-
     .brand-id {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       text-decoration: none;
+    }
+    .brand-logo-svg { height: 32px; width: auto; }
+    .version-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-subtle);
       color: var(--text-main);
+      border: 1px solid var(--border);
     }
-
-    .brand-logo-img {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      box-shadow: 0 4px 14px rgba(0, 31, 71, 0.2);
-    }
-
-    .brand-name {
-      font-size: 20px;
-      font-weight: 900;
-      letter-spacing: -0.5px;
-    }
-
-    .brand-version-pill {
-      font-size: 11px;
-      font-weight: 800;
-      background: var(--accent);
-      color: var(--on-accent);
-      padding: 2px 8px;
-      border-radius: 999px;
-      letter-spacing: 0.4px;
-    }
-
     .nav-links {
       display: flex;
       align-items: center;
       gap: 22px;
     }
-
-    .nav-link {
+    .nav-links a {
       color: var(--text-muted);
       text-decoration: none;
       font-size: 14px;
-      font-weight: 700;
-      transition: color 0.15s;
+      font-weight: 600;
     }
-
-    .nav-link:hover { color: var(--text-main); }
-
+    .nav-links a:hover { color: var(--text-main); }
     .header-actions {
       display: flex;
       align-items: center;
       gap: 10px;
-      flex-wrap: wrap;
     }
-
-    .toggle-pill-btn {
-      background: var(--bg-card-subtle);
-      border: 1px solid var(--border-card);
-      color: var(--text-main);
-      padding: 7px 14px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 800;
-      cursor: pointer;
-      text-decoration: none;
+    .btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      justify-content: center;
+      gap: 8px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 10px 18px;
+      border-radius: var(--radius-control);
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
     }
-
-    .web-login-btn {
+    .btn-primary {
       background: var(--accent);
       color: var(--on-accent);
-      border: 1px solid var(--accent);
-      text-decoration: none;
-      padding: 8px 18px;
-      border-radius: 999px;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { background: var(--bg-subtle); }
+    .btn-icon {
+      padding: 8px 12px;
       font-size: 13px;
-      font-weight: 800;
-      transition: all 0.15s;
-      display: inline-flex;
-      align-items: center;
+      font-weight: 600;
     }
 
-    .web-login-btn:hover {
-      background: var(--accent-hover);
-      color: var(--on-accent);
-    }
-
-    /* Hero Section */
-    section.hero-sec {
+    /* Container & Sections */
+    .container {
       max-width: 1280px;
-      margin: 44px auto 64px;
+      margin: 0 auto;
       padding: 0 24px;
-      display: grid;
-      grid-template-columns: 1.12fr 1fr;
-      gap: 48px;
-      align-items: center;
     }
+    section { padding: 72px 0; }
 
-    .hero-content {
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
+    /* Hero Stage */
+    .hero-section {
+      padding: 56px 0 48px;
     }
-
-    .hero-badge {
+    .hero-copy {
+      max-width: 780px;
+      margin: 0 auto 40px;
+      text-align: center;
+    }
+    .eyebrow {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background: var(--bg-card-subtle);
-      color: var(--text-main);
-      font-size: 12px;
-      font-weight: 800;
-      padding: 5px 14px;
-      border-radius: 999px;
-      width: fit-content;
-      letter-spacing: 0.5px;
-      border: 1px solid var(--border-card);
-    }
-
-    .hero-headline {
-      font-size: 44px;
-      font-weight: 900;
-      letter-spacing: -1.1px;
-      line-height: 1.12;
-      color: var(--text-main);
-    }
-
-    .hero-headline span.volt-text {
-      color: var(--on-accent);
-      background: var(--accent);
-      padding: 0 8px;
-      border-radius: 6px;
-      display: inline-block;
-    }
-
-    .hero-sub {
-      font-size: 17px;
-      color: var(--text-muted);
-      line-height: 1.6;
-      max-width: 600px;
-    }
-
-    .hero-cta-group {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-top: 8px;
-      flex-wrap: wrap;
-    }
-
-    .btn-primary-volt {
-      background: var(--accent);
-      color: var(--on-accent);
-      text-decoration: none;
-      padding: 14px 26px;
-      border-radius: 999px;
-      font-size: 15px;
-      font-weight: 900;
-      letter-spacing: 0.2px;
-      box-shadow: 0 6px 20px rgba(0, 31, 71, 0.18);
-      transition: all 0.15s;
-    }
-
-    .btn-primary-volt:hover {
-      background: var(--accent-hover);
-      transform: translateY(-2px);
-    }
-
-    .btn-secondary-outline {
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
       background: var(--bg-card);
-      color: var(--text-main);
-      border: 1.5px solid var(--border-card);
-      text-decoration: none;
-      padding: 13px 22px;
-      border-radius: 999px;
-      font-size: 14px;
-      font-weight: 800;
-      transition: all 0.15s;
-    }
-
-    .btn-secondary-outline:hover {
-      border-color: var(--accent);
-    }
-
-    .hero-trust-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      margin-top: 8px;
+      border: 1px solid var(--border);
       font-size: 12px;
       font-weight: 700;
-      color: var(--text-dim);
-    }
-
-    .hero-trust-strip span {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    /* Live V1.0.0 Hero Mockup (ORBIT Training Preview + Coach Connection) */
-    .hero-mockup-wrapper {
-      background: var(--hero-card-bg);
-      border-radius: 26px;
-      padding: 24px;
-      box-shadow: 0 24px 60px rgba(0, 31, 71, 0.32);
-      color: #FFFFFF;
-      position: relative;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-    }
-
-    .coach-bubble-floating {
-      position: absolute;
-      top: -16px;
-      right: 22px;
-      background: #FFFFFF;
-      color: #001F47;
-      padding: 9px 14px;
-      border-radius: 14px;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
-      border: 2px solid var(--brand-volt);
-      font-size: 11px;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      z-index: 10;
-    }
-
-    .coach-avatar-mini {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      background: #001F47;
-      color: var(--brand-volt);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 11px;
-      font-weight: 900;
-      flex-shrink: 0;
-    }
-
-    .mockup-inner-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      letter-spacing: 0.04em;
+      color: var(--text-main);
       margin-bottom: 18px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
     }
-
-    .mockup-user-row {
+    .hero-copy h1 {
+      font-size: clamp(32px, 5vw, 52px);
+      line-height: 1.12;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 18px;
+    }
+    .hero-copy p {
+      font-size: clamp(16px, 2vw, 19px);
+      color: var(--text-muted);
+      margin-bottom: 28px;
+    }
+    .hero-cta-row {
       display: flex;
-      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
       gap: 12px;
     }
-
-    .mockup-avatar-circle {
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      background: rgba(205, 251, 23, 0.18);
-      border: 2px solid var(--brand-volt);
-      color: var(--brand-volt);
-      font-weight: 900;
+    .beta-note {
+      margin-top: 14px;
       font-size: 13px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      color: var(--text-muted);
     }
 
-    /* Compact ORBIT Training Preview Card inside Hero */
-    .orbit-preview-card {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 16px;
-      padding: 16px;
-      margin-bottom: 12px;
-      display: grid;
-      grid-template-columns: 1.85fr 1fr;
-      gap: 14px;
-      align-items: center;
-    }
-
-    .preview-left-col {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .preview-main-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .sport-dot-badge {
-      padding: 4px 8px;
-      border-radius: 6px;
-      font-size: 10px;
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-
-    .preview-primary-metric {
-      font-size: 24px;
-      font-weight: 900;
-      letter-spacing: -0.5px;
-      color: #FFFFFF;
-    }
-
-    .preview-secondary-metrics {
-      font-size: 12px;
-      color: #CBD5E1;
-      font-family: var(--font-mono);
-    }
-
-    .preview-right-col {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 8px;
-      text-align: right;
-    }
-
-    .preview-workout-title {
-      font-size: 12px;
-      font-weight: 800;
+    /* Dunkle #0B0E14 Hero-Bühne mit echtem Desktop+Mobile Device-Duo */
+    .hero-stage {
+      background: #0B0E14;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: var(--radius-card);
+      padding: 28px 28px 24px;
       color: #F8FAFC;
     }
-
-    .fit-download-pill {
-      background: rgba(205, 251, 23, 0.16);
-      border: 1px solid var(--brand-volt);
-      color: var(--brand-volt);
-      padding: 5px 11px;
-      border-radius: 8px;
-      font-size: 11px;
-      font-weight: 900;
-      letter-spacing: 0.4px;
+    .hero-stage-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: #94A3B8;
+    }
+    .hero-stage-tag {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 8px;
+      font-weight: 700;
+      color: #F8FAFC;
     }
-
-    /* Section Containers */
-    section.content-sec {
-      max-width: 1280px;
-      margin: 84px auto;
-      padding: 0 24px;
-      scroll-margin-top: 88px;
+    .hero-stage-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: var(--radius-pill);
+      background: #CDFB17;
     }
-
-    .sec-headline-block {
-      text-align: center;
-      margin-bottom: 44px;
-    }
-
-    .sec-tag {
-      font-size: 11px;
-      font-weight: 900;
-      color: var(--on-accent);
-      background: var(--accent);
-      padding: 4px 12px;
-      border-radius: 999px;
-      text-transform: uppercase;
-      letter-spacing: 0.9px;
-      display: inline-block;
-      margin-bottom: 10px;
-    }
-
-    .sec-tag-outline {
-      font-size: 11px;
-      font-weight: 900;
-      color: var(--text-main);
-      background: var(--bg-card-subtle);
-      border: 1px solid var(--border-card);
-      padding: 4px 12px;
-      border-radius: 999px;
-      text-transform: uppercase;
-      letter-spacing: 0.9px;
-      display: inline-block;
-      margin-bottom: 10px;
-    }
-
-    .sec-title {
-      font-size: 34px;
-      font-weight: 900;
-      letter-spacing: -0.7px;
-      color: var(--text-main);
-      margin-bottom: 10px;
-    }
-
-    .sec-subtitle {
-      font-size: 16px;
-      color: var(--text-muted);
-      max-width: 720px;
-      margin: 0 auto;
-    }
-
-    /* 3-Column V1.0.0 Live Grid */
-    .v1-columns-grid {
+    .device-duo {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 28px;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 20px;
+      align-items: end;
     }
-
-    .v1-role-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-card);
-      border-radius: 22px;
-      padding: 32px;
-      box-shadow: var(--shadow-soft);
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      position: relative;
+    .device-frame {
+      background: #141923;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: var(--radius-card);
+      padding: 10px;
       overflow: hidden;
     }
-
-    .v1-role-card-top-bar {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 5px;
+    .device-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: var(--radius-control);
     }
-
-    .v1-role-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .v1-role-badge {
-      font-size: 11px;
-      font-weight: 900;
-      padding: 4px 10px;
-      border-radius: 8px;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-    }
-
-    .v1-role-card h3 {
-      font-size: 22px;
-      font-weight: 900;
-      letter-spacing: -0.4px;
-    }
-
-    .v1-feature-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .v1-feature-list li {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      font-size: 14px;
-      color: var(--text-muted);
-      line-height: 1.55;
-    }
-
-    .v1-feature-list li strong {
-      color: var(--text-main);
-    }
-
-    .check-bullet {
-      width: 20px;
-      height: 20px;
-      border-radius: 6px;
-      background: var(--accent);
-      color: var(--on-accent);
+    .device-caption {
+      margin-top: 10px;
       font-size: 12px;
-      font-weight: 900;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      margin-top: 2px;
+      color: #94A3B8;
+      text-align: center;
+      font-weight: 600;
     }
 
-    /* Athlete-Coach Collaboration Strip */
-    .coaching-flow-grid {
+    /* Trust Strip */
+    .trust-strip {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 24px;
-    }
-
-    .flow-step-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-card);
-      border-radius: 18px;
-      padding: 26px;
-      box-shadow: var(--shadow-soft);
-    }
-
-    .flow-step-num {
-      font-size: 12px;
-      font-weight: 900;
-      color: var(--on-accent);
-      background: var(--accent);
-      padding: 3px 10px;
-      border-radius: 6px;
-      display: inline-block;
-      margin-bottom: 12px;
-    }
-
-    .flow-step-card h4 {
-      font-size: 18px;
-      font-weight: 900;
-      margin-bottom: 8px;
-    }
-
-    .flow-step-card p {
-      font-size: 14px;
-      color: var(--text-muted);
-      line-height: 1.55;
-    }
-
-    /* Roadmap Section (V2.0.0 - V4.0.0) */
-    .roadmap-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 28px;
-    }
-
-    .roadmap-card {
-      background: var(--bg-card);
-      border: 1px dashed var(--border-card);
-      border-radius: 22px;
-      padding: 30px;
-      box-shadow: var(--shadow-soft);
-      display: flex;
-      flex-direction: column;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 16px;
+      margin-top: 24px;
     }
-
-    .roadmap-version-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+    .trust-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 18px;
     }
-
-    .roadmap-version-tag {
-      font-family: var(--font-mono);
-      font-size: 13px;
-      font-weight: 900;
-      padding: 4px 10px;
-      border-radius: 8px;
-      background: var(--bg-card-subtle);
-      color: var(--text-main);
-      border: 1px solid var(--border-card);
-    }
-
-    .roadmap-status-pill {
-      font-size: 11px;
-      font-weight: 800;
-      padding: 3px 10px;
-      border-radius: 999px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-
-    .roadmap-group-title {
-      font-size: 12px;
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: var(--text-main);
-      margin-top: 6px;
+    .trust-item strong {
+      display: block;
+      font-size: 15px;
       margin-bottom: 4px;
     }
-
-    .roadmap-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .roadmap-list li {
-      font-size: 13.5px;
+    .trust-item span {
+      font-size: 13px;
       color: var(--text-muted);
-      line-height: 1.5;
-      padding-left: 16px;
-      position: relative;
     }
 
-    .roadmap-list li::before {
-      content: "→";
-      position: absolute;
-      left: 0;
-      color: var(--text-dim);
-      font-weight: 900;
+    /* Section Header */
+    .section-head {
+      max-width: 720px;
+      margin-bottom: 36px;
+    }
+    .section-head h2 {
+      font-size: clamp(26px, 3.6vw, 36px);
+      line-height: 1.2;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .section-head p {
+      font-size: 16px;
+      color: var(--text-muted);
     }
 
-    /* Forms Section */
-    section.waitlist-sec {
-      max-width: 780px;
-      margin: 72px auto;
-      padding: 0 24px;
-      scroll-margin-top: 88px;
+    /* 2-Spalten-Bento-Grid: Für Athleten vs. Für Vereinstrainer */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
     }
-
-    .waitlist-card {
+    .card {
       background: var(--bg-card);
-      border: 1px solid var(--border-card);
-      border-radius: 26px;
-      padding: 40px;
-      box-shadow: var(--shadow-soft);
-      text-align: center;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 28px;
+    }
+    .role-pill {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-subtle);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .card h3 {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .card-lead {
+      font-size: 15px;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+    .feature-list {
+      list-style: none;
+      display: grid;
+      gap: 14px;
+    }
+    .feature-list li {
+      padding: 14px 16px;
+      border-radius: var(--radius-control);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .feature-list strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 3px;
     }
 
-    .form-group {
+    /* 3-Spalten Highlights (Wissenschaft & Workflow) */
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .pillar-card h3 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .pillar-card p {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    /* Kontaktformular */
+    .contact-card {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .form-field {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      text-align: left;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
-
-    .form-label {
+    .form-field label {
       font-size: 13px;
-      font-weight: 800;
-      color: var(--text-main);
+      font-weight: 600;
     }
-
-    .form-input, .form-select {
-      width: 100%;
-      background: var(--bg-card-subtle);
-      border: 1px solid var(--border-card);
-      color: var(--text-main);
-      padding: 12px 16px;
-      border-radius: 12px;
-      font-size: 14px;
+    .form-field input,
+    .form-field select,
+    .form-field textarea {
       font-family: inherit;
+      font-size: 15px;
+      padding: 11px 14px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border);
+      background: var(--bg-page);
+      color: var(--text-main);
     }
-
-    .form-input:focus, .form-select:focus {
-      outline: none;
-      border-color: var(--brand-volt);
-      box-shadow: 0 0 0 3px rgba(205, 251, 23, 0.35);
+    .form-field input:focus,
+    .form-field select:focus,
+    .form-field textarea:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      border-color: var(--accent);
     }
-
-    .form-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-
-    .checkbox-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      text-align: left;
-      margin: 18px 0;
-      font-size: 12.5px;
+    .form-note {
+      margin-top: 12px;
+      font-size: 13px;
       color: var(--text-muted);
     }
-
-    .btn-submit-waitlist {
-      width: 100%;
-      background: var(--brand-volt);
-      color: #001F47;
-      border: none;
-      padding: 15px 24px;
-      border-radius: 999px;
-      font-size: 15px;
-      font-weight: 900;
-      cursor: pointer;
-      box-shadow: 0 6px 20px rgba(205, 251, 23, 0.45);
-      transition: all 0.15s;
-    }
-
-    .btn-submit-waitlist:hover {
-      background: var(--brand-volt-hover);
-      transform: translateY(-2px);
+    .form-note a { color: var(--text-main); font-weight: 600; }
+    #contact-feedback {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: var(--radius-control);
+      font-size: 14px;
+      font-weight: 600;
     }
 
     /* Footer */
-    footer.site-footer {
-      background: #001F47;
-      color: #FFFFFF;
-      padding: 60px 24px 40px;
-      margin-top: 80px;
+    footer {
+      border-top: 1px solid var(--border);
+      background: var(--bg-card);
+      padding: 40px 0 32px;
+      margin-top: 40px;
     }
-
-    .footer-container {
-      max-width: 1280px;
-      margin: 0 auto;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      flex-wrap: wrap;
-      gap: 36px;
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr;
+      gap: 28px;
+      margin-bottom: 28px;
     }
-
-    .footer-brand h4 {
-      font-size: 20px;
-      font-weight: 900;
-      color: #FFFFFF;
-      margin-bottom: 8px;
+    .footer-col h4 {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 10px;
     }
-
-    .footer-brand p {
-      font-size: 13px;
-      color: #94A3B8;
-      max-width: 340px;
-      line-height: 1.55;
+    .footer-col ul {
+      list-style: none;
+      display: grid;
+      gap: 8px;
     }
-
-    .footer-links-col h5 {
-      font-size: 12px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: var(--brand-volt);
-      margin-bottom: 12px;
+    .footer-col a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
     }
-
-    .footer-links-col ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
-    .footer-links-col a { color: #CBD5E1; text-decoration: none; font-size: 13px; }
-    .footer-links-col a:hover { color: #FFFFFF; }
-
+    .footer-col a:hover { color: var(--text-main); }
     .footer-bottom {
-      max-width: 1280px;
-      margin: 40px auto 0;
-      padding-top: 24px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      border-top: 1px solid var(--border);
+      padding-top: 18px;
       display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: #94A3B8;
       flex-wrap: wrap;
+      justify-content: space-between;
       gap: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
     }
 
-    @media (max-width: 1024px) {
-      section.hero-sec { grid-template-columns: 1fr; }
-      .v1-columns-grid, .coaching-flow-grid, .roadmap-grid { grid-template-columns: 1fr; }
+    @media (max-width: 960px) {
       .nav-links { display: none; }
+      .device-duo { grid-template-columns: 1fr; }
+      .device-frame.mobile-frame { max-width: 300px; margin: 0 auto; }
+      .trust-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bento-grid, .pillars-grid, .footer-grid { grid-template-columns: 1fr; }
     }
-
-    @media (max-width: 640px) {
-      header.site-header { padding: 12px 16px; }
-      .hero-headline { font-size: 32px; }
-      .orbit-preview-card { grid-template-columns: 1fr; }
-      .preview-right-col { align-items: flex-start; text-align: left; }
-      .form-row { grid-template-columns: 1fr; }
-      .waitlist-card { padding: 26px 20px; }
+    @media (max-width: 560px) {
+      .header-inner { padding: 12px 16px; }
+      .container { padding: 0 16px; }
+      .trust-strip, .form-grid { grid-template-columns: 1fr; }
+      .hero-stage { padding: 16px; }
+      .card { padding: 20px; }
     }
   </style>
 </head>
 <body>
 
-  <!-- Site Header -->
   <header class="site-header">
-    <a href="/" class="brand-id">
-      <img src="/brand/orbit-mark-badge-light.svg" alt="ORBIT Logo" class="brand-logo-img">
-      <span class="brand-name">ORBIT</span>
-      <span class="brand-version-pill">V1.0.0</span>
-    </a>
+    <div class="header-inner">
+      <a href="/" class="brand-id" aria-label="ORBIT Startseite">
+        <img src="/brand/orbit-logo-horizontal-light.svg" alt="ORBIT" class="brand-logo-svg logo-light" width="126" height="32">
+        <img src="/brand/orbit-logo-horizontal-dark.svg" alt="ORBIT" class="brand-logo-svg logo-dark" width="123" height="32">
+        <span class="version-pill">V2.0</span>
+      </a>
 
-    <nav class="nav-links">
-      <a href="#v1-live" class="nav-link">
-        <span class="lang-de">Jetzt in V1.0.0</span>
-        <span class="lang-en">Live in V1.0.0</span>
-      </a>
-      <a href="#coaching" class="nav-link">
-        <span class="lang-de">Athlet &amp; Coach</span>
-        <span class="lang-en">Athlete &amp; Coach</span>
-      </a>
-      <a href="#roadmap" class="nav-link">
-        <span class="lang-de">Roadmap V2–V4</span>
-        <span class="lang-en">Roadmap V2–V4</span>
-      </a>
-      <a href="/help.html" class="nav-link">
-        <span class="lang-de">Hilfe &amp; Lexikon</span>
-        <span class="lang-en">Help &amp; Compendium</span>
-      </a>
-      <a href="#contact" class="nav-link">
-        <span class="lang-de">Kontakt &amp; Support</span>
-        <span class="lang-en">Contact &amp; Support</span>
-      </a>
-    </nav>
+      <nav class="nav-links" aria-label="Hauptnavigation">
+        <a href="#roles">
+          <span class="lang-de">Athleten &amp; Trainer</span>
+          <span class="lang-en">Athletes &amp; Coaches</span>
+        </a>
+        <a href="#science">
+          <span class="lang-de">Diagnostik &amp; Karte</span>
+          <span class="lang-en">Diagnostics &amp; Maps</span>
+        </a>
+        <a href="/help.html">
+          <span class="lang-de">Hilfe &amp; Handbuch</span>
+          <span class="lang-en">Help &amp; Guide</span>
+        </a>
+        <a href="#contact">
+          <span class="lang-de">Kontakt</span>
+          <span class="lang-en">Contact</span>
+        </a>
+      </nav>
 
-    <div class="header-actions">
-      <button class="toggle-pill-btn" onclick="toggleGlobalTheme()" title="Hell- / Dunkel-Modus umschalten">☀️ / 🌙</button>
-      <button class="toggle-pill-btn" onclick="toggleGlobalLang()" id="lang-switch-btn" title="Sprache DE / EN umschalten">DE / EN</button>
-      <a href="/app/#/login" class="toggle-pill-btn" id="nav-login-btn">
-        <span class="lang-de">Login</span>
-        <span class="lang-en">Sign In</span>
-      </a>
-      <a href="/app/#/register" class="web-login-btn" id="nav-register-btn">
-        <span class="lang-de">Registrieren →</span>
-        <span class="lang-en">Register →</span>
-      </a>
+      <div class="header-actions">
+        <button type="button" class="btn btn-secondary btn-icon" onclick="toggleGlobalTheme()" aria-label="Farbmodus umschalten">☀️ / 🌙</button>
+        <button type="button" class="btn btn-secondary btn-icon" onclick="toggleGlobalLang()" aria-label="Sprache umschalten">DE / EN</button>
+        <a href="/app/#/login" class="btn btn-primary">
+          <span class="lang-de">ORBIT Web öffnen</span>
+          <span class="lang-en">Open ORBIT Web</span>
+        </a>
+      </div>
     </div>
   </header>
 
-  <!-- Hero Section -->
-  <section class="hero-sec">
-    <div class="hero-content">
-      <div class="hero-badge" id="hero-badge">
-        <span class="lang-de">ORBIT VERSION 1.0.0 · LIVE AUF ANDROID &amp; WEB</span>
-        <span class="lang-en">ORBIT VERSION 1.0.0 · LIVE ON ANDROID &amp; WEB</span>
-      </div>
-
-      <h1 class="hero-headline" id="hero-title">
-        <span class="lang-de">Ausdauertraining, Garmin Sync &amp; Coaching. <span class="volt-text">Klar fokussiert</span> ab Tag 1.</span>
-        <span class="lang-en">Endurance Training, Garmin Sync &amp; Coaching. <span class="volt-text">Crystal Clear</span> from Day 1.</span>
-      </h1>
-
-      <p class="hero-sub" id="hero-sub">
-        <span class="lang-de">
-          ORBIT Version 1.0.0 bringt automatischen Garmin Sync, manuellen <code>.fit</code>-Datei-Upload, die aufgeräumte Heute- &amp; Kalender-Ansicht (Woche, Monat, Liste) mit kompakter Trainings-Vorschaukarte sowie den direkten <code>.FIT</code>-Download für Athleten und verbundene Coaches — DSGVO-konform gehostet in Frankfurt am Main (Deutschland / EU).
-        </span>
-        <span class="lang-en">
-          ORBIT Version 1.0.0 delivers automatic Garmin Sync, manual <code>.fit</code> file uploads, a clean Today &amp; Calendar view (Week, Month, List) featuring compact training preview cards, and direct <code>.FIT</code> file downloads for athletes and connected coaches — hosted exclusively in Frankfurt am Main (Germany / EU).
-        </span>
-      </p>
-
-      <div class="hero-cta-group">
-        <a href="/app/#/register" class="btn-primary-volt" id="btn-hero-register">
-          <span class="lang-de">Jetzt kostenlos registrieren →</span>
-          <span class="lang-en">Create Free Account →</span>
-        </a>
-        <a href="/app/#/login" class="btn-secondary-outline" id="btn-hero-login">
-          <span class="lang-de">Login in ORBIT Web (/app/) ↗</span>
-          <span class="lang-en">Sign In to ORBIT Web (/app/) ↗</span>
-        </a>
-        <a href="#v1-live" class="btn-secondary-outline">
-          <span class="lang-de">Alle V1.0.0-Funktionen ↓</span>
-          <span class="lang-en">Explore V1.0.0 Features ↓</span>
-        </a>
-      </div>
-
-      <div class="hero-trust-strip">
-        <span>✓ <span class="lang-de">Server Frankfurt am Main (Deutschland / EU)</span><span class="lang-en">Frankfurt am Main Servers (Germany / EU)</span></span>
-        <span>✓ <span class="lang-de">Triathlon, Rad, Lauf, Schwimmen &amp; Kraft</span><span class="lang-en">Triathlon, Bike, Run, Swim &amp; Strength</span></span>
-        <span>✓ <span class="lang-de">Direkter .FIT-Download für Athlet &amp; Coach</span><span class="lang-en">Direct .FIT Download for Athlete &amp; Coach</span></span>
-      </div>
-    </div>
-
-    <!-- Live Hero Mockup: Realer V1.0.0 Funktionsumfang (Heute & Kalender Vorschaukarte + Coach-Link) -->
-    <div class="hero-mockup-wrapper" aria-label="ORBIT V1.0.0 Heute &amp; Kalender Vorschau">
-      <div class="coach-bubble-floating">
-        <div class="coach-avatar-mini">C</div>
-        <div>
-          <span style="font-size:10px; color:#64748B; font-weight:900; display:block;">
-            <span class="lang-de">COACH-VERBINDUNG AKTIV · DSGVO-FREIGABE</span>
-            <span class="lang-en">COACH LINK ACTIVE · GDPR CONSENT</span>
+  <main>
+    <section class="hero-section">
+      <div class="container">
+        <div class="hero-copy">
+          <span class="eyebrow">
+            <span class="lang-de">AUSDAUER-TELEMETRIE · DEUTSCHLAND / EU</span>
+            <span class="lang-en">ENDURANCE TELEMETRY · GERMANY / EU</span>
           </span>
-          <span class="lang-de">Coach sieht den Kalender &amp; lädt originale .FIT-Dateien mit 1 Klick.</span>
-          <span class="lang-en">Coach views the calendar &amp; downloads original .FIT files in 1 click.</span>
+          <h1>
+            <span class="lang-de">Transparente Trainingssteuerung für Ausdauersportler und Vereinstrainer.</span>
+            <span class="lang-en">Transparent training telemetry for endurance athletes and club coaches.</span>
+          </h1>
+          <p>
+            <span class="lang-de">1-Hz-Analyse ohne Blackbox, DSGVO-konforme Topografie-Karten, Desktop-Workout-Studio und direkter 1:1-Chat mit eingebetteten Einheiten — auf Servern in Deutschland.</span>
+            <span class="lang-en">1-Hz analysis without black boxes, privacy-first topographic maps, desktop workout studio, and direct 1:1 chat with embedded workout cards — hosted in Germany.</span>
+          </p>
+          <div class="hero-cta-row">
+            <a href="/app/#/login" class="btn btn-primary">
+              <span class="lang-de">Jetzt in ORBIT Web starten</span>
+              <span class="lang-en">Launch ORBIT Web</span>
+            </a>
+            <a href="/help.html" class="btn btn-secondary">
+              <span class="lang-de">Handbuch &amp; Metriken lesen</span>
+              <span class="lang-en">Read Guide &amp; Metrics</span>
+            </a>
+          </div>
+          <p class="beta-note">
+            <span class="lang-de">Status: ORBIT Web direkt nutzbar · Android-App im geschlossenen Vereinstrainer- &amp; Athleten-Test (Google Play Store Release in Vorbereitung).</span>
+            <span class="lang-en">Status: ORBIT Web live · Android app currently in closed club beta (Google Play Store release in preparation).</span>
+          </p>
         </div>
-      </div>
 
-      <div class="mockup-inner-header">
-        <div class="mockup-user-row">
-          <div class="mockup-avatar-circle">TZ</div>
-          <div>
-            <span style="font-size:10px; text-transform:uppercase; letter-spacing:0.8px; color:#94A3B8; font-weight:800;">
-              <span class="lang-de">HEUTE &amp; KALENDER (WOCHE · MONAT · LISTE)</span>
-              <span class="lang-en">TODAY &amp; CALENDAR (WEEK · MONTH · LIST)</span>
+        <div class="hero-stage" aria-label="ORBIT V2.0 Desktop-Studio und Mobile-App">
+          <div class="hero-stage-bar">
+            <span class="hero-stage-tag">
+              <span class="hero-stage-dot" aria-hidden="true"></span>
+              <span class="lang-de">ORBIT V2.0 · Echtes Desktop-Workout-Studio &amp; Mobile 1-Hz-Detailansicht</span>
+              <span class="lang-en">ORBIT V2.0 · Real Desktop Workout Studio &amp; Mobile 1-Hz Activity Detail</span>
             </span>
-            <div style="font-size:17px; font-weight:900;">Tim Zarges · Triathlon</div>
+            <span>Web (Desktop) + Android (Mobile)</span>
+          </div>
+          <div class="device-duo">
+            <figure class="device-frame">
+              <img
+                src="/assets/hero-desktop-workout-studio.webp"
+                alt="ORBIT Desktop Workout Studio im Dark Mode mit proportionaler Z1-Z7-Balkengrafik und Block-Inspektor"
+                width="1280"
+                height="800"
+                loading="eager"
+                decoding="async">
+              <figcaption class="device-caption">
+                <span class="lang-de">Coach Desktop Studio — Z1–Z7, % FTP, % vVO2max &amp; % HFmax</span>
+                <span class="lang-en">Coach Desktop Studio — Z1–Z7, % FTP, % vVO2max &amp; % HRmax</span>
+              </figcaption>
+            </figure>
+            <figure class="device-frame mobile-frame">
+              <img
+                src="/assets/hero-mobile-activity-cockpit.webp"
+                alt="ORBIT Mobile Aktivitäts-Detailansicht mit 1-Hz-Verlaufsdiagramm und GPX-Spur"
+                width="420"
+                height="933"
+                loading="eager"
+                decoding="async">
+              <figcaption class="device-caption">
+                <span class="lang-de">Athlet Mobile — 1-Hz-Cockpit &amp; GPX</span>
+                <span class="lang-en">Athlete Mobile — 1-Hz Cockpit &amp; GPX</span>
+              </figcaption>
+            </figure>
           </div>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span style="background:rgba(205,251,23,0.16); border:1px solid rgba(205,251,23,0.35); color:var(--brand-volt); font-size:10px; font-weight:800; padding:4px 8px; border-radius:6px;">
-            GARMIN SYNC
-          </span>
-          <span style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:#E2E8F0; font-size:11px; padding:4px 8px; border-radius:6px;" title="Topbar Bug-Meldung">
-            🐛
-          </span>
-        </div>
-      </div>
 
-      <!-- Training Preview Card 1 (Bike) -->
-      <div class="orbit-preview-card">
-        <div class="preview-left-col">
-          <div class="preview-main-row">
-            <span class="sport-dot-badge" style="background:#F59E0B; color:#FFFFFF;">
-              <span class="lang-de">🚴 RADFAHREN</span>
-              <span class="lang-en">🚴 CYCLING</span>
+        <div class="trust-strip">
+          <div class="trust-item">
+            <strong>
+              <span class="lang-de">Serverstandort Deutschland</span>
+              <span class="lang-en">Hosted in Germany</span>
+            </strong>
+            <span>
+              <span class="lang-de">Geschützt nach deutschen &amp; europäischen Datenschutzgesetzen (Frankfurt am Main).</span>
+              <span class="lang-en">Protected under German and European data protection laws (Frankfurt).</span>
             </span>
-            <span class="preview-primary-metric">84,2 km</span>
           </div>
-          <div class="preview-secondary-metrics">
-            02:38:14 &middot; 218 W &middot; 146 bpm &middot; 740 hm
-          </div>
-        </div>
-        <div class="preview-right-col">
-          <div class="preview-workout-title">
-            <span class="lang-de">Grundlagenausfahrt Taunus</span>
-            <span class="lang-en">Taunus Endurance Ride</span>
-          </div>
-          <span style="font-size:11px; color:#94A3B8;">18.11.26 &middot; 08:30 (24h)</span>
-          <span class="fit-download-pill">⬇ .FIT</span>
-        </div>
-      </div>
-
-      <!-- Training Preview Card 2 (Run) -->
-      <div class="orbit-preview-card" style="margin-bottom:0;">
-        <div class="preview-left-col">
-          <div class="preview-main-row">
-            <span class="sport-dot-badge" style="background:#10B981; color:#FFFFFF;">
-              <span class="lang-de">🏃 LAUFEN</span>
-              <span class="lang-en">🏃 RUNNING</span>
+          <div class="trust-item">
+            <strong>
+              <span class="lang-de">Keine Blackbox-Zahlen</span>
+              <span class="lang-en">No Black-Box Metrics</span>
+            </strong>
+            <span>
+              <span class="lang-de">Jeder Rechenweg (TRIMPexp, GAP, Zonen) lässt sich per Tipp direkt nachvollziehen.</span>
+              <span class="lang-en">Every calculation (TRIMPexp, GAP, zones) opens transparently with a single tap.</span>
             </span>
-            <span class="preview-primary-metric">12,5 km</span>
           </div>
-          <div class="preview-secondary-metrics">
-            00:56:15 &middot; 4:30 /km &middot; 154 bpm &middot; 85 hm
+          <div class="trust-item">
+            <strong>
+              <span class="lang-de">Garmin Sync &amp; Bulk-Import</span>
+              <span class="lang-en">Garmin Sync &amp; Bulk Import</span>
+            </strong>
+            <span>
+              <span class="lang-de">Automatischer Abgleich plus Upload von hunderten .FIT/.FIT.GZ-Dateien mit Duplikatschutz.</span>
+              <span class="lang-en">Automatic sync plus bulk upload of hundreds of .FIT/.FIT.GZ files with deduplication.</span>
+            </span>
+          </div>
+          <div class="trust-item">
+            <strong>
+              <span class="lang-de">Volle Kontrolle über Freigaben</span>
+              <span class="lang-en">Full Sharing Control</span>
+            </strong>
+            <span>
+              <span class="lang-de">Trainer sehen Daten nur bei aktiver, jederzeit widerrufbarer Freigabe des Athleten.</span>
+              <span class="lang-en">Coaches only see data with active athlete permission, revocable at any time.</span>
+            </span>
           </div>
         </div>
-        <div class="preview-right-col">
-          <div class="preview-workout-title">
-            <span class="lang-de">Tempolauf am Main</span>
-            <span class="lang-en">River Tempo Run</span>
+      </div>
+    </section>
+
+    <section id="roles">
+      <div class="container">
+        <div class="section-head">
+          <h2>
+            <span class="lang-de">Zwei Perspektiven. Eine gemeinsame Datenbasis.</span>
+            <span class="lang-en">Two perspectives. One shared source of truth.</span>
+          </h2>
+          <p>
+            <span class="lang-de">Gebaut für den echten Alltag zwischen Ausdauersportler und Vereinstrainer — auf dem Smartphone unterwegs und im Web am Desktop.</span>
+            <span class="lang-en">Built for daily collaboration between endurance athletes and club coaches — mobile on the go and desktop studio at your desk.</span>
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="card">
+            <span class="role-pill">
+              <span class="lang-de">FÜR ATHLETEN (MOBILE &amp; WEB)</span>
+              <span class="lang-en">FOR ATHLETES (MOBILE &amp; WEB)</span>
+            </span>
+            <h3>
+              <span class="lang-de">Klarheit nach jeder Einheit</span>
+              <span class="lang-en">Clarity after every session</span>
+            </h3>
+            <p class="card-lead">
+              <span class="lang-de">Alle relevanten Werte ohne Überladung — angepasst an dein persönliches Trainings-Niveau.</span>
+              <span class="lang-en">All relevant telemetry without clutter — tailored to your experience level.</span>
+            </p>
+            <ul class="feature-list">
+              <li>
+                <strong>
+                  <span class="lang-de">1-Hz-Analyse &amp; Runden-Blöcke</span>
+                  <span class="lang-en">1-Hz Telemetry &amp; Lap Blocks</span>
+                </strong>
+                <span class="lang-de">Puls, Tempo/GAP, Leistung, Kadenz und Höhe im interaktiven Verlauf plus abgedrückte Runden als proportionale Zonen-Blöcke.</span>
+                <span class="lang-en">Heart rate, pace/GAP, power, cadence, and elevation charts plus recorded laps visualized as proportional zone blocks.</span>
+              </li>
+              <li>
+                <strong>
+                  <span class="lang-de">DSGVO-konforme Topografie-Karte</span>
+                  <span class="lang-en">Privacy-First Topographic Map</span>
+                </strong>
+                <span class="lang-de">Startet datensparsam ohne externe Kartenabrufe; auf Wunsch 1-Klick-Topografie-Karte mit scharfer Logo-Volt-Strecke und Live-Scrubbing.</span>
+                <span class="lang-en">Starts offline with zero external requests; optional 1-click topographic map with crisp Volt track and synced chart scrubbing.</span>
+              </li>
+              <li>
+                <strong>
+                  <span class="lang-de">Verfügbarkeiten, Orte &amp; 1:1-Chat</span>
+                  <span class="lang-en">Availability, Locations &amp; 1:1 Chat</span>
+                </strong>
+                <span class="lang-de">Trainingsmöglichkeiten und wechselnde Aufenthaltsorte (z. B. Trainingslager) direkt im Kalender teilen und Einheiten im Chat besprechen.</span>
+                <span class="lang-en">Share training facilities and temporary locations (e.g., training camps) in your calendar and discuss sessions directly in chat.</span>
+              </li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <span class="role-pill">
+              <span class="lang-de">FÜR VEREINSTRAINER (DESKTOP STUDIO)</span>
+              <span class="lang-en">FOR CLUB COACHES (DESKTOP STUDIO)</span>
+            </span>
+            <h3>
+              <span class="lang-de">Strukturiert planen ohne Tabellen-Chaos</span>
+              <span class="lang-en">Structured planning without spreadsheet chaos</span>
+            </h3>
+            <p class="card-lead">
+              <span class="lang-de">Vom Kader-Überblick bis zum präzisen Intervall-Workout in einem durchgängigen Desktop-Workflow.</span>
+              <span class="lang-en">From squad overview to precision interval design in one cohesive desktop workflow.</span>
+            </p>
+            <ul class="feature-list">
+              <li>
+                <strong>
+                  <span class="lang-de">2-Spalten-Workout-Builder &amp; Bibliothek</span>
+                  <span class="lang-en">2-Column Workout Builder &amp; Library</span>
+                </strong>
+                <span class="lang-de">Baue Einheiten nach Z1–Z7, % FTP, % vVO2max oder % HFmax inkl. Verpflegungshinweisen und greife auf bewährte Rad- &amp; Lauf-Vorlagen zurück.</span>
+                <span class="lang-en">Build workouts by Z1–Z7, % FTP, % vVO2max, or % HRmax including nutrition notes and reuse proven cycling &amp; running templates.</span>
+              </li>
+              <li>
+                <strong>
+                  <span class="lang-de">Kader-Kalender &amp; Leistungsdiagnostik</span>
+                  <span class="lang-en">Squad Calendar &amp; Performance Diagnostics</span>
+                </strong>
+                <span class="lang-de">Wochen-, Monats- und Listenplanung pro Athlet, LTHR-/VDOT-/FTP-Zonenprüfung sowie direkter Download originaler .FIT-Dateien.</span>
+                <span class="lang-en">Week, month, and list planning per athlete, LTHR/VDOT/FTP zone verification, and direct download of original .FIT files.</span>
+              </li>
+              <li>
+                <strong>
+                  <span class="lang-de">Kommentare &amp; Einheitskarten im Chat</span>
+                  <span class="lang-en">Comments &amp; Workout Cards in Chat</span>
+                </strong>
+                <span class="lang-de">Kommentiere absolvierte oder geplante Einheiten direkt am Training und teile sie per Haken als interaktive Karte im 1:1-Chat.</span>
+                <span class="lang-en">Comment directly on completed or planned workouts and optionally share them as interactive cards in your 1:1 chat.</span>
+              </li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="science">
+      <div class="container">
+        <div class="section-head">
+          <h2>
+            <span class="lang-de">Ehrliche Sportwissenschaft statt geschönter Schätzwerte</span>
+            <span class="lang-en">Honest sports science instead of guesswork</span>
+          </h2>
+          <p>
+            <span class="lang-de">ORBIT rechnet ausschließlich mit real gemessenen Daten und kennzeichnet jede Datenlücke offen.</span>
+            <span class="lang-en">ORBIT computes strictly from measured data and surfaces every data gap honestly.</span>
+          </p>
+        </div>
+
+        <div class="pillars-grid">
+          <div class="card pillar-card">
+            <h3>
+              <span class="lang-de">Keine blinde „220 − Alter“-Formel</span>
+              <span class="lang-en">No blind "220 − age" formula</span>
+            </h3>
+            <p>
+              <span class="lang-de">Herzfrequenzzonen orientieren sich primär an deiner LTHR oder deinem real gemessenen 10-Sekunden-Maximalpuls. Fehlender Puls führt niemals zu einer verfälschten Belastung von 0.</span>
+              <span class="lang-en">Heart rate zones anchor on your LTHR or measured 10-second peak heart rate. Missing HR data never produces a misleading zero-load score.</span>
+            </p>
           </div>
-          <span style="font-size:11px; color:#94A3B8;">17.11.26 &middot; 17:45 (24h)</span>
-          <span class="fit-download-pill">⬇ .FIT</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 1: Jetzt live in ORBIT Version 1.0.0 -->
-  <section class="content-sec" id="v1-live">
-    <div class="sec-headline-block">
-      <span class="sec-tag">
-        <span class="lang-de">RELEASE V1.0.0 · AKTUELLER FUNKTIONSUMFANG</span>
-        <span class="lang-en">RELEASE V1.0.0 · CURRENT FEATURE SCOPE</span>
-      </span>
-      <h2 class="sec-title" id="features-title">
-        <span class="lang-de">Jetzt live in ORBIT Version 1.0.0</span>
-        <span class="lang-en">Now Live in ORBIT Version 1.0.0</span>
-      </h2>
-      <p class="sec-subtitle">
-        <span class="lang-de">
-          Schnell, aufgeräumt und zuverlässig: Version 1.0.0 konzentriert sich bewusst auf den stabilen Kern für das tägliche Training von Athleten und Vereinstrainern auf Android und im Web.
-        </span>
-        <span class="lang-en">
-          Fast, clean, and reliable: Version 1.0.0 intentionally focuses on the rock-solid daily training workflow for endurance athletes and club coaches on Android and Web.
-        </span>
-      </p>
-    </div>
-
-    <div class="v1-columns-grid">
-      <!-- Spalte 1: Allgemein (V1.0.0) -->
-      <div class="v1-role-card">
-        <div class="v1-role-card-top-bar" style="background:var(--accent);"></div>
-        <div class="v1-role-header">
-          <h3>
-            <span class="lang-de">Allgemein</span>
-            <span class="lang-en">General Platform</span>
-          </h3>
-          <span class="v1-role-badge" style="background:var(--accent); color:var(--on-accent);">V1.0.0 LIVE</span>
-        </div>
-        <ul class="v1-feature-list">
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Nutzung auf Android &amp; Web (<code>/app/</code>):</strong> Direkt über die „Login“- (<code>/app/#/login</code>) und „Registrieren“-Buttons (<code>/app/#/register</code>) im Browser sowie als native Android-App nutzbar.</span>
-              <span class="lang-en"><strong>Available on Android &amp; Web (<code>/app/</code>):</strong> Directly accessible via the "Sign In" (<code>/app/#/login</code>) and "Register" (<code>/app/#/register</code>) buttons on the web and via the native Android app.</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Schnelles Onboarding &amp; Sicheres Konto:</strong> Rollenwahl (Athlet oder Coach), Login, Logout, „Passwort vergessen / zurücksetzen“ sowie E-Mail-Bestätigung.</span>
-              <span class="lang-en"><strong>Fast Onboarding &amp; Secure Account:</strong> Role selection (Athlete or Coach), Sign In, Sign Out, password reset email flow, and email verification.</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Clean Professional Design (Hell &amp; Dunkel, DE &amp; EN):</strong> Kontraststarke Darstellung im Light- &amp; Dark-Mode, lückenlose Sprachumschaltung sowie automatische Datums- (<code>dd.mm.yy</code>) und <code>24h</code>-Uhrzeitformatierung gekoppelt an das Wohnland.</span>
-              <span class="lang-en"><strong>Clean Professional Design (Light &amp; Dark, DE &amp; EN):</strong> High-contrast Light &amp; Dark modes, full German/English switching, and automatic date (<code>dd.mm.yy</code>) and <code>24h</code> time formatting coupled to your country of residence.</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Volle EU-Datenhoheit &amp; Topbar-Bugmeldung:</strong> Serverstandort Frankfurt am Main (Deutschland / EU), zweistufige Funktion „Daten &amp; Konto löschen“ (Art. 17 DSGVO) sowie direktes Bug- &amp; Feedback-Icon oben rechts in der Topbar.</span>
-              <span class="lang-en"><strong>Full EU Data Sovereignty &amp; Topbar Bug Reporting:</strong> Hosted in Frankfurt am Main (Germany / EU), two-step "Delete Data &amp; Account" flow (Art. 17 GDPR), and a clean bug report icon in the top bar.</span>
-            </div>
-          </li>
-        </ul>
-      </div>
-
-      <!-- Spalte 2: Für Athleten (V1.0.0) -->
-      <div class="v1-role-card">
-        <div class="v1-role-card-top-bar" style="background:var(--brand-amber);"></div>
-        <div class="v1-role-header">
-          <h3>
-            <span class="lang-de">Für Athleten</span>
-            <span class="lang-en">For Athletes</span>
-          </h3>
-          <span class="v1-role-badge" style="background:rgba(255,107,0,0.14); color:var(--brand-amber);">ATHLETE V1.0.0</span>
-        </div>
-        <ul class="v1-feature-list">
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Profil Einfach &amp; Dauerhaftes Profilbild:</strong> Alle Stammdaten aus dem Onboarding (Vor-/Nachname, Wohnland, Größe, Gewicht, Geburtsdatum), dauerhaft gespeichertes Profilbild in Profil &amp; Topbar sowie volle Unterstützung für <strong>Triathlon</strong>, Radfahren, Laufen, Schwimmen &amp; Krafttraining.</span>
-              <span class="lang-en"><strong>Simple Profile &amp; Persistent Avatar:</strong> Manage all onboarding master data (name, country, height, weight, birth date), persistent profile photo in profile &amp; top bar, and full support for <strong>Triathlon</strong>, Cycling, Running, Swimming &amp; Strength.</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Automatischer Garmin Sync &amp; Manueller <code>.fit</code>-Upload:</strong> Nahtlose OAuth-Anbindung an Garmin Connect inklusive Duplikatschutz sowie direkter Upload einzelner <code>.fit</code>-Trainingsdateien.</span>
-              <span class="lang-en"><strong>Automatic Garmin Sync &amp; Manual <code>.fit</code> Upload:</strong> Seamless Garmin Connect OAuth integration with duplicate protection plus direct manual <code>.fit</code> activity file uploads.</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Heute-Ansicht &amp; 3-fach Kalender:</strong> Aufgeräumter „Heute“-Screen (fokussiert auf das heute absolvierte Training) sowie Kalender-Ansichten für <strong>Woche</strong>, <strong>Monat</strong> und <strong>Liste</strong>.</span>
-              <span class="lang-en"><strong>Today View &amp; 3-Mode Calendar:</strong> Focused "Today" screen showing today's completed training alongside <strong>Week</strong>, <strong>Month</strong>, and <strong>List</strong> calendar views.</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Kompakte Trainings-Vorschaukarte (Training Preview):</strong> Einheitliche Karte mit Sportart-Icon, Hauptmetrik (Distanz <code>km</code> oder Dauer <code>hh:mm:ss</code>), Sekundärmetriken (Watt, Pace, Puls, Höhenmeter) und direktem <strong><code>.FIT</code>-Download-Button</strong> rechts.</span>
-              <span class="lang-en"><strong>Compact Training Preview Card:</strong> Unified activity card with sport icon, primary metric (distance <code>km</code> or duration <code>hh:mm:ss</code>), secondary metrics (power, pace, HR, elevation), and a direct <strong><code>.FIT</code> download button</strong> on the right.</span>
-            </div>
-          </li>
-        </ul>
-      </div>
-
-      <!-- Spalte 3: Für Coaches (V1.0.0) -->
-      <div class="v1-role-card">
-        <div class="v1-role-card-top-bar" style="background:var(--brand-cyan);"></div>
-        <div class="v1-role-header">
-          <h3>
-            <span class="lang-de">Für Coaches</span>
-            <span class="lang-en">For Coaches</span>
-          </h3>
-          <span class="v1-role-badge" style="background:rgba(0,210,255,0.15); color:var(--brand-cyan);">COACH V1.0.0</span>
-        </div>
-        <ul class="v1-feature-list">
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Profil Einfach für Trainer:</strong> Eigene Trainer-Stammdaten, Coaching-Schwerpunkt / Kurz-Biografie sowie dauerhaftes Profilbild im Web und auf Mobilgeräten.</span>
-              <span class="lang-en"><strong>Simple Coach Profile:</strong> Manage coach master data, coaching focus / short bio, and persistent profile photo across Web and Mobile.</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Sichere Verbindung mit Athleten:</strong> Verknüpfung per 6-stelligem Einladungscode oder gezielter E-Mail-Anfrage — immer geschützt durch die explizite DSGVO-Freigabe des Athleten (jederzeit mit 1 Klick widerrufbar).</span>
-              <span class="lang-en"><strong>Secure Athlete Connection:</strong> Connect via 6-character invite code or direct email request — always protected by the athlete's explicit GDPR consent (revocable in 1 click at any time).</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Klare 3-Tab-Navigationsleiste:</strong> Aufgeräumte Coach-Oberfläche mit den drei Tabs <strong>Athleten</strong>, <strong>Kalender</strong> (Woche, Monat &amp; Liste des gewählten Athleten) und <strong>Profil</strong>.</span>
-              <span class="lang-en"><strong>Clean 3-Tab Navigation:</strong> Streamlined coach interface featuring <strong>Athletes</strong>, <strong>Calendar</strong> (Week, Month &amp; List for the selected athlete), and <strong>Profile</strong>.</span>
-            </div>
-          </li>
-          <li>
-            <span class="check-bullet">✓</span>
-            <div>
-              <span class="lang-de"><strong>Direkter <code>.FIT</code>-Originaldatei-Download:</strong> Coaches können die originalen <code>.fit</code>-Trainingsdateien ihrer verbundenen Athleten mit einem Klick herunterladen (z. B. für weiterführende Analysen).</span>
-              <span class="lang-en"><strong>Direct <code>.FIT</code> Original File Download:</strong> Coaches can download the original <code>.fit</code> workout files of connected athletes with a single click for external analysis.</span>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 2: Zusammenspiel Athlet & Coach in V1.0.0 -->
-  <section class="content-sec" id="coaching">
-    <div class="sec-headline-block">
-      <span class="sec-tag">
-        <span class="lang-de">ATHLET &amp; COACH IN V1.0.0</span>
-        <span class="lang-en">ATHLETE &amp; COACH IN V1.0.0</span>
-      </span>
-      <h2 class="sec-title">
-        <span class="lang-de">So funktioniert die Zusammenarbeit in 3 Schritten</span>
-        <span class="lang-en">How Athlete–Coach Collaboration Works in 3 Steps</span>
-      </h2>
-      <p class="sec-subtitle">
-        <span class="lang-de">Volle Transparenz und Datenschutz nach Art. 9 DSGVO: Der Athlet behält jederzeit die Kontrolle über seine Trainingsdaten.</span>
-        <span class="lang-en">Full transparency and Art. 9 GDPR privacy protection: The athlete retains complete control over their training data at all times.</span>
-      </p>
-    </div>
-
-    <div class="coaching-flow-grid">
-      <div class="flow-step-card">
-        <span class="flow-step-num">SCHRITT 01 / STEP 01</span>
-        <h4>
-          <span class="lang-de">Registrieren &amp; Rolle wählen</span>
-          <span class="lang-en">Register &amp; Choose Role</span>
-        </h4>
-        <p>
-          <span class="lang-de">Athleten und Coaches erstellen ihr Konto in unter 60 Sekunden im Web (<code>/app/#/register</code>) oder in der Android-App und wählen im Onboarding ihre Rolle, Sprache (DE/EN) und ihr Wohnland.</span>
-          <span class="lang-en">Athletes and coaches create their account in under 60 seconds on the Web (<code>/app/#/register</code>) or Android app, selecting their role, language (DE/EN), and country of residence.</span>
-        </p>
-      </div>
-
-      <div class="flow-step-card">
-        <span class="flow-step-num">SCHRITT 02 / STEP 02</span>
-        <h4>
-          <span class="lang-de">Verbindung per Code oder E-Mail</span>
-          <span class="lang-en">Connect via Code or Email</span>
-        </h4>
-        <p>
-          <span class="lang-de">Der Coach teilt seinen 6-stelligen Einladungscode oder sendet eine Verbindungsanfrage per E-Mail. Erst nach aktiver DSGVO-Zustimmung durch den Athleten wird die Verbindung aktiv.</span>
-          <span class="lang-en">The coach shares a 6-character invite code or sends an email connection request. The link only becomes active after the athlete explicitly grants GDPR consent.</span>
-        </p>
-      </div>
-
-      <div class="flow-step-card">
-        <span class="flow-step-num">SCHRITT 03 / STEP 03</span>
-        <h4>
-          <span class="lang-de">Kalender einsehen &amp; .FIT herunterladen</span>
-          <span class="lang-en">Inspect Calendar &amp; Download .FIT</span>
-        </h4>
-        <p>
-          <span class="lang-de">Sobald der Athlet über Garmin synchronisiert oder eine <code>.fit</code>-Datei hochlädt, sieht der Coach die Einheit auf der kompakten Trainings-Vorschaukarte im Kalender und kann die originale <code>.fit</code>-Datei direkt herunterladen.</span>
-          <span class="lang-en">As soon as the athlete syncs via Garmin or uploads a <code>.fit</code> file, the coach sees the workout on the compact training preview card in the calendar and can download the original <code>.fit</code> file directly.</span>
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 3: Roadmap & Kommende Updates (V2.0.0 bis V4.0.0) -->
-  <section class="content-sec" id="roadmap">
-    <div class="sec-headline-block">
-      <span class="sec-tag-outline">
-        <span class="lang-de">ENTWICKLUNGSPLAN · KOMMENDE VERSIONEN (NICHT BESTANDTEIL VON V1.0.0)</span>
-        <span class="lang-en">PRODUCT ROADMAP · UPCOMING RELEASES (NOT PART OF V1.0.0)</span>
-      </span>
-      <h2 class="sec-title">
-        <span class="lang-de">Roadmap &amp; Kommende Updates (V2.0.0 bis V4.0.0)</span>
-        <span class="lang-en">Roadmap &amp; Upcoming Releases (V2.0.0 to V4.0.0)</span>
-      </h2>
-      <p class="sec-subtitle">
-        <span class="lang-de">
-          Transparente Ausbaustufen: Auf dem stabilen V1.0.0-Fundament folgen schrittweise unsere Module für Tiefen-Telemetrie, Trainingsplanung, Readiness und künstliche Intelligenz.
-        </span>
-        <span class="lang-en">
-          Transparent product evolution: Building on the stable V1.0.0 foundation, our upcoming milestones introduce deep telemetry, structured workout planning, readiness, and AI coaching.
-        </span>
-      </p>
-    </div>
-
-    <div class="roadmap-grid">
-      <!-- Meilenstein V2.0.0 -->
-      <div class="roadmap-card">
-        <div class="roadmap-version-header">
-          <span class="roadmap-version-tag">VERSION 2.0.0</span>
-          <span class="roadmap-status-pill" style="background:var(--bg-card-subtle); color:var(--text-main); border:1px solid var(--accent);">
-            <span class="lang-de">Nächster Meilenstein</span>
-            <span class="lang-en">Next Milestone</span>
-          </span>
-        </div>
-        <h3 style="font-size:20px; font-weight:900;">
-          <span class="lang-de">Analyse, Diagnostik, Planung &amp; Kommunikation</span>
-          <span class="lang-en">Analysis, Diagnostics, Planning &amp; Communication</span>
-        </h3>
-
-        <div>
-          <div class="roadmap-group-title">
-            <span class="lang-de">Allgemein (V2.0.0)</span>
-            <span class="lang-en">General (V2.0.0)</span>
+          <div class="card pillar-card">
+            <h3>
+              <span class="lang-de">TRIMPexp, GAP &amp; PR-Gleitfenster</span>
+              <span class="lang-en">TRIMPexp, GAP &amp; Rolling PR Windows</span>
+            </h3>
+            <p>
+              <span class="lang-de">Sekundengenaue Belastungsberechnung, steigungsbereinigtes Lauftempo (Minetti 2002) bei vorhandenen Höhendaten und Bestzeiten über die echte verstrichene Zeit.</span>
+              <span class="lang-en">Second-by-second load calculation, grade-adjusted running pace (Minetti 2002) when elevation is present, and personal bests over true elapsed time.</span>
+            </p>
           </div>
-          <ul class="roadmap-list">
-            <li>
-              <span class="lang-de"><strong>Leistungsdiagnostik &amp; Zonen:</strong> Schwellenwerte und Trainingszonen berechnen &amp; einstellen (inkl. 3-Zonen-Modell LIT / MIT / HIT).</span>
-              <span class="lang-en"><strong>Performance Diagnostics &amp; Zones:</strong> Calculate and configure thresholds and training zones (including 3-zone LIT / MIT / HIT model).</span>
-            </li>
-            <li>
-              <span class="lang-de"><strong>Chat, Kommentare &amp; Mitteilungen:</strong> Direkter Athlet-Coach-Chat, Kommentare an Einheiten (+ Einheit im Chat teilen) sowie Mitteilungen zu Chat, PRs &amp; Training.</span>
-              <span class="lang-en"><strong>Chat, Comments &amp; Notifications:</strong> Direct athlete-coach chat, workout comments (+ workout cards in chat), and notifications for chat, PRs &amp; training.</span>
-            </li>
+          <div class="card pillar-card">
+            <h3>
+              <span class="lang-de">Datenqualität auf einen Blick</span>
+              <span class="lang-en">Data quality at a glance</span>
+            </h3>
+            <p>
+              <span class="lang-de">Klare Trennung zwischen Bewegungszeit und Gesamtzeit, Hinweise bei Pulslücken über 5 % sowie sichtbare Herkunft jedes Bestwerts (Gerät vs. ORBIT berechnet).</span>
+              <span class="lang-en">Clear split between moving time and elapsed time, automatic notices for HR gaps over 5 %, and transparent source labels (Device vs. ORBIT calculated).</span>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact">
+      <div class="container">
+        <div class="card contact-card">
+          <h2 style="font-size:26px; font-weight:800; margin-bottom:8px;">
+            <span class="lang-de">Kontakt &amp; Vereinsanfragen</span>
+            <span class="lang-en">Contact &amp; Club Inquiries</span>
+          </h2>
+          <p class="card-lead">
+            <span class="lang-de">Fragen zu ORBIT V2.0, zum Einstieg für deinen Verein oder technisches Feedback? Wir antworten in der Regel innerhalb von 24 Stunden.</span>
+            <span class="lang-en">Questions about ORBIT V2.0, onboarding your club, or technical feedback? We typically respond within 24 hours.</span>
+          </p>
+
+          <form id="contact-form" onsubmit="submitContactRequest(event)">
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="contact-name">
+                  <span class="lang-de">Name</span>
+                  <span class="lang-en">Name</span>
+                </label>
+                <input id="contact-name" type="text" required autocomplete="name" placeholder="Alex Muster">
+              </div>
+              <div class="form-field">
+                <label for="contact-email">
+                  <span class="lang-de">E-Mail</span>
+                  <span class="lang-en">Email</span>
+                </label>
+                <input id="contact-email" type="email" required autocomplete="email" placeholder="alex@verein.de">
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="contact-category">
+                <span class="lang-de">Thema</span>
+                <span class="lang-en">Topic</span>
+              </label>
+              <select id="contact-category">
+                <option value="GENERAL">Allgemeine Anfrage / General Inquiry</option>
+                <option value="COACH">Verein / Trainer-Zugang / Club &amp; Coach Access</option>
+                <option value="GARMIN">Garmin Connect &amp; .FIT Import</option>
+                <option value="BUG">Technisches Problem / Technical Issue</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="contact-message">
+                <span class="lang-de">Nachricht</span>
+                <span class="lang-en">Message</span>
+              </label>
+              <textarea id="contact-message" rows="4" required placeholder="Wie können wir dir helfen?"></textarea>
+            </div>
+
+            <button type="submit" id="btn-submit-contact-text" class="btn btn-primary">
+              <span class="lang-de">Nachricht senden</span>
+              <span class="lang-en">Send Message</span>
+            </button>
+
+            <p class="form-note">
+              <span class="lang-de">Deine Angaben nutzen wir ausschließlich zur Beantwortung deiner Anfrage. Details findest du in unserer <a href="/privacy.html">Datenschutzerklärung</a>.</span>
+              <span class="lang-en">We use your details solely to answer your inquiry. See our <a href="/privacy.html">Privacy Policy</a> for details.</span>
+            </p>
+            <div id="contact-feedback" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <img src="/brand/orbit-logo-horizontal-light.svg" alt="ORBIT" class="brand-logo-svg logo-light" width="126" height="32" style="margin-bottom:10px;">
+          <img src="/brand/orbit-logo-horizontal-dark.svg" alt="ORBIT" class="brand-logo-svg logo-dark" width="123" height="32" style="margin-bottom:10px;">
+          <p style="font-size:14px; color:var(--text-muted); max-width:420px;">
+            <span class="lang-de">Ausdauer-Telemetrie, Trainingsplanung und 1:1-Coaching auf sicheren Servern in Deutschland.</span>
+            <span class="lang-en">Endurance telemetry, structured planning, and 1:1 coaching hosted securely in Germany.</span>
+          </p>
+        </div>
+        <div class="footer-col">
+          <h4>
+            <span class="lang-de">Plattform</span>
+            <span class="lang-en">Platform</span>
+          </h4>
+          <ul>
+            <li><a href="/app/#/login"><span class="lang-de">ORBIT Web öffnen</span><span class="lang-en">Open ORBIT Web</span></a></li>
+            <li><a href="/help.html"><span class="lang-de">Hilfe &amp; Handbuch</span><span class="lang-en">Help &amp; Guide</span></a></li>
+            <li><a href="#roles"><span class="lang-de">Für Athleten &amp; Trainer</span><span class="lang-en">For Athletes &amp; Coaches</span></a></li>
           </ul>
         </div>
-
-        <div>
-          <div class="roadmap-group-title">
-            <span class="lang-de">Für Athleten (V2.0.0)</span>
-            <span class="lang-en">For Athletes (V2.0.0)</span>
-          </div>
-          <ul class="roadmap-list">
-            <li>
-              <span class="lang-de"><strong>Profil Fortgeschritten &amp; Historien-Import:</strong> History Garmin Sync sowie History Bulk-Upload für 300+ historische Trainingsdateien.</span>
-              <span class="lang-en"><strong>Advanced Profile &amp; History Import:</strong> Historical Garmin backfill sync and bulk upload for 300+ historical activity files.</span>
-            </li>
-            <li>
-              <span class="lang-de"><strong>Training Details &amp; Planung empfangen:</strong> 1-Hz-Telemetrie-Cockpit (interaktive Kurven, Laps, 2D-RPE-Quadrant) sowie vom Coach geplante Workouts im Kalender empfangen.</span>
-              <span class="lang-en"><strong>Training Details &amp; Planned Workouts:</strong> 1Hz telemetry cockpit (interactive streams, laps, 2D RPE quadrant) and receiving coach-planned workouts in the calendar.</span>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <div class="roadmap-group-title">
-            <span class="lang-de">Für Coaches (V2.0.0)</span>
-            <span class="lang-en">For Coaches (V2.0.0)</span>
-          </div>
-          <ul class="roadmap-list">
-            <li>
-              <span class="lang-de"><strong>Trainings-Datenbank &amp; Workout-Builder (Web):</strong> Eigene Trainings-Bibliothek, strukturiertes Training bauen (farbige Zonen-Blöcke &amp; Ernährungsfeld) und pro Athlet im Kalender planen.</span>
-              <span class="lang-en"><strong>Workout Library &amp; Web Workout Builder:</strong> Reusable workout library, visual zone-block builder with nutrition notes, and per-athlete calendar scheduling.</span>
-            </li>
+        <div class="footer-col">
+          <h4>
+            <span class="lang-de">Rechtliches</span>
+            <span class="lang-en">Legal</span>
+          </h4>
+          <ul>
+            <li><a href="/imprint.html"><span class="lang-de">Impressum</span><span class="lang-en">Legal Notice</span></a></li>
+            <li><a href="/privacy.html"><span class="lang-de">Datenschutzerklärung</span><span class="lang-en">Privacy Policy</span></a></li>
+            <li><a href="/delete-account.html"><span class="lang-de">Konto &amp; Daten löschen</span><span class="lang-en">Delete Account &amp; Data</span></a></li>
           </ul>
         </div>
       </div>
 
-      <!-- Meilenstein V3.0.0 -->
-      <div class="roadmap-card">
-        <div class="roadmap-version-header">
-          <span class="roadmap-version-tag">VERSION 3.0.0</span>
-          <span class="roadmap-status-pill" style="background:rgba(0,210,255,0.14); color:var(--text-main); border:1px solid var(--brand-cyan);">
-            <span class="lang-de">Geplant · Phase V3</span>
-            <span class="lang-en">Planned · Phase V3</span>
-          </span>
-        </div>
-        <h3 style="font-size:20px; font-weight:900;">
-          <span class="lang-de">Readiness, Health (3 Ringe) &amp; Machine Learning</span>
-          <span class="lang-en">Readiness, Health (3 Rings) &amp; Machine Learning</span>
-        </h3>
-
-        <div>
-          <div class="roadmap-group-title">
-            <span class="lang-de">Allgemein (V3.0.0)</span>
-            <span class="lang-en">General (V3.0.0)</span>
-          </div>
-          <ul class="roadmap-list">
-            <li>
-              <span class="lang-de"><strong>Saison-Ziele &amp; Mobiler Workout-Builder:</strong> A-/B-/C-Wettkampfziele planen sowie strukturierte Trainings direkt auf dem Smartphone bauen.</span>
-              <span class="lang-en"><strong>Season Goals &amp; Mobile Workout Builder:</strong> Plan A/B/C race targets and build structured workouts directly on mobile devices.</span>
-            </li>
-            <li>
-              <span class="lang-de"><strong>Zeitplanung &amp; Aufenthaltsort:</strong> Verfügbarkeitsprofile für Training im Kalender (Wochentage/Zeitfenster) und Standort-/Höhenkontext.</span>
-              <span class="lang-en"><strong>Availability Profiles &amp; Location:</strong> Weekly training time availability windows in the calendar plus location/altitude context.</span>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <div class="roadmap-group-title">
-            <span class="lang-de">Für Athleten &amp; Coaches (V3.0.0)</span>
-            <span class="lang-en">For Athletes &amp; Coaches (V3.0.0)</span>
-          </div>
-          <ul class="roadmap-list">
-            <li>
-              <span class="lang-de"><strong>Profil Expert &amp; Daily Health (3 Ringe):</strong> Tagesform-, Belastungs- und Schlaf-Ringe auf Basis individueller 30-Tage-Baselines (HRV, Ruhepuls, Schlaf).</span>
-              <span class="lang-en"><strong>Expert Profile &amp; Daily Health (3 Rings):</strong> Readiness, load, and sleep rings powered by individual 30-day baselines (HRV, RHR, sleep).</span>
-            </li>
-            <li>
-              <span class="lang-de"><strong>Morgen-Check (Journal) &amp; ML-Analyse:</strong> Subjektives Tages-Journal sowie ganzheitliche Analyse aller Trainings- und Health-Daten inkl. Machine-Learning-Korrelationen.</span>
-              <span class="lang-en"><strong>Morning Check (Journal) &amp; ML Analytics:</strong> Daily subjective journal and holistic analysis across all training and health metrics including machine-learning correlations.</span>
-            </li>
-          </ul>
-        </div>
+      <div class="footer-bottom">
+        <div>&copy; 2026 ORBIT Performance / ORBIT Training. Serverstandort: Frankfurt am Main (Deutschland / EU). Garmin Connect™ ist eine Marke der Garmin Ltd.; ORBIT ist eine unabhängige Plattform.</div>
+        <div>ORBIT Version 2.0 · Web &amp; Android</div>
       </div>
-
-      <!-- Meilenstein V3.1.0 & V4.0.0 -->
-      <div class="roadmap-card">
-        <div class="roadmap-version-header">
-          <span class="roadmap-version-tag">VERSION 3.1.0 / 4.0.0</span>
-          <span class="roadmap-status-pill" style="background:rgba(139,92,246,0.15); color:var(--text-main); border:1px solid var(--brand-purple);">
-            <span class="lang-de">Zukunft &amp; KI-Vision</span>
-            <span class="lang-en">Future &amp; AI Vision</span>
-          </span>
-        </div>
-        <h3 style="font-size:20px; font-weight:900;">
-          <span class="lang-de">Multi-Provider-Ökosystem &amp; Interaktiver KI-Trainer</span>
-          <span class="lang-en">Multi-Provider Ecosystem &amp; Interactive AI Coach</span>
-        </h3>
-
-        <div>
-          <div class="roadmap-group-title">
-            <span class="lang-de">Version 3.1.0 — Weitere Anbieter</span>
-            <span class="lang-en">Version 3.1.0 — Additional Providers</span>
-          </div>
-          <ul class="roadmap-list">
-            <li>
-              <span class="lang-de"><strong>Sync zu weiteren Plattformen:</strong> Direkte Anbindung zusätzlicher Ökosysteme (z. B. Wahoo Cloud, Polar, Strava &amp; Apple Health / Health Connect).</span>
-              <span class="lang-en"><strong>Sync with Additional Ecosystems:</strong> Direct integration with Wahoo Cloud, Polar, Strava, and Apple Health / Health Connect.</span>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <div class="roadmap-group-title">
-            <span class="lang-de">Version 4.0.0 — KI-Trainer &amp; Deep ML</span>
-            <span class="lang-en">Version 4.0.0 — AI Coach &amp; Deep ML</span>
-          </div>
-          <ul class="roadmap-list">
-            <li>
-              <span class="lang-de"><strong>Erweitertes Machine Learning:</strong> Prädiktive Belastungs-, Ermüdungs- und Wettkampf-Prognosen aus Langzeit-Telemetrie.</span>
-              <span class="lang-en"><strong>Advanced Machine Learning:</strong> Predictive load, fatigue, and race performance modeling built on longitudinal telemetry.</span>
-            </li>
-            <li>
-              <span class="lang-de"><strong>Interaktiver KI-Trainer:</strong> Intelligenter Co-Pilot für Athleten und Coaches zur adaptiven Trainingsplan-Steuerung unter voller menschlicher Entscheidungshoheit.</span>
-              <span class="lang-en"><strong>Interactive AI Coach:</strong> Intelligent co-pilot for athletes and coaches supporting adaptive plan adjustments while keeping humans in full control.</span>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 4: Kontakt- & Feedback-Formular -->
-  <section class="waitlist-sec" id="contact">
-    <div class="waitlist-card">
-      <span class="sec-tag">SUPPORT &amp; FEEDBACK</span>
-      <h2 style="font-size:28px; font-weight:900; margin:10px 0 12px;" id="contact-title">
-        <span class="lang-de">Kontakt &amp; Technischer Support</span>
-        <span class="lang-en">Contact &amp; Technical Support</span>
-      </h2>
-      <p style="font-size:15px; color:var(--text-muted); margin-bottom:28px;" id="contact-sub">
-        <span class="lang-de">Fragen zu ORBIT V1.0.0, zur Garmin-Kopplung oder Ideen für kommende Versionen? Unser Team antwortet in der Regel innerhalb von 24 Stunden.</span>
-        <span class="lang-en">Questions about ORBIT V1.0.0, Garmin pairing, or ideas for upcoming releases? Our team typically responds within 24 hours.</span>
-      </p>
-
-      <form id="contact-form" onsubmit="submitContactRequest(event)">
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label" for="contact-name">
-              <span class="lang-de">Dein Name *</span>
-              <span class="lang-en">Your Name *</span>
-            </label>
-            <input type="text" class="form-input" id="contact-name" placeholder="z. B. Tim Zarges" required minlength="2" maxlength="100">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="contact-email">
-              <span class="lang-de">E-Mail-Adresse *</span>
-              <span class="lang-en">Email Address *</span>
-            </label>
-            <input type="email" class="form-input" id="contact-email" placeholder="name@example.com" required maxlength="200">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="contact-category">
-            <span class="lang-de">Kategorie / Anliegen *</span>
-            <span class="lang-en">Category / Topic *</span>
-          </label>
-          <select class="form-select" id="contact-category" required>
-            <option value="SUPPORT">❓ Allgemeine Frage &amp; Hilfe / General Support</option>
-            <option value="FEEDBACK">💡 Feature-Wunsch &amp; Feedback / Feature Request</option>
-            <option value="BUG">🐛 Fehler / Technisches Problem / Bug Report</option>
-            <option value="OTHER">Sonstiges / Other</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="contact-message">
-            <span class="lang-de">Deine Nachricht *</span>
-            <span class="lang-en">Your Message *</span>
-          </label>
-          <textarea class="form-input" id="contact-message" rows="4" placeholder="Beschreibe kurz dein Anliegen oder deinen Vorschlag..." required minlength="5" maxlength="5000" style="resize:vertical;"></textarea>
-        </div>
-
-        <button type="submit" class="btn-submit-waitlist" id="btn-submit-contact-text" style="margin-top:8px;">
-          <span class="lang-de">Nachricht absenden →</span>
-          <span class="lang-en">Send Message →</span>
-        </button>
-        <p style="font-size:12px; color:var(--text-muted); margin-top:12px; line-height:1.45;">
-          <span class="lang-de">Datenschutzhinweis: Deine Angaben werden ausschließlich zur Bearbeitung deiner Anfrage verarbeitet (Art. 6 Abs. 1 lit. b / lit. f DSGVO). Weitere Details findest du in unserer <a href="/privacy.html" style="color:inherit;">Datenschutzerklärung</a>.</span>
-          <span class="lang-en">Privacy notice: Your details are processed solely to handle your inquiry (Art. 6 (1) (b) / (f) GDPR). See our <a href="/privacy.html" style="color:inherit;">Privacy Policy</a> for details.</span>
-        </p>
-      </form>
-
-      <div id="contact-feedback" style="display:none; margin-top:20px; padding:16px; border-radius:12px; font-weight:800; font-size:14px;"></div>
-    </div>
-  </section>
-
-  <!-- Site Footer -->
-  <footer class="site-footer">
-    <div class="footer-container">
-      <div class="footer-brand">
-        <h4>ORBIT Performance / ORBIT Training</h4>
-        <p>
-          <span class="lang-de">Ausdauer-, Telemetrie- &amp; Coaching-Plattform für Triathleten, Radsportler, Läufer, Schwimmer und deren Trainer. Betreiber: ORBIT Endurance Technologies (Tim Zarges).</span>
-          <span class="lang-en">Endurance training, telemetry &amp; coaching platform for triathletes, cyclists, runners, swimmers, and their coaches. Operated by ORBIT Endurance Technologies (Tim Zarges).</span>
-        </p>
-      </div>
-
-      <div class="footer-links-col">
-        <h5>
-          <span class="lang-de">Plattform (V1.0.0)</span>
-          <span class="lang-en">Platform (V1.0.0)</span>
-        </h5>
-        <ul>
-          <li><a href="/app/#/login">ORBIT Web – Login</a></li>
-          <li><a href="/app/#/register">ORBIT Web – Registrieren / Register</a></li>
-          <li><a href="#v1-live"><span class="lang-de">Funktionen in V1.0.0</span><span class="lang-en">Live in V1.0.0</span></a></li>
-          <li><a href="#roadmap"><span class="lang-de">Roadmap V2.0–V4.0</span><span class="lang-en">Roadmap V2.0–V4.0</span></a></li>
-          <li><a href="/help.html"><span class="lang-de">Hilfe &amp; Kennzahlen-Lexikon</span><span class="lang-en">Help &amp; Metrics Compendium</span></a></li>
-        </ul>
-      </div>
-
-      <div class="footer-links-col">
-        <h5>
-          <span class="lang-de">Kontakt &amp; Support</span>
-          <span class="lang-en">Contact &amp; Support</span>
-        </h5>
-        <ul>
-          <li><a href="mailto:support@orbit-training.app">support@orbit-training.app</a></li>
-          <li><a href="mailto:privacy@orbit-training.app">privacy@orbit-training.app</a></li>
-          <li><a href="#contact"><span class="lang-de">Direktkontakt-Formular</span><span class="lang-en">Direct Contact Form</span></a></li>
-        </ul>
-      </div>
-
-      <div class="footer-links-col">
-        <h5>
-          <span class="lang-de">Rechtliches (DE / EU)</span>
-          <span class="lang-en">Legal &amp; Privacy (DE / EU)</span>
-        </h5>
-        <ul>
-          <li><a href="/imprint.html"><span class="lang-de">Impressum (§ 5 DDG)</span><span class="lang-en">Legal Notice / Impressum (§ 5 DDG)</span></a></li>
-          <li><a href="/privacy.html"><span class="lang-de">Datenschutzerklärung (DSGVO Art. 9/13)</span><span class="lang-en">Privacy Policy (GDPR Art. 9/13)</span></a></li>
-          <li><a href="/delete-account.html"><span class="lang-de">Konto &amp; Daten löschen (Art. 17 DSGVO)</span><span class="lang-en">Delete Account &amp; Data (Art. 17 GDPR)</span></a></li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="footer-bottom">
-      <div>&copy; 2026 ORBIT Performance / ORBIT Training (ORBIT Endurance Technologies · Tim Zarges). Serverstandort: Frankfurt am Main (Deutschland / EU). Garmin Connect™ ist eine Marke der Garmin Ltd.; ORBIT ist eine unabhängige Plattform.</div>
-      <div>ORBIT Version 1.0.0 (Build 1) · Android &amp; Web</div>
     </div>
   </footer>
 
