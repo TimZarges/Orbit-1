@@ -128,7 +128,7 @@ class _BatchAssignDialogState extends ConsumerState<BatchAssignDialog> {
     final formattedDate = _formatDdMmYy(_targetDate);
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       backgroundColor:
           isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       child: Container(
@@ -338,7 +338,7 @@ class _BatchAssignDialogState extends ConsumerState<BatchAssignDialog> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: accent.withValues(alpha: 0.45)),
                   ),
                   child: Row(

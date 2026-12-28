@@ -182,7 +182,7 @@ class ThresholdHistoryChart extends StatelessWidget {
                     Text(
                       topAxisLabel,
                       style: AppTypography.label.copyWith(
-                        fontSize: 10,
+                        fontSize: 11.5,
                         color: secondaryText,
                       ),
                     ),
@@ -190,7 +190,7 @@ class ThresholdHistoryChart extends StatelessWidget {
                       Text(
                         bottomAxisLabel,
                         style: AppTypography.label.copyWith(
-                          fontSize: 10,
+                          fontSize: 11.5,
                           color: secondaryText,
                         ),
                       )
@@ -227,7 +227,7 @@ class ThresholdHistoryChart extends StatelessWidget {
               child: Text(
                 firstDateFormatted,
                 style: AppTypography.label.copyWith(
-                  fontSize: 11,
+                  fontSize: 11.5,
                   color: secondaryText,
                 ),
               ),
@@ -239,14 +239,14 @@ class ThresholdHistoryChart extends StatelessWidget {
                 Text(
                   firstDateFormatted,
                   style: AppTypography.label.copyWith(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     color: secondaryText,
                   ),
                 ),
                 Text(
                   lastDateFormatted,
                   style: AppTypography.label.copyWith(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     color: secondaryText,
                   ),
                 ),

@@ -27,7 +27,7 @@ class AnalysisTimeframeSelector extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: subtleBg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: borderColor),
       ),
       padding: const EdgeInsets.all(4),
@@ -41,13 +41,13 @@ class AnalysisTimeframeSelector extends StatelessWidget {
               label: 'Zeitraum ${timeframe.labelDe}',
               child: InkWell(
                 onTap: () => onSelected(timeframe),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: isSelected ? cardBg : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: isSelected
                         ? Border.all(color: accent.withValues(alpha: 0.45))
                         : null,

@@ -304,7 +304,7 @@ class ActivityDetailScreen extends ConsumerWidget {
                     margin: const EdgeInsets.only(bottom: 8),
                     decoration: BoxDecoration(
                       color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: const Color(0xFF003875)),
                     ),
                     child: ListTile(
@@ -333,7 +333,7 @@ class ActivityDetailScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: AppColors.card,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFF003D82)),
               ),
               child: Column(
@@ -435,7 +435,7 @@ class ActivityDetailScreen extends ConsumerWidget {
           const SizedBox(height: 12),
           // Zonen-Balken (Z1..Z5)
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(10),
             child: SizedBox(
               height: 14,
               child: Row(
@@ -455,19 +455,19 @@ class ActivityDetailScreen extends ConsumerWidget {
             children: [
               Text('Z1 (15 %)',
                   style: AppTypography.label
-                      .copyWith(color: Colors.white70, fontSize: 10),),
+                      .copyWith(color: Colors.white70, fontSize: 11.5),),
               Text('Z2 (50 %)',
                   style: AppTypography.label
-                      .copyWith(color: Colors.white70, fontSize: 10),),
+                      .copyWith(color: Colors.white70, fontSize: 11.5),),
               Text('Z3 (20 %)',
                   style: AppTypography.label
-                      .copyWith(color: Colors.white70, fontSize: 10),),
+                      .copyWith(color: Colors.white70, fontSize: 11.5),),
               Text('Z4 (10 %)',
                   style: AppTypography.label
-                      .copyWith(color: Colors.white70, fontSize: 10),),
+                      .copyWith(color: Colors.white70, fontSize: 11.5),),
               Text('Z5 (5 %)',
                   style: AppTypography.label
-                      .copyWith(color: Colors.white70, fontSize: 10),),
+                      .copyWith(color: Colors.white70, fontSize: 11.5),),
             ],
           ),
         ],
@@ -488,7 +488,7 @@ class _MetricCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFF003875)),
       ),
       child: Column(

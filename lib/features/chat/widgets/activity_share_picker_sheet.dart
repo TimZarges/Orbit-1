@@ -152,7 +152,7 @@ class _ActivitySharePickerSheetState extends State<ActivitySharePickerSheet> {
                 height: 4,
                 decoration: BoxDecoration(
                   color: borderColor,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),

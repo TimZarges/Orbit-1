@@ -437,7 +437,7 @@ class _V1CoachAthletesTabState extends ConsumerState<V1CoachAthletesTab> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: errorColor.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border:
                         Border.all(color: errorColor.withValues(alpha: 0.45)),
                   ),
@@ -510,7 +510,7 @@ class _V1CoachAthletesTabState extends ConsumerState<V1CoachAthletesTab> {
                           ),
                           decoration: BoxDecoration(
                             color: subtleBg,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: primaryAccent.withValues(alpha: 0.45),
                             ),
@@ -613,7 +613,7 @@ class _V1CoachAthletesTabState extends ConsumerState<V1CoachAthletesTab> {
                       elevation: 0,
                       color: cardBg,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(16),
                         side: BorderSide(
                           color: warningColor.withValues(alpha: 0.45),
                         ),
@@ -681,7 +681,7 @@ class _V1CoachAthletesTabState extends ConsumerState<V1CoachAthletesTab> {
                       elevation: 0,
                       color: cardBg,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(16),
                         side: BorderSide(
                           color: warningColor.withValues(alpha: 0.45),
                         ),
@@ -891,7 +891,7 @@ class _ConnectedAthleteCard extends StatelessWidget {
         elevation: 0,
         color: cardBg,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: borderColor),
         ),
         child: Column(
@@ -1064,7 +1064,7 @@ class _SportBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: AppColors.subtleSurface(isDark: isDark),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1083,7 +1083,7 @@ class _SportBadge extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
           ),
         ],
       ),

@@ -109,7 +109,7 @@ class PerformanceProfileCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
               decoration: BoxDecoration(
                 color: subtleBg,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
               child: Column(
@@ -226,7 +226,7 @@ class PerformanceProfileCard extends StatelessWidget {
                 for (final lbl in const ['1s', '15s', '1m', '5m', '20m', '60m'])
                   Text(
                     lbl,
-                    style: TextStyle(color: secondaryText, fontSize: 10),
+                    style: TextStyle(color: secondaryText, fontSize: 11.5),
                   ),
               ],
             ),
@@ -263,7 +263,7 @@ class PerformanceProfileCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: primaryTextColor,
-              fontSize: 10,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -281,7 +281,7 @@ class PerformanceProfileCard extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: secondaryTextColor, fontSize: 9),
+            style: TextStyle(color: secondaryTextColor, fontSize: 11.5),
           ),
         ],
       ),
@@ -298,7 +298,7 @@ class PerformanceProfileCard extends StatelessWidget {
           height: 3,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(10),
           ),
         ),
         const SizedBox(width: 6),
@@ -307,7 +307,7 @@ class PerformanceProfileCard extends StatelessWidget {
           style: AppTypography.label.copyWith(
             fontWeight: FontWeight.bold,
             color: textColor,
-            fontSize: 11,
+            fontSize: 11.5,
           ),
         ),
       ],

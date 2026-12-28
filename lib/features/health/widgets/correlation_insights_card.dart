@@ -29,7 +29,7 @@ class CorrelationInsightsCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: const Color(0xFF1E293B)),
       ),
       padding: const EdgeInsets.all(18),
@@ -85,7 +85,7 @@ class CorrelationInsightsCard extends StatelessWidget {
                   color: isUnlocked
                       ? AppColors.volt.withValues(alpha: 0.15)
                       : const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: isUnlocked
                         ? AppColors.volt.withValues(alpha: 0.4)
@@ -95,7 +95,7 @@ class CorrelationInsightsCard extends StatelessWidget {
                 child: Text(
                   '$count / 14 Tage',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.bold,
                     color: isUnlocked ? AppColors.volt : AppColors.techGrey,
                   ),
@@ -106,7 +106,7 @@ class CorrelationInsightsCard extends StatelessWidget {
           const SizedBox(height: 16),
           if (!isUnlocked) ...[
             ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(10),
               child: LinearProgressIndicator(
                 value: (count / 14).clamp(0.0, 1.0),
                 backgroundColor: const Color(0xFF1E293B),
@@ -151,7 +151,7 @@ class CorrelationInsightsCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: insight.isNegative
                   ? AppColors.coral.withValues(alpha: 0.3)
@@ -208,7 +208,7 @@ class CorrelationInsightsCard extends StatelessWidget {
                   color:
                       (insight.isNegative ? AppColors.coral : AppColors.emerald)
                           .withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   insight.deltaLabel,

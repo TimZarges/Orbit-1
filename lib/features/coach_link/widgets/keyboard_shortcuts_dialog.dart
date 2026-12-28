@@ -22,7 +22,7 @@ class KeyboardShortcutsDialog extends StatelessWidget {
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       backgroundColor:
           isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       child: Container(
@@ -131,7 +131,7 @@ class KeyboardShortcutsDialog extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: AppColors.subtleSurface(isDark: isDark),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: AppColors.cardBorderFor(isDark: isDark),
               ),

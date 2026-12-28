@@ -22,7 +22,7 @@ class StressBodyBatteryCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: const Color(0xFF1E293B)),
       ),
       padding: const EdgeInsets.all(18),
@@ -95,7 +95,7 @@ class StressBodyBatteryCard extends StatelessWidget {
                       const Text(
                         'Energie',
                         style:
-                            TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
                       ),
                     ],
                   ),
@@ -118,7 +118,7 @@ class StressBodyBatteryCard extends StatelessWidget {
                       const Text(
                         'Stress',
                         style:
-                            TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
                       ),
                     ],
                   ),
@@ -156,12 +156,12 @@ class StressBodyBatteryCard extends StatelessWidget {
                     height: 3,
                     decoration: BoxDecoration(
                       color: AppColors.volt,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   const SizedBox(width: 6),
                   const Text('Body Battery',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),),
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),),
                 ],
               ),
               const SizedBox(width: 24),
@@ -172,12 +172,12 @@ class StressBodyBatteryCard extends StatelessWidget {
                     height: 3,
                     decoration: BoxDecoration(
                       color: AppColors.coral,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   const SizedBox(width: 6),
                   const Text('Stresslevel',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),),
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),),
                 ],
               ),
             ],

@@ -593,7 +593,7 @@ class _V2BulkImportAndGarminHistoryScreenState
                             subtitle: Text(
                               o.errorMessage ?? '',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 color: secondaryText,
                               ),
                             ),

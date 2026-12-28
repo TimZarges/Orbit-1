@@ -83,7 +83,7 @@ class _GlobalFloatingBugBeetleState extends State<GlobalFloatingBugBeetle> {
                 final navContext = rootNavigatorKey.currentContext ?? context;
                 showBetaBugReporterSheet(navContext);
               },
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(16),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
                 width: 48,

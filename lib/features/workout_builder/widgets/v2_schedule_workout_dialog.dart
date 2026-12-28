@@ -379,7 +379,7 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
       key: const Key('v2_schedule_workout_dialog'),
       backgroundColor:
           isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
         child: Padding(
@@ -458,7 +458,7 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
               // Zieldatum im Format dd.mm.yy
               InkWell(
                 key: const Key('v2_schedule_date_picker_button'),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 onTap: () async {
                   final now = DateTime.now();
                   final picked = await showDatePicker(
@@ -476,7 +476,7 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
                     color: subtleBg,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: borderColor),
                   ),
                   child: Row(

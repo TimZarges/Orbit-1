@@ -101,15 +101,8 @@ class _ThreeRingsHeroCardState extends State<ThreeRingsHeroCard>
     return Container(
       decoration: BoxDecoration(
         color: AppColors.navy, // Zwingend Deep Navy (#001F47)
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFF1E293B)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -127,7 +120,7 @@ class _ThreeRingsHeroCardState extends State<ThreeRingsHeroCard>
                       'HEUTE',
                       style: AppTypography.label.copyWith(
                         color: AppColors.white.withValues(alpha: 0.6),
-                        fontSize: 11,
+                        fontSize: 11.5,
                         letterSpacing: 1.2,
                         fontWeight: FontWeight.bold,
                       ),
@@ -166,7 +159,7 @@ class _ThreeRingsHeroCardState extends State<ThreeRingsHeroCard>
                         'ORBIT ',
                         style: TextStyle(
                           color: AppColors.volt,
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 0.5,
                         ),
@@ -289,7 +282,7 @@ class _ThreeRingsHeroCardState extends State<ThreeRingsHeroCard>
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: const Color(0xFF0A1128), // Sehr dunkles Blau
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFF1E293B)),
             ),
             child: Row(
@@ -331,7 +324,7 @@ class _ThreeRingsHeroCardState extends State<ThreeRingsHeroCard>
                   child: Text(
                     'Berechnet aus Ruhepuls & Schlaf (keine nächtliche HRV)',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       color: AppColors.white.withValues(alpha: 0.5),
                       fontStyle: FontStyle.italic,
                     ),
@@ -412,7 +405,7 @@ class _ThreeRingsHeroCardState extends State<ThreeRingsHeroCard>
                 maxLines: 1,
                 style: TextStyle(
                   color: AppColors.white.withValues(alpha: 0.5),
-                  fontSize: 11,
+                  fontSize: 11.5,
                 ),
               ),
             ],

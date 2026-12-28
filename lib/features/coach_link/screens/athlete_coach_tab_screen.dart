@@ -240,7 +240,7 @@ class _AthleteCoachTabScreenState extends ConsumerState<AthleteCoachTabScreen> {
                     vertical: 14,
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
               ),
@@ -495,7 +495,7 @@ class _AthleteCoachTabScreenState extends ConsumerState<AthleteCoachTabScreen> {
               elevation: 0,
               padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),

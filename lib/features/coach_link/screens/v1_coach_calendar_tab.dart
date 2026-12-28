@@ -171,7 +171,7 @@ class V1CoachCalendarTab extends ConsumerWidget {
                         (displayName.isNotEmpty ? displayName[0] : 'A')
                             .toUpperCase(),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                           color: isSelected
                               ? (isDark

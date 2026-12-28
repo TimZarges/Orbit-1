@@ -100,47 +100,55 @@ class RaceCountdownCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: subtleBg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          _getSportIcon(),
-                          size: 18,
-                          color: accentColor,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Saisonziel',
-                        style:
-                            AppTypography.label.copyWith(color: secondaryText),
-                      ),
-                      const SizedBox(width: 8),
-                      // Prioritäts-Badge
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: priorityBg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '${raceGoal.priority}-Rennen',
-                          style: AppTypography.label.copyWith(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: priorityText,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: subtleBg,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            _getSportIcon(),
+                            size: 18,
+                            color: accentColor,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Saisonziel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.label
+                                .copyWith(color: secondaryText),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // Prioritäts-Badge
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: priorityBg,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${raceGoal.priority}-Rennen',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.label.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: priorityText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   if (onEdit != null)
                     IconButton(
@@ -240,26 +248,33 @@ class RaceCountdownCard extends StatelessWidget {
 
               // Countdown-Hervorhebung
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isUpcoming
-                          ? accentColor.withValues(alpha: 0.14)
-                          : subtleBg,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      raceGoal.formattedCountdown,
-                      style: AppTypography.label.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: isUpcoming ? accentColor : secondaryText,
-                        fontSize: 12,
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isUpcoming
+                            ? accentColor.withValues(alpha: 0.14)
+                            : subtleBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        raceGoal.formattedCountdown,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.label.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: isUpcoming ? accentColor : secondaryText,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     raceGoal.date,
                     style: AppTypography.label.copyWith(color: secondaryText),

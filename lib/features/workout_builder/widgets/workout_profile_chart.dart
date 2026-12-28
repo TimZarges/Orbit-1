@@ -95,7 +95,7 @@ class WorkoutProfileChart extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: surfaceBg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: borderColor),
         ),
         child: Text(
@@ -119,7 +119,7 @@ class WorkoutProfileChart extends StatelessWidget {
         padding: padding,
         decoration: BoxDecoration(
           color: surfaceBg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: borderColor),
         ),
         child: LayoutBuilder(
@@ -561,7 +561,7 @@ class _WorkoutProfilePainter extends CustomPainter {
               text: seg.label,
               style: AppTypography.chartLabel.copyWith(
                 color: labelColor,
-                fontSize: 10.5,
+                fontSize: 11.5,
               ),
             ),
             textDirection: TextDirection.ltr,

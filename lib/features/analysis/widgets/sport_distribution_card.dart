@@ -66,7 +66,7 @@ class SportDistributionCard extends StatelessWidget {
 
             // Horizontaler Stapelbalken
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               child: SizedBox(
                 height: 16,
                 child: Row(

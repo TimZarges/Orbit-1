@@ -208,7 +208,7 @@ class _TelemetryChartWidgetState extends State<TelemetryChartWidget> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.accentVolt.withValues(alpha: 0.8)),
         boxShadow: const [
           BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
@@ -225,7 +225,7 @@ class _TelemetryChartWidgetState extends State<TelemetryChartWidget> {
             style: AppTypography.label.copyWith(
                 color: AppColors.accentVolt,
                 fontWeight: FontWeight.bold,
-                fontSize: 10,),
+                fontSize: 11.5,),
           ),
           const SizedBox(height: 2),
           Wrap(
@@ -236,7 +236,7 @@ class _TelemetryChartWidgetState extends State<TelemetryChartWidget> {
                 Text('${point.power!.round()} W',
                     style: TextStyle(
                         color: TelemetryChannel.power.color,
-                        fontSize: 10,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,),),
               if ((widget.activeChannels.contains(TelemetryChannel.wBal) ||
                       widget.activeChannels.contains(TelemetryChannel.power)) &&
@@ -244,35 +244,35 @@ class _TelemetryChartWidgetState extends State<TelemetryChartWidget> {
                 Text("W'bal ${point.wBalPercent!.round()}%",
                     style: TextStyle(
                         color: TelemetryChannel.wBal.color,
-                        fontSize: 10,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,),),
               if (widget.activeChannels.contains(TelemetryChannel.heartRate) &&
                   point.hr != null)
                 Text('${point.hr!.round()} bpm',
                     style: TextStyle(
                         color: TelemetryChannel.heartRate.color,
-                        fontSize: 10,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,),),
               if (widget.activeChannels.contains(TelemetryChannel.speed) &&
                   point.speedMps != null)
                 Text('${(point.speedMps! * 3.6).toStringAsFixed(1)} km/h',
                     style: TextStyle(
                         color: TelemetryChannel.speed.color,
-                        fontSize: 10,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,),),
               if (widget.activeChannels.contains(TelemetryChannel.cadence) &&
                   point.cadence != null)
                 Text('${point.cadence!.round()} rpm',
                     style: TextStyle(
                         color: TelemetryChannel.cadence.color,
-                        fontSize: 10,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,),),
               if (widget.activeChannels.contains(TelemetryChannel.altitude) &&
                   point.altitudeM != null)
                 Text('${point.altitudeM!.round()} m',
                     style: TextStyle(
                         color: TelemetryChannel.altitude.color,
-                        fontSize: 10,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,),),
             ],
           ),

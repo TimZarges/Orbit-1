@@ -244,7 +244,7 @@ class _EmailVerificationBannerState
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: borderColor),
       ),
       child: Column(
@@ -282,7 +282,7 @@ class _EmailVerificationBannerState
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: textColor.withValues(alpha: 0.8),
-                          fontSize: 11,
+                          fontSize: 11.5,
                         ),
                       ),
                   ],

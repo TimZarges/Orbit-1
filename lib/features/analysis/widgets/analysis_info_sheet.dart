@@ -90,7 +90,7 @@ class AnalysisInfoSheet extends StatelessWidget {
                 height: 4,
                 decoration: BoxDecoration(
                   color: borderColor,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),
@@ -112,7 +112,7 @@ class AnalysisInfoSheet extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: subtleBg,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: borderColor),
                 ),
                 child: Column(
@@ -144,7 +144,7 @@ class AnalysisInfoSheet extends StatelessWidget {
                   backgroundColor: accent,
                   foregroundColor: onAccent,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
                 child: const Text('Verstanden'),

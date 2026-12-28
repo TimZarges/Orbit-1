@@ -50,7 +50,7 @@ class _RecomputeConfirmationDialogState
     final onAccent = isDark ? AppColors.navy : AppColors.white;
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       backgroundColor: cardBg,
       title: Row(
         children: [
@@ -89,7 +89,7 @@ class _RecomputeConfirmationDialogState
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: subtleBg,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
               child: Row(
@@ -166,7 +166,7 @@ class _RecomputeConfirmationDialogState
             backgroundColor: accent,
             foregroundColor: onAccent,
             shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             elevation: 0,
           ),

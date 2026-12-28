@@ -76,7 +76,7 @@ class ZoneDistributionCard extends StatelessWidget {
 
             // Gestapelte Zonenübersicht oben
             ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(10),
               child: SizedBox(
                 height: 12,
                 child: Row(
@@ -113,7 +113,7 @@ class ZoneDistributionCard extends StatelessWidget {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: zColor.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: zColor),
                         ),
                         child: Text(
@@ -121,7 +121,7 @@ class ZoneDistributionCard extends StatelessWidget {
                           style: AppTypography.label.copyWith(
                             fontWeight: FontWeight.bold,
                             color: primaryText,
-                            fontSize: 10,
+                            fontSize: 11.5,
                           ),
                         ),
                       ),
@@ -154,7 +154,7 @@ class ZoneDistributionCard extends StatelessWidget {
                                   height: 8,
                                   decoration: BoxDecoration(
                                     color: subtleBg,
-                                    borderRadius: BorderRadius.circular(4),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
                                 if (barW > 0)
@@ -163,7 +163,7 @@ class ZoneDistributionCard extends StatelessWidget {
                                     width: barW,
                                     decoration: BoxDecoration(
                                       color: zColor,
-                                      borderRadius: BorderRadius.circular(4),
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
                                   ),
                               ],
@@ -182,7 +182,7 @@ class ZoneDistributionCard extends StatelessWidget {
                           style: AppTypography.label.copyWith(
                             color: secondaryText,
                             fontWeight: FontWeight.w600,
-                            fontSize: 11,
+                            fontSize: 11.5,
                           ),
                         ),
                       ),

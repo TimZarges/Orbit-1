@@ -661,7 +661,7 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
             text,
             style: TextStyle(
               color: satisfied ? Colors.white : Colors.white60,
-              fontSize: 11,
+              fontSize: 11.5,
             ),
           ),
         ],

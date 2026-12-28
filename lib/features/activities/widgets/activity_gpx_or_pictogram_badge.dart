@@ -86,7 +86,7 @@ class ActivityGpxOrPictogramBadge extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: sportColor.withValues(alpha: isDark ? 0.14 : 0.09),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: _buildSportPictogram(sport, color: sportColor),
     );

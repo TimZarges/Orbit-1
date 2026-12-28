@@ -79,7 +79,7 @@ class AerobicEfficiencyBadge extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: decouplingColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: decouplingColor),
                   ),
                   child: Row(
@@ -98,7 +98,7 @@ class AerobicEfficiencyBadge extends StatelessWidget {
                         '${decoupling >= 0 ? "+" : ""}${decoupling.toStringAsFixed(1)} % $decouplingLabel',
                         style: TextStyle(
                           color: decouplingColor,
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -212,7 +212,7 @@ class AerobicEfficiencyBadge extends StatelessWidget {
             label,
             style: const TextStyle(
               color: Colors.white70,
-              fontSize: 11,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -232,7 +232,7 @@ class AerobicEfficiencyBadge extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: Colors.grey.shade500,
-              fontSize: 9,
+              fontSize: 11.5,
             ),
           ),
         ],

@@ -130,7 +130,7 @@ class NotificationCenterSheet extends ConsumerWidget {
               height: 4,
               decoration: BoxDecoration(
                 color: borderColor,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),
@@ -269,12 +269,12 @@ class NotificationCenterSheet extends ConsumerWidget {
                           }
                         }
                       },
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: isUnread ? subtleBg : sheetBg,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: isUnread ? accent : borderColor,
                             width: isUnread ? 1.5 : 1.0,
@@ -327,7 +327,7 @@ class NotificationCenterSheet extends ConsumerWidget {
                                         ),
                                         style: AppTypography.label.copyWith(
                                           color: secondaryText,
-                                          fontSize: 10.5,
+                                          fontSize: 11.5,
                                         ),
                                       ),
                                     ],

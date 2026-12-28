@@ -203,15 +203,15 @@ class _WorkoutTemplateLibraryScreenState
                     filled: true,
                     fillColor: subtleBg,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide(color: borderColor),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide(color: borderColor),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide(color: accent, width: 1.5),
                     ),
                     contentPadding: const EdgeInsets.symmetric(vertical: 10),
@@ -347,10 +347,17 @@ class _WorkoutTemplateLibraryScreenState
           ),
         ],
       ),
+      // Auf Desktop (>= 900 px) links platzieren, damit der FAB niemals die
+      // rechte 380-px-Live-Vorschau überlappt.
+      floatingActionButtonLocation: MediaQuery.of(context).size.width >= 900
+          ? FloatingActionButtonLocation.startFloat
+          : FloatingActionButtonLocation.endFloat,
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('library_new_workout_fab'),
+        elevation: 0,
         backgroundColor: accent,
         foregroundColor: onAccent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         icon: const Icon(Icons.add),
         label: Text(isEn ? 'New Workout' : 'Neues Workout'),
         onPressed: () {
@@ -597,12 +604,12 @@ class _WorkoutTemplateLibraryScreenState
 
     return InkWell(
       onTap: onCardTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         key: Key('library_template_card_${template.id}'),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: borderColor,
             width: isSelected ? 1.8 : 1.0,
@@ -622,14 +629,14 @@ class _WorkoutTemplateLibraryScreenState
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: accent,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       template.code!.trim(),
                       style: TextStyle(
                         color: onAccent,
                         fontWeight: FontWeight.w800,
-                        fontSize: 11,
+                        fontSize: 11.5,
                       ),
                     ),
                   ),
@@ -640,7 +647,7 @@ class _WorkoutTemplateLibraryScreenState
                       const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                   decoration: BoxDecoration(
                     color: sportColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(10),
                     border:
                         Border.all(color: sportColor.withValues(alpha: 0.45)),
                   ),
@@ -649,7 +656,7 @@ class _WorkoutTemplateLibraryScreenState
                     style: TextStyle(
                       color: sportColor,
                       fontWeight: FontWeight.bold,
-                      fontSize: 10,
+                      fontSize: 11.5,
                     ),
                   ),
                 ),
@@ -672,12 +679,12 @@ class _WorkoutTemplateLibraryScreenState
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
                       color: subtleBg,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       '$durationMin min',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: secondaryText,
                       ),
@@ -728,7 +735,7 @@ class _WorkoutTemplateLibraryScreenState
 
             // Proportionale Z1–Z7 Balkenvorschau
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               child: WorkoutProfileChart(
                 structure: template.structure,
                 height: 60,
@@ -746,7 +753,7 @@ class _WorkoutTemplateLibraryScreenState
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: subtleBg,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: AppColors.cardBorderFor(isDark: isDark),
                   ),
@@ -758,7 +765,7 @@ class _WorkoutTemplateLibraryScreenState
                     Expanded(
                       child: Text(
                         template.nutrition!.formattedSummary(isEn: isEn),
-                        style: TextStyle(fontSize: 11, color: primaryText),
+                        style: TextStyle(fontSize: 11.5, color: primaryText),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -779,11 +786,11 @@ class _WorkoutTemplateLibraryScreenState
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
                       color: subtleBg,
-                      borderRadius: BorderRadius.circular(5),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       tag,
-                      style: TextStyle(fontSize: 10, color: secondaryText),
+                      style: TextStyle(fontSize: 11.5, color: secondaryText),
                     ),
                   );
                 }).toList(),
@@ -919,7 +926,7 @@ class _WorkoutTemplateLibraryScreenState
                     margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
                       color: AppColors.cardBorderFor(isDark: isDark),
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                 ),
@@ -968,7 +975,7 @@ class _WorkoutTemplateLibraryScreenState
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: accent,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   template.code!.trim(),
@@ -985,7 +992,7 @@ class _WorkoutTemplateLibraryScreenState
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: sportColor.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: sportColor.withValues(alpha: 0.45)),
               ),
               child: Text(
@@ -993,7 +1000,7 @@ class _WorkoutTemplateLibraryScreenState
                 style: TextStyle(
                   color: sportColor,
                   fontWeight: FontWeight.bold,
-                  fontSize: 11,
+                  fontSize: 11.5,
                 ),
               ),
             ),
@@ -1160,7 +1167,7 @@ class _WorkoutTemplateLibraryScreenState
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: subtleBg,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: borderColor),
             ),
             child: Column(
@@ -1184,13 +1191,13 @@ class _WorkoutTemplateLibraryScreenState
                       ),
                       decoration: BoxDecoration(
                         color: accent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(5),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         block.intensity.formattedDisplay,
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          fontSize: 11,
+                          fontSize: 11.5,
                           color: accent,
                         ),
                       ),
@@ -1200,7 +1207,7 @@ class _WorkoutTemplateLibraryScreenState
                       Text(
                         cadence,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: secondaryText,
                         ),
@@ -1213,7 +1220,7 @@ class _WorkoutTemplateLibraryScreenState
                   Text(
                     block.note!.trim(),
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontStyle: FontStyle.italic,
                       color: secondaryText,
                     ),

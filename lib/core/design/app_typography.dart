@@ -91,7 +91,7 @@ class AppTypography {
   /// für Balken-, Achsen- und Zonen-Labels in Charts.
   static const TextStyle chartLabel = TextStyle(
     fontFamily: fontFamilyInter,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: FontWeight.w700,
     height: 1.15,
     fontFeatures: tabularFontFeatures,

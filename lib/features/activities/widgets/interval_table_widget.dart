@@ -85,7 +85,7 @@ class _IntervalTableWidgetState extends State<IntervalTableWidget> {
               Container(
                 decoration: BoxDecoration(
                   color: const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFF334155)),
                 ),
                 child: Row(
@@ -119,7 +119,7 @@ class _IntervalTableWidgetState extends State<IntervalTableWidget> {
               dataRowMaxHeight: 42,
               headingTextStyle: const TextStyle(
                 color: Colors.white70,
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.bold,
               ),
               columns: [
@@ -210,13 +210,13 @@ class _IntervalTableWidgetState extends State<IntervalTableWidget> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.accentVolt : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
           label,
           style: TextStyle(
             color: isSelected ? AppColors.navy : Colors.white70,
-            fontSize: 11,
+            fontSize: 11.5,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
           ),
         ),

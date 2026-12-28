@@ -96,14 +96,6 @@ class ReadinessCard extends ConsumerWidget {
         color: cardBg,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cardBorder, width: 1),
-        boxShadow: [
-          if (!isDark)
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -154,7 +146,7 @@ class ReadinessCard extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: statusColor.withValues(alpha: isDark ? 0.2 : 0.12),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: statusColor.withValues(alpha: 0.4)),
             ),
             child: Row(
@@ -336,7 +328,7 @@ class ReadinessCard extends ConsumerWidget {
               style: theme.textTheme.labelSmall?.copyWith(
                 color: deltaColor,
                 fontWeight: FontWeight.bold,
-                fontSize: 10,
+                fontSize: 11.5,
               ),
             ),
           ],
@@ -635,7 +627,7 @@ class ReadinessCard extends ConsumerWidget {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: Colors.amber.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border:
                         Border.all(color: Colors.amber.withValues(alpha: 0.4)),
                   ),

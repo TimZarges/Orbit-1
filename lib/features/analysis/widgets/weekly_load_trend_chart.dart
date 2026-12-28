@@ -118,7 +118,7 @@ class WeeklyLoadTrendChart extends StatelessWidget {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: subtleBg,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
               child: Row(
@@ -244,7 +244,7 @@ class _WeeklyTrendPainter extends CustomPainter {
         textPainter.text = TextSpan(
           text: point.totalLoad.round().toString(),
           style: TextStyle(
-            fontSize: 9,
+            fontSize: 11.5,
             fontWeight: isLast ? FontWeight.bold : FontWeight.normal,
             color: isLast ? primaryTextColor : secondaryTextColor,
           ),
@@ -263,7 +263,7 @@ class _WeeklyTrendPainter extends CustomPainter {
       textPainter.text = TextSpan(
         text: isLast ? 'Aktuell' : 'W${point.weekNumber}',
         style: TextStyle(
-          fontSize: 9,
+          fontSize: 11.5,
           fontWeight: isLast ? FontWeight.bold : FontWeight.normal,
           color: isLast ? primaryTextColor : secondaryTextColor,
         ),

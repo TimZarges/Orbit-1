@@ -284,7 +284,7 @@ class _BetaBugReporterSheetState extends State<BetaBugReporterSheet> {
                 height: 4,
                 decoration: BoxDecoration(
                   color: boxBorder,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),
@@ -380,15 +380,15 @@ class _BetaBugReporterSheetState extends State<BetaBugReporterSheet> {
                 hintStyle: TextStyle(color: secondaryText),
                 errorText: _validationError,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   borderSide: BorderSide(color: boxBorder),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   borderSide: BorderSide(color: boxBorder),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   borderSide: BorderSide(color: primaryAccent, width: 2),
                 ),
               ),
@@ -397,7 +397,7 @@ class _BetaBugReporterSheetState extends State<BetaBugReporterSheet> {
             Container(
               decoration: BoxDecoration(
                 color: boxBg,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: boxBorder),
               ),
               child: Column(
@@ -455,7 +455,7 @@ class _BetaBugReporterSheetState extends State<BetaBugReporterSheet> {
                   backgroundColor: primaryAccent,
                   foregroundColor: onPrimary,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
                 icon: _isSubmitting
@@ -482,7 +482,7 @@ class _BetaBugReporterSheetState extends State<BetaBugReporterSheet> {
               'Support: bugs@orbit-training.app · support@orbit-training.app',
               style: TextStyle(
                 color: secondaryText,
-                fontSize: 11,
+                fontSize: 11.5,
               ),
               textAlign: TextAlign.center,
             ),

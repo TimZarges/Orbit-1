@@ -39,7 +39,7 @@ class NotificationService {
         return AlertDialog(
           backgroundColor: AppColors.cardBg(isDark: isDark),
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
           title: Row(
             children: [
               Icon(
@@ -90,7 +90,7 @@ class NotificationService {
                     Expanded(
                       child: Text(
                         'Pushes beachten deine Ruhezeiten und enthalten keine sensiblen Gesundheitsdaten.',
-                        style: TextStyle(fontSize: 11, color: secondaryText),
+                        style: TextStyle(fontSize: 11.5, color: secondaryText),
                       ),
                     ),
                   ],

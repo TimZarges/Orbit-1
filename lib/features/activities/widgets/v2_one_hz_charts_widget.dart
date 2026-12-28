@@ -329,7 +329,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
               Text(
                 '${widget.stream.points.length} ${isEn ? 'samples' : 'Messpunkte'}',
                 style: AppTypography.label.copyWith(
-                  fontSize: 11,
+                  fontSize: 11.5,
                   color: secondaryText,
                 ),
               ),
@@ -390,7 +390,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: subtleBg,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
               child: Text(
@@ -436,7 +436,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                             child: Text(
                               '${value.round()}m',
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: 11.5,
                                 color: secondaryText,
                               ),
                             ),
@@ -452,7 +452,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                                 ? _formatPaceMmSs(value.abs())
                                 : value.round().toString(),
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 11.5,
                               color: secondaryText,
                             ),
                           ),
@@ -498,7 +498,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                             return LineTooltipItem(
                               '${isGapLine ? 'GAP ' : ''}$valStr · ${spot.x.toStringAsFixed(1)} min',
                               TextStyle(
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                                 color: primaryText,
                               ),
@@ -548,7 +548,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                       ? 'No altitude stream available — GAP is intentionally omitted.'
                       : 'Kein Höhen-Stream vorhanden — GAP wird bewusst nicht geschätzt.'),
               style: AppTypography.label.copyWith(
-                fontSize: 11,
+                fontSize: 11.5,
                 color: secondaryText,
               ),
             ),
@@ -559,7 +559,7 @@ class _V2OneHzChartsWidgetState extends State<V2OneHzChartsWidget> {
                   ? 'Swim pace in $unit (faster pace at top).'
                   : 'Schwimm-Pace in $unit (schnellere Pace oben).',
               style: AppTypography.label.copyWith(
-                fontSize: 11,
+                fontSize: 11.5,
                 color: secondaryText,
               ),
             ),

@@ -387,7 +387,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                           '${split.$1}',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 9,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -461,7 +461,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: AppColors.navy.withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFF334155)),
               ),
               child: Row(
@@ -493,7 +493,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 color: AppColors.navy.withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFF334155)),
               ),
               child: Row(
@@ -503,7 +503,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                   return InkWell(
                     key: Key('telemetry_map_mode_${mode.name}'),
                     onTap: () => setState(() => _colorMode = mode),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(10),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -511,12 +511,12 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                       ),
                       decoration: BoxDecoration(
                         color: isSelected ? AppColors.volt : Colors.transparent,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         mode.label,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 11.5,
                           fontWeight:
                               isSelected ? FontWeight.bold : FontWeight.normal,
                           color: isSelected ? AppColors.navy : Colors.white70,
@@ -547,7 +547,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                             : TelemetryMapStyle.dark;
                       });
                     },
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 9,
@@ -555,7 +555,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                       ),
                       decoration: BoxDecoration(
                         color: AppColors.navy.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: const Color(0xFF334155)),
                       ),
                       child: Row(
@@ -575,7 +575,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                                 : 'Dunkel',
                             style: AppTypography.label.copyWith(
                               color: AppColors.volt,
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -590,7 +590,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                 InkWell(
                   key: const Key('telemetry_map_optin_button'),
                   onTap: _requestTileConsent,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -598,7 +598,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.navy.withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: const Color(0xFF334155)),
                     ),
                     child: Row(
@@ -618,7 +618,7 @@ class _TelemetryMapWidgetState extends State<TelemetryMapWidget> {
                           style: AppTypography.label.copyWith(
                             color:
                                 _tilesEnabled ? AppColors.volt : Colors.white70,
-                            fontSize: 11,
+                            fontSize: 11.5,
                           ),
                         ),
                       ],

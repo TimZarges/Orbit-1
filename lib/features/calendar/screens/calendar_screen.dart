@@ -551,7 +551,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: isDark ? 0.22 : 0.10),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               '$weekdayShort, ${_formatDdMmYy(selectedDate)}',
@@ -616,7 +616,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             Text(
               '${isEn ? 'Busy:' : 'Belegt:'} ${dayAvail.busyWindows.take(2).join(', ')}',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
                 color: AppColors.statusWarning(isDark: isDark),
               ),
@@ -627,7 +627,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
                 color: subtleBg,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
               child: Row(
@@ -637,7 +637,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   const SizedBox(width: 4),
                   Text(
                     f.label(isEn: isEn),
-                    style: TextStyle(fontSize: 11, color: primaryText),
+                    style: TextStyle(fontSize: 11.5, color: primaryText),
                   ),
                 ],
               ),
@@ -670,7 +670,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
           color: accent.withValues(alpha: isDark ? 0.22 : 0.10),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: accent.withValues(alpha: 0.55)),
         ),
         child: Row(
@@ -684,7 +684,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                   color: accent,
                 ),
@@ -736,7 +736,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: cardBorder),
       ),
       child: Column(
@@ -767,7 +767,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
           const SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(10),
             child: LinearProgressIndicator(
               value: (summary.plannedDurationSec > 0
                       ? summary.actualDurationSec / summary.plannedDurationSec
@@ -932,7 +932,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             color: isHovered
                 ? accent.withValues(alpha: isDark ? 0.16 : 0.08)
                 : cardBg,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isHovered
                   ? accent
@@ -979,7 +979,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             Text(
                               _formatDdMmYy(day),
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: 11.5,
                                 color: secondaryText,
                               ),
                             ),
@@ -991,7 +991,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 9.5,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
                                   color: dayAvail.available
                                       ? accent
@@ -1083,7 +1083,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               : (isEn ? 'Rest day' : 'Ruhetag'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             color: isHovered ? accent : secondaryText,
                             fontWeight: isHovered
                                 ? FontWeight.bold
@@ -1117,7 +1117,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: AppColors.subtleSurface(isDark: isDark),
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: workout.isCompleted
               ? AppColors.statusSuccess(isDark: isDark).withValues(alpha: 0.6)
@@ -1143,7 +1143,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 Text(
                   workout.templateCode!.trim(),
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: accent,
                   ),
@@ -1155,7 +1155,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   workout.formattedDuration,
                   textAlign: TextAlign.right,
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                     color: secondaryText,
                   ),
@@ -1195,13 +1195,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           builder: (_) => ActivityDetailScreen(activity: activity),
         ),
       ),
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: sportColor.withValues(alpha: isDark ? 0.16 : 0.10),
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: sportColor.withValues(alpha: 0.45)),
         ),
         child: Column(
@@ -1220,7 +1220,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     '${(activity.durationSec / 60).round()} min',
                     textAlign: TextAlign.right,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       color: secondaryText,
                     ),
@@ -1295,7 +1295,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   isEn
                       ? 'Drag onto any day or tap + for ${_formatDdMmYy(selectedDate)}'
                       : 'Auf einen Tag ziehen oder + für ${_formatDdMmYy(selectedDate)}',
-                  style: TextStyle(fontSize: 11, color: secondaryText),
+                  style: TextStyle(fontSize: 11.5, color: secondaryText),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -1333,7 +1333,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             label: Text(
                               item.$2,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 color: _sidebarSportFilter == item.$1
                                     ? onAccent
                                     : primaryText,
@@ -1425,14 +1425,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: accent,
-                                      borderRadius: BorderRadius.circular(5),
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
                                       tmpl.code!.trim(),
                                       style: TextStyle(
                                         color: onAccent,
                                         fontWeight: FontWeight.w800,
-                                        fontSize: 10,
+                                        fontSize: 11.5,
                                       ),
                                     ),
                                   ),
@@ -1472,7 +1472,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             ),
                             const SizedBox(height: 6),
                             ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(10),
                               child: WorkoutProfileChart(
                                 structure: tmpl.structure,
                                 height: 34,
@@ -1496,7 +1496,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               error: (err, _) => Center(
                 child: Text(
                   '$err',
-                  style: TextStyle(fontSize: 11, color: secondaryText),
+                  style: TextStyle(fontSize: 11.5, color: secondaryText),
                 ),
               ),
             ),
@@ -1562,7 +1562,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             decoration: BoxDecoration(
                               color: subtleBg,
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: borderColor),
                             ),
                             child: Text(
@@ -1755,7 +1755,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       Text(
                         _formatDdMmYy(day),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: (isToday || isSelected)
                               ? FontWeight.w800
                               : FontWeight.w600,
@@ -1835,7 +1835,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         ),
                         child: InkWell(
                           onTap: () => showWorkoutDetailSheet(context, w),
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(10),
                           child: _buildCompactDesktopWorkoutCard(
                             w,
                             isDark: isDark,
@@ -1853,7 +1853,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           isEn ? 'Drop here' : 'Hier ablegen',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                             color: accent,
                           ),
@@ -1971,7 +1971,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       color: isHovered
                           ? accent.withValues(alpha: isDark ? 0.16 : 0.08)
                           : cardBg,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: isHovered
                             ? accent
@@ -2031,7 +2031,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                         Text(
                                           _formatDdMmYy(day),
                                           style: TextStyle(
-                                            fontSize: 11,
+                                            fontSize: 11.5,
                                             color: secondaryText,
                                           ),
                                         ),
@@ -2167,7 +2167,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                                   w,
                                                 ),
                                                 borderRadius:
-                                                    BorderRadius.circular(9),
+                                                    BorderRadius.circular(10),
                                                 child:
                                                     _buildCompactDesktopWorkoutCard(
                                                   w,
@@ -2306,12 +2306,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     AppStrings.calendarToday(lang: lang),
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                       color: accent,
                     ),
@@ -2389,7 +2389,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       athleteId: athleteId,
                       initialDate: date,
                     ),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     child: Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -2397,7 +2397,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         border: Border.all(
                           color: AppColors.cardBorderFor(isDark: isDark),
                         ),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Center(
                         child: Text(
@@ -2563,12 +2563,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ref.read(selectedCalendarDateProvider.notifier).state =
                       dayDate;
                 },
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 child: Container(
                   margin: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     color: cellBg,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: cellBorder,
                   ),
                   child: Column(

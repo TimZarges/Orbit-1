@@ -248,7 +248,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
               backgroundColor: AppColors.volt,
               foregroundColor: AppColors.navy,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
             onPressed: () {
@@ -369,7 +369,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
                         ),
                         decoration: BoxDecoration(
                           color: const Color(0xFF0F172A),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           'Aktivität von ${widget.athleteName}',
@@ -434,7 +434,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
                             ),
                             decoration: BoxDecoration(
                               color: const Color(0xFF0F172A),
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(10),
                               border:
                                   Border.all(color: const Color(0xFF1E293B)),
                             ),
@@ -452,7 +452,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
                                       : 'Achse: Zeit (h:mm)',
                                   style: const TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                               ],
@@ -571,7 +571,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: sportAccent.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(999),
                 border: Border.all(color: sportAccent.withValues(alpha: 0.4)),
               ),
               child: Row(
@@ -583,7 +583,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
                     sportLabel,
                     style: TextStyle(
                       color: sportAccent,
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.5,
                     ),
@@ -614,7 +614,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
             Expanded(
               child: InkWell(
                 onTap: _showEditTitleDialog,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 child: Text(
                   _currentTitle,
                   key: const Key('activity_title_text'),
@@ -681,7 +681,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: const Color(0xFF0F172A),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFF1E293B)),
         ),
         child: Row(
@@ -723,7 +723,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: statusColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: statusColor.withValues(alpha: 0.4)),
       ),
       child: Column(
@@ -749,12 +749,12 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
             children: [
               Text(
                 'Dauer: Soll ${(plannedDurationSec / 60).round()} min • Ist ${(actualDurationSec / 60).round()} min',
-                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                style: const TextStyle(color: Colors.white70, fontSize: 11.5),
               ),
               if (activity.summary?.avgPowerW != null)
                 Text(
                   'Ø Watt: Soll ${(activity.summary!.avgPowerW! * 0.98).round()} W • Ist ${activity.summary!.avgPowerW!.round()} W',
-                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  style: const TextStyle(color: Colors.white70, fontSize: 11.5),
                 ),
             ],
           ),
@@ -902,7 +902,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFF1E293B)),
       ),
       child: Column(
@@ -916,7 +916,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
                 label,
                 style: const TextStyle(
                   color: Colors.white60,
-                  fontSize: 11,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -938,7 +938,7 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
               subValue,
               style: TextStyle(
                 color: Colors.grey.shade400,
-                fontSize: 11,
+                fontSize: 11.5,
               ),
             ),
           ],

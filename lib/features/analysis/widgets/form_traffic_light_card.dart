@@ -120,33 +120,38 @@ class FormTrafficLightCard extends StatelessWidget {
               Divider(height: 1, color: borderColor),
               const SizedBox(height: 12),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _MetricColumn(
-                    label:
-                        TermResolver.resolve(MetricTerm.ctl, experienceLevel),
-                    value: form.ctl.round().toString(),
-                    term: MetricTerm.ctl,
-                    level: experienceLevel,
+                  Expanded(
+                    child: _MetricColumn(
+                      label:
+                          TermResolver.resolve(MetricTerm.ctl, experienceLevel),
+                      value: form.ctl.round().toString(),
+                      term: MetricTerm.ctl,
+                      level: experienceLevel,
+                    ),
                   ),
                   Container(width: 1, height: 32, color: borderColor),
-                  _MetricColumn(
-                    label:
-                        TermResolver.resolve(MetricTerm.atl, experienceLevel),
-                    value: form.atl.round().toString(),
-                    term: MetricTerm.atl,
-                    level: experienceLevel,
+                  Expanded(
+                    child: _MetricColumn(
+                      label:
+                          TermResolver.resolve(MetricTerm.atl, experienceLevel),
+                      value: form.atl.round().toString(),
+                      term: MetricTerm.atl,
+                      level: experienceLevel,
+                    ),
                   ),
                   Container(width: 1, height: 32, color: borderColor),
-                  _MetricColumn(
-                    label:
-                        TermResolver.resolve(MetricTerm.tsb, experienceLevel),
-                    value: (form.tsb >= 0
-                        ? '+${form.tsb.round()}'
-                        : '${form.tsb.round()}'),
-                    term: MetricTerm.tsb,
-                    level: experienceLevel,
-                    highlightColor: statusColor,
+                  Expanded(
+                    child: _MetricColumn(
+                      label:
+                          TermResolver.resolve(MetricTerm.tsb, experienceLevel),
+                      value: (form.tsb >= 0
+                          ? '+${form.tsb.round()}'
+                          : '${form.tsb.round()}'),
+                      term: MetricTerm.tsb,
+                      level: experienceLevel,
+                      highlightColor: statusColor,
+                    ),
                   ),
                 ],
               ),
@@ -204,7 +209,7 @@ class _MetricColumn extends StatelessWidget {
     return InkWell(
       onTap: () =>
           AnalysisInfoSheet.showTerm(context, term: term, level: level),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Column(
@@ -212,9 +217,13 @@ class _MetricColumn extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  label,
-                  style: AppTypography.label.copyWith(color: secondaryText),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.label.copyWith(color: secondaryText),
+                  ),
                 ),
                 const SizedBox(width: 3),
                 Icon(Icons.info_outline, size: 12, color: secondaryText),

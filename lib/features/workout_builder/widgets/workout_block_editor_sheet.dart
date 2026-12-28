@@ -43,7 +43,7 @@ class WorkoutBlockEditorSheet extends ConsumerWidget {
                       height: 4,
                       decoration: BoxDecoration(
                         color: Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     const Spacer(),
@@ -201,7 +201,7 @@ class WorkoutBlockEditorSheet extends ConsumerWidget {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         side: const BorderSide(color: AppColors.cardBorder),
       ),
       child: Padding(
@@ -217,7 +217,7 @@ class WorkoutBlockEditorSheet extends ConsumerWidget {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: color),
                   ),
                   child: Text(
@@ -225,7 +225,7 @@ class WorkoutBlockEditorSheet extends ConsumerWidget {
                     style: TextStyle(
                       color: color,
                       fontWeight: FontWeight.bold,
-                      fontSize: 11,
+                      fontSize: 11.5,
                     ),
                   ),
                 ),
@@ -364,7 +364,7 @@ class WorkoutBlockEditorSheet extends ConsumerWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.cockpit.withValues(alpha: 0.03),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
             color: AppColors.navy.withValues(alpha: 0.3), width: 1.5,),
       ),
@@ -380,7 +380,7 @@ class WorkoutBlockEditorSheet extends ConsumerWidget {
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.navy,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '${repeat.count}× WIEDERHOLUNG',

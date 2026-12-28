@@ -317,7 +317,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: AppColors.subtleSurface(isDark: isDark),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: AppColors.cardBorderFor(isDark: isDark),
                         ),
@@ -331,7 +331,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 : 'Lokaler Emulator Schnell-Login',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                               color: secondaryText,
                             ),

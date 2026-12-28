@@ -75,7 +75,7 @@ class WorkoutCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: cardBorder),
       ),
       clipBehavior: Clip.antiAlias,
@@ -83,7 +83,7 @@ class WorkoutCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           child: IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,7 +125,7 @@ class WorkoutCard extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   color: AppColors.primaryAccent(isDark: isDark)
                                       .withValues(alpha: isDark ? 0.18 : 0.10),
-                                  borderRadius: BorderRadius.circular(5),
+                                  borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
                                     color:
                                         AppColors.primaryAccent(isDark: isDark)
@@ -135,7 +135,7 @@ class WorkoutCard extends StatelessWidget {
                                 child: Text(
                                   workout.templateCode!.trim(),
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
                                     color:
                                         AppColors.primaryAccent(isDark: isDark),
@@ -162,7 +162,7 @@ class WorkoutCard extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: statusBadgeColor.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -176,7 +176,7 @@ class WorkoutCard extends StatelessWidget {
                                   Text(
                                     statusText,
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
                                       color: statusBadgeColor,
                                     ),
@@ -248,7 +248,7 @@ class WorkoutCard extends StatelessWidget {
                                   workout.nutrition!
                                       .formattedSummary(isEn: false),
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                     color: secondaryText,
                                   ),
                                   maxLines: 1,
@@ -293,7 +293,7 @@ class WorkoutCard extends StatelessWidget {
             : <String, dynamic>{'schemaVersion': 1, ...raw};
         final struct = WorkoutStructure.migrateStructure(normalized);
         return ClipRRect(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(10),
           child: WorkoutProfileChart(
             structure: struct,
             height: 24,
@@ -309,7 +309,7 @@ class WorkoutCard extends StatelessWidget {
     final totalDuration = steps.fold<int>(0, (sum, s) => sum + s.durationSec);
     return RepaintBoundary(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
           height: 20,
           color: subtleBg,

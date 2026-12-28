@@ -98,7 +98,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                       'PR-Übersicht',
                       style: AppTypography.label.copyWith(
                         color: secondaryText,
-                        fontSize: 11,
+                        fontSize: 11.5,
                       ),
                     ),
                   ],
@@ -109,7 +109,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
                   color: subtleBg,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: borderColor),
                 ),
                 child: Row(
@@ -121,7 +121,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     return InkWell(
                       key: Key('pr_timeframe_${tf.name}'),
                       onTap: () => setState(() => _selectedTimeframe = tf),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(10),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
@@ -129,12 +129,12 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                         ),
                         decoration: BoxDecoration(
                           color: isSelected ? accent : Colors.transparent,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           displayLabel,
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11.5,
                             fontWeight: isSelected
                                 ? FontWeight.bold
                                 : FontWeight.w500,
@@ -239,7 +239,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: subtleBg,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: borderColor),
           ),
           child: Column(
@@ -259,7 +259,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     '5s..180m',
                     style: AppTypography.label.copyWith(
                       color: accent,
-                      fontSize: 10,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -319,13 +319,13 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                         ),
                         decoration: BoxDecoration(
                           color: sportColor.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           pr.durationLabel,
                           style: TextStyle(
                             color: sportColor,
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -335,7 +335,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                         pr.formattedDate,
                         style: TextStyle(
                           color: secondaryText,
-                          fontSize: 9,
+                          fontSize: 11.5,
                         ),
                       ),
                     ],
@@ -356,7 +356,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                         '${pr.wattsPerKg.toStringAsFixed(1)} W/kg',
                         style: TextStyle(
                           color: accent,
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -415,13 +415,13 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     ),
                     decoration: BoxDecoration(
                       color: sportColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       pr.distanceLabel,
                       style: TextStyle(
                         color: sportColor,
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -431,7 +431,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     pr.formattedDate,
                     style: TextStyle(
                       color: secondaryText,
-                      fontSize: 9,
+                      fontSize: 11.5,
                     ),
                   ),
                 ],
@@ -452,7 +452,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     pr.formattedPace,
                     style: TextStyle(
                       color: accent,
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -509,13 +509,13 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     ),
                     decoration: BoxDecoration(
                       color: sportColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       pr.distanceLabel,
                       style: TextStyle(
                         color: sportColor,
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -525,7 +525,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     pr.formattedDate,
                     style: TextStyle(
                       color: secondaryText,
-                      fontSize: 9,
+                      fontSize: 11.5,
                     ),
                   ),
                 ],
@@ -546,7 +546,7 @@ class _PersonalRecordsCardState extends State<PersonalRecordsCard> {
                     pr.formattedPace,
                     style: TextStyle(
                       color: accent,
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

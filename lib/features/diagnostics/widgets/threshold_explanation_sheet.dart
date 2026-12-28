@@ -42,7 +42,7 @@ class ThresholdExplanationSheet extends StatelessWidget {
                 height: 4,
                 decoration: BoxDecoration(
                   color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),
@@ -87,7 +87,7 @@ class ThresholdExplanationSheet extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: proposal.confidenceColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                     color: proposal.confidenceColor.withValues(alpha: 0.4),),
               ),
@@ -156,7 +156,7 @@ class ThresholdExplanationSheet extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: const Color(0xFF001F47),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFF003875)),
               ),
               child: Row(
@@ -187,7 +187,7 @@ class ThresholdExplanationSheet extends StatelessWidget {
                   foregroundColor: AppColors.navy,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),),
+                      borderRadius: BorderRadius.circular(10),),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 child: Text(

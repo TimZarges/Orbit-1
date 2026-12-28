@@ -186,7 +186,7 @@ class _DailyJournalCardState extends State<DailyJournalCard> {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A), // Dark Navy Surface
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: const Color(0xFF1E293B)),
       ),
       padding: const EdgeInsets.all(18),
@@ -237,7 +237,7 @@ class _DailyJournalCardState extends State<DailyJournalCard> {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.emerald.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppColors.emerald),
                   ),
                   child: const Row(
@@ -248,7 +248,7 @@ class _DailyJournalCardState extends State<DailyJournalCard> {
                       Text(
                         'Gespeichert',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                           color: AppColors.emerald,
                         ),
@@ -324,7 +324,7 @@ class _DailyJournalCardState extends State<DailyJournalCard> {
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide.none,
               ),
             ),

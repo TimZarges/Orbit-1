@@ -219,7 +219,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
                     color: borderColor,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
               ),
@@ -232,7 +232,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: sportColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border:
                           Border.all(color: sportColor.withValues(alpha: 0.45)),
                     ),
@@ -266,7 +266,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                       ),
                       decoration: BoxDecoration(
                         color: accent.withValues(alpha: isDark ? 0.18 : 0.10),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
                         border:
                             Border.all(color: accent.withValues(alpha: 0.45)),
                       ),
@@ -369,7 +369,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                       Text(
                         isEn ? 'Coach Notes' : 'Coach-Notizen',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: secondaryText,
                         ),
@@ -391,7 +391,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: borderColor),
                 ),
                 child: Row(
@@ -434,7 +434,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: subtleBg,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: borderColor),
                   ),
                   child: Column(
@@ -689,7 +689,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: cardBg,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: borderColor),
                     ),
                     child: Row(
@@ -719,7 +719,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                                 '${(act.durationSec / 60).toStringAsFixed(0)} min · ${act.sport}',
                                 style: TextStyle(
                                   color: secondaryText,
-                                  fontSize: 11,
+                                  fontSize: 11.5,
                                 ),
                               ),
                             ],
@@ -916,7 +916,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
         decoration: BoxDecoration(
           color: subtleBg,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: borderColor),
         ),
         child: Row(
@@ -943,7 +943,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                       ? Text(
                           'Z${s.zone}',
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),
@@ -1011,7 +1011,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                                 : step.formattedDuration,
                             style: TextStyle(
                               color: secondaryText,
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -1021,7 +1021,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                               step.note!,
                               style: TextStyle(
                                 color: secondaryText,
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 fontStyle: FontStyle.italic,
                               ),
                               maxLines: 2,
@@ -1040,7 +1040,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                       ),
                       decoration: BoxDecoration(
                         color: zColor.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: zColor.withValues(alpha: 0.45)),
                       ),
                       child: Text(
@@ -1048,7 +1048,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                         style: TextStyle(
                           color: zColor,
                           fontWeight: FontWeight.bold,
-                          fontSize: 11,
+                          fontSize: 11.5,
                         ),
                       ),
                     ),
@@ -1086,7 +1086,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
                               step.targetHrLabel!,
                               style: TextStyle(
                                 color: AppColors.statusError(isDark: isDark),
-                                fontSize: 11,
+                                fontSize: 11.5,
                               ),
                             ),
                         ],
@@ -1112,7 +1112,7 @@ class WorkoutDetailSheet extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(color: secondaryText, fontSize: 11)),
+        Text(label, style: TextStyle(color: secondaryText, fontSize: 11.5)),
         const SizedBox(height: 2),
         Text(
           value,

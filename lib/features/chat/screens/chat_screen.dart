@@ -238,7 +238,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ? (isEn ? 'Connection ended' : 'Verbindung beendet')
                         : (isEn ? 'Connected' : 'Aktiv verbunden'),
                     style: AppTypography.label.copyWith(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       color: isRevoked
                           ? AppColors.statusError(isDark: isDark)
                           : AppColors.statusSuccess(isDark: isDark),
@@ -608,7 +608,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           child: Text(
             label,
             style: AppTypography.label.copyWith(
-              fontSize: 11,
+              fontSize: 11.5,
               color: secondaryText,
             ),
           ),

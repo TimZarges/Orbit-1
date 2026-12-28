@@ -101,7 +101,7 @@ class TrainingPreviewCard extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderColor),
       ),
       padding: const EdgeInsets.all(16),
@@ -221,11 +221,11 @@ class TrainingPreviewCard extends ConsumerWidget {
                         color: isV2Enabled
                             ? AppColors.subtleSurface(isDark: isDark)
                             : (isDark ? AppColors.volt : AppColors.navy),
-                        borderRadius: BorderRadius.circular(isV2Enabled ? 10 : 12),
+                        borderRadius: BorderRadius.circular(10),
                         child: InkWell(
                           key: Key('fit_download_button_${activity.id}'),
                           borderRadius:
-                              BorderRadius.circular(isV2Enabled ? 10 : 12),
+                              BorderRadius.circular(10),
                           onTap: isDownloading
                               ? null
                               : (onDownloadFit ??

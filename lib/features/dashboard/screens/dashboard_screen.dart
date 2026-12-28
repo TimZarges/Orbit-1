@@ -320,7 +320,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                     color: isDark
                                         ? AppColors.navy
                                         : AppColors.white,
-                                    fontSize: 10,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.bold,
                                     height: 1,
                                   ),

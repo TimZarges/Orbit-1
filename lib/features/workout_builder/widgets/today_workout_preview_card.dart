@@ -157,7 +157,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: accent.withValues(alpha: 0.45),
                           ),
@@ -166,7 +166,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                           isEn ? 'PLANNED' : 'GEPLANT',
                           style: TextStyle(
                             color: accent,
-                            fontSize: 10,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.5,
                           ),
@@ -184,7 +184,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: subtleBg,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: borderColor),
                     ),
                     child: Row(
@@ -232,7 +232,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                           workout.nutrition!.formattedSummary(isEn: isEn),
                           style: TextStyle(
                             color: secondaryText,
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w500,
                           ),
                           maxLines: 1,
@@ -263,7 +263,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                           compliance.statusDetail,
                           style: TextStyle(
                             color: compliance.statusColor,
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -285,7 +285,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: compliance.statusColor.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: compliance.statusColor),
       ),
       child: Row(
@@ -304,7 +304,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
             compliance.statusLabel.toUpperCase(),
             style: TextStyle(
               color: compliance.statusColor,
-              fontSize: 10,
+              fontSize: 11.5,
               fontWeight: FontWeight.w900,
               letterSpacing: 0.5,
             ),
@@ -326,14 +326,14 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
         height: 28,
         decoration: BoxDecoration(
           color: subtleBg,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
         ),
         alignment: Alignment.center,
         child: Text(
           'Grundlageneinheit (GA1)',
           style: TextStyle(
             color: AppColors.secondaryText(isDark: isDark),
-            fontSize: 11,
+            fontSize: 11.5,
           ),
         ),
       );
@@ -347,7 +347,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
         decoration: BoxDecoration(
           color: subtleBg,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: borderColor),
         ),
         child: Row(
@@ -374,7 +374,7 @@ class TodayWorkoutPreviewCard extends StatelessWidget {
                         'Z${b.zone}',
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 9,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                         ),
                       )

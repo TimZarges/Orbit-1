@@ -205,7 +205,7 @@ class WeeklyLoadCard extends StatelessWidget {
                       width: maxWidth,
                       decoration: BoxDecoration(
                         color: subtleBg,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
 
@@ -216,7 +216,7 @@ class WeeklyLoadCard extends StatelessWidget {
                         width: fillWidth,
                         decoration: BoxDecoration(
                           color: barColor,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
 

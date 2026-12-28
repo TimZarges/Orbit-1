@@ -69,7 +69,7 @@ class ChatBubble extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             color: subtleBg,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: borderColor),
           ),
           child: Text(
@@ -182,7 +182,7 @@ class ChatBubble extends StatelessWidget {
                   Text(
                     _formatDateTimeDdMmYy24h(message.createdAt),
                     style: AppTypography.label.copyWith(
-                      fontSize: 10,
+                      fontSize: 11.5,
                       color: timestampColor,
                     ),
                   ),
@@ -298,7 +298,7 @@ class ChatBubble extends StatelessWidget {
                     Text(
                       _formatFileSize(message.fileSizeBytes!),
                       style: AppTypography.label.copyWith(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         color: isMe
                             ? Colors.white70
                             : AppColors.secondaryText(isDark: isDark),
@@ -331,13 +331,13 @@ class ChatBubble extends StatelessWidget {
       key: Key('chat_activity_card_${share.activityId}'),
       onTap:
           onActivityTap != null ? () => onActivityTap!(share.activityId) : null,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: borderColor),
         ),
         child: Column(
@@ -357,7 +357,7 @@ class ChatBubble extends StatelessWidget {
                             padding: const EdgeInsets.all(6),
                             decoration: BoxDecoration(
                               color: sportColor.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: Icon(
                               _getSportIcon(share.sport),
@@ -382,7 +382,7 @@ class ChatBubble extends StatelessWidget {
                                 Text(
                                   '${_localizeSport(share.sport, isEn: isEn)} · ${share.formattedDateDdMmYy}',
                                   style: AppTypography.label.copyWith(
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                     color: secondaryText,
                                   ),
                                 ),
@@ -481,13 +481,13 @@ class ChatBubble extends StatelessWidget {
       onTap: onPlannedWorkoutTap != null
           ? () => onPlannedWorkoutTap!(share.plannedWorkoutId)
           : null,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: borderColor),
         ),
         child: Column(
@@ -499,7 +499,7 @@ class ChatBubble extends StatelessWidget {
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: sportColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
                     Icons.event_note_outlined,
@@ -524,7 +524,7 @@ class ChatBubble extends StatelessWidget {
                       Text(
                         '${isEn ? 'Planned' : 'Geplant'} · ${_localizeSport(share.sport, isEn: isEn)} · ${share.formattedDateDdMmYy}',
                         style: AppTypography.label.copyWith(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           color: secondaryText,
                         ),
                       ),
@@ -695,7 +695,7 @@ class _StatItem extends StatelessWidget {
         Text(
           label,
           style: AppTypography.label.copyWith(
-            fontSize: 10,
+            fontSize: 11.5,
             color: secondaryText,
           ),
         ),

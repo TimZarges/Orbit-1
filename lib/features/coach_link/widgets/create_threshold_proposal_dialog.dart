@@ -127,7 +127,7 @@ class _CreateThresholdProposalDialogState
     final secondaryText = AppColors.secondaryText(isDark: isDark);
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       backgroundColor:
           isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       child: Container(

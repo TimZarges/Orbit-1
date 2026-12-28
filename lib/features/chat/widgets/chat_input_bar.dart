@@ -204,7 +204,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: subtleBg,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(Icons.fitness_center, color: accent, size: 20),
                 ),
@@ -248,7 +248,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: subtleBg,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(Icons.image_outlined, color: accent, size: 20),
                   ),
@@ -276,7 +276,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: subtleBg,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(Icons.attach_file, color: accent, size: 20),
                   ),
@@ -335,7 +335,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: subtleBg,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: borderColor),
         ),
         child: Row(
@@ -344,7 +344,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
                 color: sportColor.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 activity != null
@@ -375,7 +375,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.label.copyWith(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       color: secondaryText,
                     ),
                   ),
@@ -466,7 +466,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: subtleBg,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: borderColor),
             ),
             child: Row(
@@ -524,7 +524,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: subtleBg,
-                      borderRadius: BorderRadius.circular(22),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: borderColor),
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 14),

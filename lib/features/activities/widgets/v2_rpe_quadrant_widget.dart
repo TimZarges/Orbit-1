@@ -190,7 +190,7 @@ class _V2RpeQuadrantWidgetState extends State<V2RpeQuadrantWidget> {
                               ? 'Tap the grid to log effort vs. feeling'
                               : 'Tippe ins Feld für Anstrengung vs. Gefühl'),
                       style: AppTypography.label.copyWith(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         color: secondaryText,
                       ),
                     ),
@@ -201,13 +201,13 @@ class _V2RpeQuadrantWidgetState extends State<V2RpeQuadrantWidget> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: rpeColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   _quadrantLabel(isEn: isEn),
                   key: const Key('v2_rpe_quadrant_label'),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: rpeColor,
                   ),
@@ -239,7 +239,7 @@ class _V2RpeQuadrantWidgetState extends State<V2RpeQuadrantWidget> {
                   height: boxSize.height,
                   decoration: BoxDecoration(
                     color: subtleBg,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: borderColor),
                   ),
                   child: Stack(
@@ -263,7 +263,7 @@ class _V2RpeQuadrantWidgetState extends State<V2RpeQuadrantWidget> {
                         left: 10,
                         child: Text(
                           isEn ? 'Easy · Strong' : 'Locker · Stark',
-                          style: TextStyle(fontSize: 10, color: secondaryText),
+                          style: TextStyle(fontSize: 11.5, color: secondaryText),
                         ),
                       ),
                       Positioned(
@@ -271,7 +271,7 @@ class _V2RpeQuadrantWidgetState extends State<V2RpeQuadrantWidget> {
                         right: 10,
                         child: Text(
                           isEn ? 'Hard · Strong' : 'Hart · Stark',
-                          style: TextStyle(fontSize: 10, color: secondaryText),
+                          style: TextStyle(fontSize: 11.5, color: secondaryText),
                         ),
                       ),
                       Positioned(
@@ -279,7 +279,7 @@ class _V2RpeQuadrantWidgetState extends State<V2RpeQuadrantWidget> {
                         left: 10,
                         child: Text(
                           isEn ? 'Easy · Fatigued' : 'Locker · Müde',
-                          style: TextStyle(fontSize: 10, color: secondaryText),
+                          style: TextStyle(fontSize: 11.5, color: secondaryText),
                         ),
                       ),
                       Positioned(
@@ -287,7 +287,7 @@ class _V2RpeQuadrantWidgetState extends State<V2RpeQuadrantWidget> {
                         right: 10,
                         child: Text(
                           isEn ? 'Hard · Fatigued' : 'Hart · Müde',
-                          style: TextStyle(fontSize: 10, color: secondaryText),
+                          style: TextStyle(fontSize: 11.5, color: secondaryText),
                         ),
                       ),
                     ],

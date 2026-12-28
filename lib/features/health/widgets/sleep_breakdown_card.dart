@@ -31,7 +31,7 @@ class SleepBreakdownCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: const Color(0xFF1E293B)),
       ),
       padding: const EdgeInsets.all(18),
@@ -105,7 +105,7 @@ class SleepBreakdownCard extends StatelessWidget {
 
           // Phasen-Balken
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             child: SizedBox(
               height: 14,
               child: Row(
@@ -159,7 +159,7 @@ class SleepBreakdownCard extends StatelessWidget {
                 children: [
                   const Text(
                     'Schlafbedarf',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -177,7 +177,7 @@ class SleepBreakdownCard extends StatelessWidget {
                 children: [
                   const Text(
                     'Aktuelle Schlafschuld',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -221,13 +221,13 @@ class SleepBreakdownCard extends StatelessWidget {
           children: [
             Text(
               label,
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
             ),
             Text(
               timeStr,
               style: const TextStyle(
                 color: AppColors.white,
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.bold,
               ),
             ),

@@ -84,7 +84,7 @@ class _ZoneDetailWidgetState extends State<ZoneDetailWidget> {
             Container(
               decoration: BoxDecoration(
                 color: const Color(0xFF0F172A),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFF334155)),
               ),
               child: Row(
@@ -101,7 +101,7 @@ class _ZoneDetailWidgetState extends State<ZoneDetailWidget> {
 
           // Gestapelter Balken
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(10),
             child: SizedBox(
               height: 10,
               child: Row(
@@ -130,13 +130,13 @@ class _ZoneDetailWidgetState extends State<ZoneDetailWidget> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: zone.color.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         zone.zoneLabel,
                         style: TextStyle(
                             color: zone.color,
-                            fontSize: 10,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.bold,),
                       ),
                     ),
@@ -152,7 +152,7 @@ class _ZoneDetailWidgetState extends State<ZoneDetailWidget> {
                       '${zone.formattedDuration} (${zone.percent.round()}%)',
                       style: TextStyle(
                           color: Colors.grey.shade400,
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.bold,),
                     ),
                   ],
@@ -174,13 +174,13 @@ class _ZoneDetailWidgetState extends State<ZoneDetailWidget> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.accentVolt : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
           label,
           style: TextStyle(
             color: isSelected ? AppColors.navy : Colors.white70,
-            fontSize: 11,
+            fontSize: 11.5,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
           ),
         ),

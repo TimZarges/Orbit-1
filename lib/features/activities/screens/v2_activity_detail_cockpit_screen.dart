@@ -642,7 +642,7 @@ class _V2ActivityDetailCockpitScreenState
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(
                                     color: sportColor.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: Icon(
                                     _sportIcon(widget.activity.sport),
@@ -683,12 +683,12 @@ class _V2ActivityDetailCockpitScreenState
                                     ),
                                     decoration: BoxDecoration(
                                       color: accent.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(20),
+                                      borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
                                       isEn ? 'Coach View' : 'Coach-Ansicht',
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
                                         color: accent,
                                       ),
@@ -937,7 +937,7 @@ class _CompactMetaChip extends StatelessWidget {
           Text(
             '$label: ',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 11.5,
               color: AppColors.secondaryText(isDark: isDark),
             ),
           ),
@@ -977,7 +977,7 @@ class _DataQualityNoticeBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: tone.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: tone.withValues(alpha: 0.45)),
       ),
       child: Row(
@@ -1062,7 +1062,7 @@ class _ExpandableMetricCard extends StatelessWidget {
       key: Key('v2_metric_card_${breakdown.metricKey}'),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isExpanded ? accent : borderColor,
           width: isExpanded ? 1.4 : 1.0,
@@ -1073,7 +1073,7 @@ class _ExpandableMetricCard extends StatelessWidget {
         children: [
           InkWell(
             key: Key('v2_metric_toggle_${breakdown.metricKey}'),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1112,12 +1112,12 @@ class _ExpandableMetricCard extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: originColor.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 originLabel,
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
                                   color: originColor,
                                 ),
@@ -1145,7 +1145,7 @@ class _ExpandableMetricCard extends StatelessWidget {
                                 child: Text(
                                   breakdown.subtitle!,
                                   style: AppTypography.label.copyWith(
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                     color: secondaryText,
                                   ),
                                   overflow: TextOverflow.ellipsis,
@@ -1186,7 +1186,7 @@ class _ExpandableMetricCard extends StatelessWidget {
                   Text(
                     isEn ? 'Formula' : 'Formel',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       color: secondaryText,
                     ),
@@ -1197,14 +1197,14 @@ class _ExpandableMetricCard extends StatelessWidget {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: cardBg,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: borderColor),
                     ),
                     child: Text(
                       breakdown.formula,
                       style: TextStyle(
                         fontFamily: 'monospace',
-                        fontSize: 11,
+                        fontSize: 11.5,
                         color: primaryText,
                       ),
                     ),
@@ -1215,7 +1215,7 @@ class _ExpandableMetricCard extends StatelessWidget {
                         ? 'Inputs for this session'
                         : 'Eingabewerte dieser Einheit',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       color: secondaryText,
                     ),
@@ -1319,7 +1319,7 @@ class _HrZoneDistributionCard extends StatelessWidget {
                   ),
                   Expanded(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(10),
                       child: LinearProgressIndicator(
                         value: (z.percent / 100.0).clamp(0.0, 1.0),
                         minHeight: 10,
@@ -1336,7 +1336,7 @@ class _HrZoneDistributionCard extends StatelessWidget {
                       '${V2ActivityAnalytics.formatDuration(z.seconds.toDouble())} · ${z.percent.round()}%',
                       textAlign: TextAlign.right,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         color: secondaryText,
                       ),
                     ),
@@ -1398,7 +1398,7 @@ class _SlidingWindowPrsCard extends StatelessWidget {
                 ? 'ORBIT calculated vs. stored Device PRs'
                 : 'Ehrlicher Vergleich: ORBIT berechnet vs. hinterlegte Geräte-Bestzeiten',
             style: AppTypography.label.copyWith(
-              fontSize: 11,
+              fontSize: 11.5,
               color: secondaryText,
             ),
           ),
@@ -1468,7 +1468,7 @@ class _SlidingWindowPrsCard extends StatelessWidget {
                                     ? 'ORBIT calculated (no Device PR stored)'
                                     : 'ORBIT berechnet (kein Gerät-PR hinterlegt)'),
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               color: pr.isFasterThanDevice
                                   ? successColor
                                   : secondaryText,
@@ -1485,12 +1485,12 @@ class _SlidingWindowPrsCard extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: successColor.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           isEn ? 'New PR' : 'Neuer PR',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: successColor,
                           ),

@@ -256,13 +256,13 @@ class WorkoutBlockListRow extends StatelessWidget {
       child: InkWell(
         key: Key('builder_block_row_$index'),
         onTap: onSelect,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
           decoration: BoxDecoration(
             color: isSelected
                 ? accent.withValues(alpha: isDark ? 0.14 : 0.07)
                 : cardBg,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isSelected ? accent : borderColor,
               width: isSelected ? 1.8 : 1.0,
@@ -298,7 +298,7 @@ class WorkoutBlockListRow extends StatelessWidget {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: zoneColor.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             '${index + 1}',
@@ -337,13 +337,13 @@ class WorkoutBlockListRow extends StatelessWidget {
                                     ),
                                     decoration: BoxDecoration(
                                       color: subtleBg,
-                                      borderRadius: BorderRadius.circular(6),
+                                      borderRadius: BorderRadius.circular(10),
                                       border: Border.all(color: borderColor),
                                     ),
                                     child: Text(
                                       titleText,
                                       style: TextStyle(
-                                        fontSize: 10.5,
+                                        fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
                                         color: secondaryText,
                                       ),
@@ -368,7 +368,7 @@ class WorkoutBlockListRow extends StatelessWidget {
                                 Text(
                                   noteText.trim(),
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                     fontStyle: FontStyle.italic,
                                     color: secondaryText,
                                   ),

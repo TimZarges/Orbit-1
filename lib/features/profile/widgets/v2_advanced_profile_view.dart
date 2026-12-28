@@ -1106,7 +1106,7 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                       : 'Server-Region: ${AppInfo.region}',
                                   style: AppTypography.bodySmall.copyWith(
                                     color: secondaryText,
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                               ],
@@ -1148,7 +1148,7 @@ class _InfoBanner extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderColor),
       ),
       child: Row(
@@ -1383,7 +1383,7 @@ class _PersonalBestRow extends StatelessWidget {
                         if (dateLabel != null) dateLabel,
                         if (sourceLabel != null) sourceLabel,
                       ].join(' • '),
-                      style: TextStyle(fontSize: 11, color: secondaryText),
+                      style: TextStyle(fontSize: 11.5, color: secondaryText),
                     ),
                 ],
               ),

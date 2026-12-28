@@ -45,7 +45,7 @@ class ThresholdProposalCard extends StatelessWidget {
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
                       color: const Color(0xFF001F47),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: const Color(0xFF003875)),
                     ),
                     child: Icon(_getSportIcon(proposal.sport),
@@ -65,7 +65,7 @@ class ThresholdProposalCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: proposal.confidenceColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                       color: proposal.confidenceColor.withValues(alpha: 0.4),),
                 ),
@@ -86,7 +86,7 @@ class ThresholdProposalCard extends StatelessWidget {
                       style: AppTypography.label.copyWith(
                         color: proposal.confidenceColor,
                         fontWeight: FontWeight.w600,
-                        fontSize: 11,
+                        fontSize: 11.5,
                       ),
                     ),
                   ],
@@ -114,7 +114,7 @@ class ThresholdProposalCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: deltaColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   proposal.formattedDelta,
@@ -151,7 +151,7 @@ class ThresholdProposalCard extends StatelessWidget {
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: const Color(0xFF001F47),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFF003875)),
               ),
               child: Row(

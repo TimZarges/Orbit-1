@@ -918,7 +918,7 @@ class _V1SimpleProfileViewState extends ConsumerState<V1SimpleProfileView> {
                         Text(
                           'Server-Region: ${AppInfo.region}',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             color: secondaryText.withValues(alpha: 0.7),
                           ),
                         ),

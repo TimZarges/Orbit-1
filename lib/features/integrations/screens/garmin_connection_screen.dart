@@ -828,7 +828,7 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                         height: 56,
                         decoration: BoxDecoration(
                           color: isDark ? elevatedBg : AppColors.navy,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(16),
                           border:
                               isDark ? Border.all(color: borderColor) : null,
                         ),
@@ -891,7 +891,7 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: errorColor.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: errorColor.withValues(alpha: 0.35),
                     ),
@@ -922,7 +922,7 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                 Container(
                   decoration: BoxDecoration(
                     color: cardBg,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: borderColor),
                   ),
                   child: Column(

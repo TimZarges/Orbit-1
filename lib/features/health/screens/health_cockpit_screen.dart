@@ -221,7 +221,7 @@ class _HealthCockpitScreenState extends ConsumerState<HealthCockpitScreen> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFF1E293B)),
                 ),
                 child: Row(
@@ -238,7 +238,7 @@ class _HealthCockpitScreenState extends ConsumerState<HealthCockpitScreen> {
                         'Sportwissenschaftlicher Hinweis: ORBIT ist kein Medizinprodukt. Alle Metriken, Baselines und Empfehlungen dienen ausschließlich der Trainingssteuerung und sportlichen Optimierung. Bei gesundheitlichen Beschwerden oder anhaltenden Anomalien wende dich bitte an medizinisches Fachpersonal.',
                         style: AppTypography.label.copyWith(
                           color: const Color(0xFF64748B),
-                          fontSize: 11,
+                          fontSize: 11.5,
                           height: 1.4,
                         ),
                       ),

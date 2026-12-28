@@ -322,15 +322,15 @@ class _V2TrainingCommentsSectionState
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide(color: borderColor),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide(color: borderColor),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide(color: accent, width: 1.4),
               ),
             ),
@@ -343,7 +343,7 @@ class _V2TrainingCommentsSectionState
               Expanded(
                 child: InkWell(
                   key: const Key('comment_share_to_chat_toggle'),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   onTap: () => setState(() => _shareToChat = !_shareToChat),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -450,7 +450,7 @@ class _V2TrainingCommentsSectionState
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: subtleBg,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: borderColor),
           ),
           child: Column(
@@ -472,12 +472,12 @@ class _V2TrainingCommentsSectionState
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       isCoach ? 'Coach' : (isEn ? 'Athlete' : 'Athlet'),
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: accent,
                       ),
@@ -486,7 +486,7 @@ class _V2TrainingCommentsSectionState
                   const Spacer(),
                   Text(
                     _formatDdMmYy24h(c.createdAt),
-                    style: TextStyle(fontSize: 10, color: secondaryText),
+                    style: TextStyle(fontSize: 11.5, color: secondaryText),
                   ),
                 ],
               ),
@@ -506,7 +506,7 @@ class _V2TrainingCommentsSectionState
                     Text(
                       isEn ? 'Shared in chat' : 'Im Chat geteilt',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: accent,
                       ),

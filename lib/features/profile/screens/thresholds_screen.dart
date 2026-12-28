@@ -114,7 +114,7 @@ class ThresholdsScreen extends StatelessWidget {
                           z.shortName,
                           style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 10,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.bold,),
                         ),
                       ),

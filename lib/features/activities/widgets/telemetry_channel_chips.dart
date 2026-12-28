@@ -135,7 +135,7 @@ class TelemetryChannelChips extends StatelessWidget {
                   'Kanal ${channel.label} ${isActive ? "ausblenden" : "einblenden"}',
               child: InkWell(
                 onTap: () => onToggle(channel),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(999),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 48),
                   padding:
@@ -144,7 +144,7 @@ class TelemetryChannelChips extends StatelessWidget {
                     color: isActive
                         ? color.withValues(alpha: 0.2)
                         : const Color(0xFF1E293B),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(
                       color: isActive ? color : const Color(0xFF334155),
                       width: isActive ? 1.5 : 1.0,

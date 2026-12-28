@@ -164,14 +164,14 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: AppColors.volt,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '${proposals.length} NEU',
                   style: AppTypography.label.copyWith(
                     fontWeight: FontWeight.bold,
                     color: AppColors.navy,
-                    fontSize: 10,
+                    fontSize: 11.5,
                   ),
                 ),
               ),
@@ -184,7 +184,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen>
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: AppColors.card,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFF003875)),
             ),
             child: Row(
@@ -302,13 +302,13 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: const Color(0xFF001F47),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFF003875)),
                 ),
                 child: Text(
                   sourceStr,
                   style: AppTypography.label
-                      .copyWith(fontSize: 10, color: AppColors.volt),
+                      .copyWith(fontSize: 11.5, color: AppColors.volt),
                 ),
               ),
             ],

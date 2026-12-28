@@ -354,7 +354,7 @@ class _WorkoutBlockInspectorPanelState
       key: const Key('workout_builder_inspector_panel'),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderColor),
       ),
       child: Column(
@@ -503,7 +503,7 @@ class _WorkoutBlockInspectorPanelState
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 isEn ? 'Block #${idx + 1}' : 'Baustein #${idx + 1}',
@@ -596,7 +596,7 @@ class _WorkoutBlockInspectorPanelState
                         label: Text(
                           '${sIdx + 1}. ${_subStepLabel(block.blocks[sIdx], isEn)}',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: _selectedSubStepIndex == sIdx
                                 ? onAccent
@@ -679,14 +679,14 @@ class _WorkoutBlockInspectorPanelState
                   value: false,
                   label: Text(
                     isEn ? 'Time' : 'Zeit',
-                    style: const TextStyle(fontSize: 11),
+                    style: const TextStyle(fontSize: 11.5),
                   ),
                 ),
                 ButtonSegment<bool>(
                   value: true,
                   label: Text(
                     isEn ? 'Distance' : 'Distanz',
-                    style: const TextStyle(fontSize: 11),
+                    style: const TextStyle(fontSize: 11.5),
                   ),
                 ),
               ],
@@ -773,7 +773,7 @@ class _WorkoutBlockInspectorPanelState
                   label: Text(
                     preset.$2,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       color: durSec == preset.$1 ? onAccent : primaryText,
                     ),
@@ -842,7 +842,7 @@ class _WorkoutBlockInspectorPanelState
                   label: Text(
                     preset.$2,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       color: distM == preset.$1 ? onAccent : primaryText,
                     ),
@@ -874,7 +874,7 @@ class _WorkoutBlockInspectorPanelState
               children: [
                 Text(
                   isEn ? 'Range' : 'Bereich',
-                  style: TextStyle(fontSize: 11, color: secondaryText),
+                  style: TextStyle(fontSize: 11.5, color: secondaryText),
                 ),
                 const SizedBox(width: 4),
                 Switch(
@@ -1070,7 +1070,7 @@ class _WorkoutBlockInspectorPanelState
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
               color: subtleBg,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: borderColor),
             ),
             child: Row(
@@ -1251,13 +1251,13 @@ class _WorkoutBlockInspectorPanelState
                   ),
                   decoration: BoxDecoration(
                     color: zColor.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: zColor.withValues(alpha: 0.45)),
                   ),
                   child: Text(
                     'Z${entry.key}: $mins min ($pct %)',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       color: primaryText,
                     ),
@@ -1303,7 +1303,7 @@ class _WorkoutBlockInspectorPanelState
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       onPressed: onTap,
-      child: Text(label, style: const TextStyle(fontSize: 11)),
+      child: Text(label, style: const TextStyle(fontSize: 11.5)),
     );
   }
 }
@@ -1333,12 +1333,12 @@ class _InspectorTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: isActive ? accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,

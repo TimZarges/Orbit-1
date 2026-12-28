@@ -108,7 +108,7 @@ class PasswordCriteriaChecklist extends StatelessWidget {
             text,
             style: TextStyle(
               color: satisfied ? Colors.white : Colors.white60,
-              fontSize: 11,
+              fontSize: 11.5,
               fontWeight: satisfied ? FontWeight.w500 : FontWeight.normal,
             ),
           ),

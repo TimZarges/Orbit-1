@@ -344,7 +344,7 @@ class _V1AthleteCoachConnectionCardState
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
                   color: errorColor.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: errorColor.withValues(alpha: 0.45)),
                 ),
                 child: Column(
@@ -376,7 +376,7 @@ class _V1AthleteCoachConnectionCardState
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: subtleBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: successColor.withValues(alpha: 0.50),
                   ),
@@ -426,12 +426,12 @@ class _V1AthleteCoachConnectionCardState
                           ),
                           decoration: BoxDecoration(
                             color: successColor.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             isEn ? 'Connected' : 'Verbunden',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.bold,
                               color: successColor,
                             ),
@@ -479,7 +479,7 @@ class _V1AthleteCoachConnectionCardState
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
                   color: subtleBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: warningColor.withValues(alpha: 0.55),
                   ),
@@ -567,7 +567,7 @@ class _V1AthleteCoachConnectionCardState
                   hintText: 'A1B2C3',
                   prefixIcon: const Icon(Icons.vpn_key_outlined),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
               ),

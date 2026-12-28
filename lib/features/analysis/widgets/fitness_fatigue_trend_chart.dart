@@ -154,14 +154,14 @@ class _FitnessFatigueTrendChartState extends State<FitnessFatigueTrendChart> {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: rampBadgeColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: rampBadgeColor),
                   ),
                   child: Text(
                     'Ramp-Rate: ${rampRate >= 0 ? "+" : ""}${rampRate.toStringAsFixed(1)}/Wo',
                     style: TextStyle(
                       color: rampBadgeColor,
-                      fontSize: 10,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -178,7 +178,7 @@ class _FitnessFatigueTrendChartState extends State<FitnessFatigueTrendChart> {
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: errorColor.withValues(alpha: isDark ? 0.16 : 0.10),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: errorColor.withValues(alpha: 0.45),
                   ),
@@ -196,7 +196,7 @@ class _FitnessFatigueTrendChartState extends State<FitnessFatigueTrendChart> {
                         'Überlastungswarnung: Wöchentlicher Fitness-Zuwachs > 7 Load/Woche erhöht das Verletzungsrisiko.',
                         style: TextStyle(
                           color: primaryText,
-                          fontSize: 10,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -291,7 +291,7 @@ class _FitnessFatigueTrendChartState extends State<FitnessFatigueTrendChart> {
                         : 'Gestrichelte Linie = 14-Tage-Projektion aus geplanten Workouts',
                     style: TextStyle(
                       color: activeRace != null ? primaryText : secondaryText,
-                      fontSize: 10,
+                      fontSize: 11.5,
                       fontWeight: activeRace != null
                           ? FontWeight.bold
                           : FontWeight.normal,
@@ -310,7 +310,7 @@ class _FitnessFatigueTrendChartState extends State<FitnessFatigueTrendChart> {
                     '${activePoint.isProjection ? " (Prognose)" : ""}',
                     style: TextStyle(
                       color: primaryText,
-                      fontSize: 10,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -358,7 +358,7 @@ class _LegendItem extends StatelessWidget {
           style: AppTypography.label.copyWith(
             fontWeight: FontWeight.bold,
             color: textColor,
-            fontSize: 11,
+            fontSize: 11.5,
           ),
         ),
       ],
@@ -601,7 +601,7 @@ class _FitnessFatiguePainter extends CustomPainter {
               text: letter,
               style: TextStyle(
                 color: flagTextColor,
-                fontSize: 10,
+                fontSize: 11.5,
                 fontWeight: FontWeight.bold,
               ),
             ),

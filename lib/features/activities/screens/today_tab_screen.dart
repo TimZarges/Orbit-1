@@ -193,7 +193,7 @@ class TodayTabScreen extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
             decoration: BoxDecoration(
               color: cardBg,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: borderColor),
             ),
             child: Column(
@@ -267,7 +267,7 @@ class TodayTabScreen extends ConsumerWidget {
       padding: const EdgeInsets.all(AppSpacing.p12),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: isDark ? 0.16 : 0.08),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: accent.withValues(alpha: 0.45)),
       ),
       child: Column(
@@ -308,7 +308,7 @@ class TodayTabScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(10),
             child: LinearProgressIndicator(
               value: uploadState.progress,
               backgroundColor: accent.withValues(alpha: 0.14),
@@ -629,7 +629,7 @@ class TodayTabScreen extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: accent.withValues(alpha: isDark ? 0.16 : 0.08),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: accent.withValues(alpha: 0.35)),
           ),
           child: Row(
@@ -773,7 +773,7 @@ class TodayTabScreen extends ConsumerWidget {
                 height: 120,
                 decoration: BoxDecoration(
                   color: cardColor,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: borderColor),
                 ),
                 child: Center(
@@ -787,7 +787,7 @@ class TodayTabScreen extends ConsumerWidget {
                 height: 110,
                 decoration: BoxDecoration(
                   color: cardColor,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: borderColor),
                 ),
               ),

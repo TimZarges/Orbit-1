@@ -130,7 +130,7 @@ class _DailyRingWidgetState extends State<DailyRingWidget>
             'Erholung',
             style: AppTypography.label.copyWith(
               color: AppColors.white.withValues(alpha: 0.7),
-              fontSize: 11,
+              fontSize: 11.5,
             ),
           ),
         ],
@@ -158,7 +158,7 @@ class _DailyRingWidgetState extends State<DailyRingWidget>
           widget.targetLoad > 0 ? '$pct % des Plans' : 'Punkte heute',
           style: AppTypography.label.copyWith(
             color: AppColors.white.withValues(alpha: 0.7),
-            fontSize: 11,
+            fontSize: 11.5,
           ),
         ),
       ],

@@ -310,7 +310,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                               ? 'No GPS track recorded (Indoor / Trainer)'
                               : 'Keine GPS-Strecke aufgezeichnet (Indoor / Rolle)'),
                       style: AppTypography.label.copyWith(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         color: secondaryText,
                       ),
                     ),
@@ -345,7 +345,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: AppColors.subtleSurface(isDark: isDark),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
               child: Row(
@@ -370,7 +370,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
             )
           else
             ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
               child: Container(
                 key: Key(
                   showExternalTiles
@@ -384,7 +384,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                       ? AppColors.lightBackground
                       : AppColors.darkBackground,
                   border: Border.all(color: borderColor),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Stack(
                   children: [
@@ -523,7 +523,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                   style: const TextStyle(
                                     color: AppColors.gpxTrack,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                               if (_formatSpeedAsPace(scrub.speedMps)
@@ -533,7 +533,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                   style: const TextStyle(
                                     color: AppColors.darkTextPrimary,
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                               if (scrub.hr != null && scrub.hr! > 0)
@@ -541,7 +541,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                   '${scrub.hr!.round()} bpm',
                                   style: const TextStyle(
                                     color: AppColors.darkTextPrimary,
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                               if (scrub.altitudeM != null)
@@ -549,7 +549,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                   '${scrub.altitudeM!.round()} m',
                                   style: const TextStyle(
                                     color: AppColors.darkTextSecondary,
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                             ],
@@ -594,7 +594,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                               'N',
                               style: TextStyle(
                                 color: AppColors.darkTextPrimary,
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -622,7 +622,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                         decoration: BoxDecoration(
                           color:
                               AppColors.darkCardSurface.withValues(alpha: 0.86),
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: Colors.white.withValues(alpha: 0.16),
                           ),
@@ -643,7 +643,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                               ),
                               style: const TextStyle(
                                 color: AppColors.darkTextPrimary,
-                                fontSize: 10,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -665,14 +665,14 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                           ),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.88),
-                            borderRadius: BorderRadius.circular(5),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             effectiveStyle == MapTileStyle.topography
                                 ? '© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'
                                 : '© OpenStreetMap-Mitwirkende',
                             style: const TextStyle(
-                              fontSize: 9,
+                              fontSize: 11.5,
                               color: AppColors.navy,
                               fontWeight: FontWeight.w600,
                             ),
@@ -695,7 +695,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                           decoration: BoxDecoration(
                             color: AppColors.darkCardSurface
                                 .withValues(alpha: 0.94),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.18),
                             ),
@@ -715,7 +715,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                       : 'Minimal-Ansicht ohne externe Datenabrufe · jederzeit widerrufbar.',
                                   style: const TextStyle(
                                     color: AppColors.darkTextSecondary,
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                     height: 1.25,
                                   ),
                                 ),
@@ -736,7 +736,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
                                 onPressed: () {
@@ -749,7 +749,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                       ? 'Load Topo Map'
                                       : 'Topografie-Karte laden',
                                   style: const TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -797,17 +797,17 @@ class _MapStyleSwitcher extends StatelessWidget {
           return InkWell(
             key: Key('v2_gpx_style_${style.name}'),
             onTap: () => onSelect(style),
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(10),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
                 color: active ? AppColors.gpxTrack : Colors.transparent,
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 style.label(isEn: isEn),
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 11.5,
                   fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                   color: active ? AppColors.navy : AppColors.darkTextPrimary,
                 ),
@@ -894,7 +894,7 @@ class _ControlIconButton extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         child: SizedBox(
           width: 32,
           height: 30,
@@ -960,7 +960,7 @@ class _KilometerBadge extends StatelessWidget {
         '$km',
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 9.5,
+          fontSize: 11.5,
           fontWeight: FontWeight.w800,
         ),
       ),

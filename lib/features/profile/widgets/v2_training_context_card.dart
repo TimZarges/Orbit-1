@@ -326,7 +326,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                             label: Text(
                               f.label(isEn: isEn),
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 color: sel ? onAccent : primaryText,
                               ),
                             ),
@@ -470,12 +470,12 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: isDark ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   isEn ? '$totalHours h / wk' : '$totalHours h / Wo',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: accent,
                   ),
@@ -646,14 +646,14 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                                         decoration: BoxDecoration(
                                           color: cardBg,
                                           borderRadius:
-                                              BorderRadius.circular(5),
+                                              BorderRadius.circular(10),
                                           border:
                                               Border.all(color: borderColor),
                                         ),
                                         child: Text(
                                           f.label(isEn: isEn),
                                           style: TextStyle(
-                                            fontSize: 10.5,
+                                            fontSize: 11.5,
                                             color: primaryText,
                                           ),
                                         ),
@@ -951,7 +951,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
               child: Text(
                 '${isEn ? 'Calendar busy:' : 'Kalender belegt:'} ${day.busyWindows.take(4).join(', ')}',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 11.5,
                   color: AppColors.statusWarning(isDark: isDark),
                   fontWeight: FontWeight.w600,
                 ),

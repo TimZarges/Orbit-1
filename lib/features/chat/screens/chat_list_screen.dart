@@ -265,7 +265,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
               contentPadding:
                   const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide.none,
               ),
             ),
@@ -433,7 +433,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                         unread > 9 ? '9+' : '$unread',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                           color: onAccent,
                         ),
@@ -461,7 +461,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                   Text(
                     _formatTime(conversation.lastMessageTime!),
                     style: AppTypography.label.copyWith(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       color: unread > 0 ? accent : secondaryText,
                       fontWeight:
                           unread > 0 ? FontWeight.bold : FontWeight.normal,

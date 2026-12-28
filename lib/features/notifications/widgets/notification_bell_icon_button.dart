@@ -60,7 +60,7 @@ class NotificationBellIconButton extends ConsumerWidget {
                     unreadCount > 9 ? '9+' : '$unreadCount',
                     style: TextStyle(
                       color: onAccent,
-                      fontSize: 10,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                       height: 1,
                     ),

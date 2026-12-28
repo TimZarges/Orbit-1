@@ -227,12 +227,12 @@ class CoachAthletesTable extends ConsumerWidget {
                             ),
                             decoration: BoxDecoration(
                               color: sportColor.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
                               athlete.sport,
                               style: AppTypography.label.copyWith(
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                                 color: sportColor,
                               ),
@@ -321,7 +321,7 @@ class CoachAthletesTable extends ConsumerWidget {
                             label: Text(
                               '.FIT Download',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
                                 color: onAccent,
                               ),
@@ -335,7 +335,7 @@ class CoachAthletesTable extends ConsumerWidget {
                                 vertical: 6,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
                             onPressed: () {
@@ -398,12 +398,12 @@ class CoachAthletesTable extends ConsumerWidget {
                             ),
                             decoration: BoxDecoration(
                               color: sportColor.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
                               athlete.sport,
                               style: AppTypography.label.copyWith(
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                                 color: sportColor,
                               ),
@@ -437,7 +437,7 @@ class CoachAthletesTable extends ConsumerWidget {
                                       ? AppColors.statusWarning(isDark: isDark)
                                       : AppColors.statusSuccess(isDark: isDark),
                                   minHeight: 6,
-                                  borderRadius: BorderRadius.circular(3),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -488,7 +488,7 @@ class CoachAthletesTable extends ConsumerWidget {
                                     color:
                                         AppColors.statusWarning(isDark: isDark)
                                             .withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: AppColors.statusWarning(
                                         isDark: isDark,
@@ -498,7 +498,7 @@ class CoachAthletesTable extends ConsumerWidget {
                                   child: Text(
                                     athlete.alertLabelDe ?? athlete.alert!,
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.bold,
                                       color: AppColors.statusWarning(
                                         isDark: isDark,
@@ -576,7 +576,7 @@ class CoachAthletesTable extends ConsumerWidget {
               child: Text(
                 athlete.name.isNotEmpty ? athlete.name[0] : 'A',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.bold,
                   color: accent,
                 ),
@@ -601,7 +601,7 @@ class CoachAthletesTable extends ConsumerWidget {
                 child: Text(
                   '${athlete.unreadMessagesCount}',
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.bold,
                     color: onAccent,
                   ),
@@ -650,13 +650,13 @@ class CoachAthletesTable extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: tone.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: tone.withValues(alpha: 0.35)),
       ),
       child: Text(
         '$label (${tsb >= 0 ? "+$tsb" : tsb})',
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 11.5,
           fontWeight: FontWeight.bold,
           color: tone,
         ),
@@ -684,7 +684,7 @@ class CoachAthletesTable extends ConsumerWidget {
             Text(
               'Gesperrt',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 11.5,
                 color: secondaryText,
                 fontStyle: FontStyle.italic,
               ),
@@ -723,7 +723,7 @@ class CoachAthletesTable extends ConsumerWidget {
           child: Text(
             '$score %',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 11.5,
               fontWeight: FontWeight.bold,
               color: textColor,
             ),

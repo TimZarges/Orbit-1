@@ -55,7 +55,7 @@ class BetaFeedbackTicketCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF002A5C),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFF003E80)),
       ),
       child: Column(
@@ -68,7 +68,7 @@ class BetaFeedbackTicketCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: AppColors.volt,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   report.ticketId ?? '#ORB-???',
@@ -95,14 +95,14 @@ class BetaFeedbackTicketCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: statusColor, width: 0.8),
                 ),
                 child: Text(
                   statusLabel,
                   style: TextStyle(
                     color: statusColor,
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -133,7 +133,7 @@ class BetaFeedbackTicketCard extends StatelessWidget {
                       OrbitDateFormatter.formatDateTime(report.createdAt),
                       style: const TextStyle(
                         color: Color(0xFF94A3B8),
-                        fontSize: 11,
+                        fontSize: 11.5,
                       ),
                     ),
                     if (report.screenshotPath != null)
@@ -150,7 +150,7 @@ class BetaFeedbackTicketCard extends StatelessWidget {
                             'Screenshot',
                             style: TextStyle(
                               color: AppColors.volt,
-                              fontSize: 11,
+                              fontSize: 11.5,
                             ),
                           ),
                         ],
@@ -169,7 +169,7 @@ class BetaFeedbackTicketCard extends StatelessWidget {
                             report.diagnostics!.deviceInfo,
                             style: const TextStyle(
                               color: Color(0xFF94A3B8),
-                              fontSize: 10,
+                              fontSize: 11.5,
                             ),
                           ),
                         ],

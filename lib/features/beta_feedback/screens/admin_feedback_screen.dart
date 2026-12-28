@@ -312,7 +312,7 @@ class _AdminFeedbackScreenState extends ConsumerState<AdminFeedbackScreen> {
                 const SizedBox(height: 6),
                 Text('User-ID: ${report.userId}',
                     style:
-                        const TextStyle(color: Colors.white54, fontSize: 11),),
+                        const TextStyle(color: Colors.white54, fontSize: 11.5),),
                 const SizedBox(height: 12),
                 const Text('Beschreibung:',
                     style: TextStyle(
@@ -330,7 +330,7 @@ class _AdminFeedbackScreenState extends ConsumerState<AdminFeedbackScreen> {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: const Color(0xFF002A5C),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: const Color(0xFF003E80)),
                     ),
                     child: Column(
@@ -338,23 +338,23 @@ class _AdminFeedbackScreenState extends ConsumerState<AdminFeedbackScreen> {
                       children: [
                         Text('Screen: ${report.diagnostics!.route}',
                             style: const TextStyle(
-                                color: Colors.white70, fontSize: 11,),),
+                                color: Colors.white70, fontSize: 11.5,),),
                         Text('Version: ${report.diagnostics!.appVersion}',
                             style: const TextStyle(
-                                color: Colors.white70, fontSize: 11,),),
+                                color: Colors.white70, fontSize: 11.5,),),
                         Text('Gerät: ${report.diagnostics!.deviceInfo}',
                             style: const TextStyle(
-                                color: Colors.white70, fontSize: 11,),),
+                                color: Colors.white70, fontSize: 11.5,),),
                         if (report.diagnostics!.recentLogs.isNotEmpty) ...[
                           const SizedBox(height: 6),
                           const Text('Logs:',
                               style: TextStyle(
-                                  color: Colors.white54, fontSize: 10,),),
+                                  color: Colors.white54, fontSize: 11.5,),),
                           ...report.diagnostics!.recentLogs.take(5).map(
                                 (l) => Text(l,
                                     style: const TextStyle(
                                         color: Colors.white54,
-                                        fontSize: 9,
+                                        fontSize: 11.5,
                                         fontFamily: 'monospace',),),
                               ),
                         ],

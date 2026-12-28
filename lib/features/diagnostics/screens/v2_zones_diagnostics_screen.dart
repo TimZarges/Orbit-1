@@ -912,7 +912,7 @@ class _V2ZonesDiagnosticsScreenState
             decoration: BoxDecoration(
               color: AppColors.statusWarning(isDark: isDark)
                   .withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: AppColors.statusWarning(isDark: isDark),
               ),
@@ -1125,7 +1125,7 @@ class _V2ZonesDiagnosticsScreenState
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: cardBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: borderColor),
             ),
             child: Column(
@@ -1140,7 +1140,7 @@ class _V2ZonesDiagnosticsScreenState
                       ),
                       decoration: BoxDecoration(
                         color: bandColor.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         band.code,
@@ -1264,7 +1264,7 @@ class _DiagnosticsHeaderCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderColor),
       ),
       child: Column(
@@ -1302,7 +1302,7 @@ class _DiagnosticsHeaderCard extends StatelessWidget {
                 child: Text(
                   badgeLabel,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: badgeColor,
                   ),
@@ -1378,7 +1378,7 @@ class _PlausibilityCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: isWarn ? statusColor : borderColor),
       ),
       child: Row(
@@ -1456,7 +1456,7 @@ class _ZoneBandTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: borderColor),
       ),
       child: Row(
@@ -1535,7 +1535,7 @@ class _EmptyZonesCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderColor),
       ),
       child: Text(

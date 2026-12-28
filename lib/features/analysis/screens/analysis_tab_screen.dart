@@ -84,7 +84,7 @@ class AnalysisTabScreen extends ConsumerWidget {
                   decoration: BoxDecoration(
                     color: AppColors.primaryAccent(isDark: isDark)
                         .withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: AppColors.primaryAccent(isDark: isDark)
                           .withValues(alpha: 0.28),
@@ -174,7 +174,7 @@ class AnalysisTabScreen extends ConsumerWidget {
                                 style: AppTypography.label.copyWith(
                                   color:
                                       AppColors.secondaryText(isDark: isDark),
-                                  fontSize: 11,
+                                  fontSize: 11.5,
                                 ),
                               ),
                             ],
@@ -251,7 +251,7 @@ class AnalysisTabScreen extends ConsumerWidget {
                                 style: AppTypography.label.copyWith(
                                   color:
                                       AppColors.secondaryText(isDark: isDark),
-                                  fontSize: 11,
+                                  fontSize: 11.5,
                                 ),
                               ),
                             ],
@@ -329,7 +329,7 @@ class AnalysisTabScreen extends ConsumerWidget {
                               '3 Ringe, HRV-Baselines, Schlafschuld & Journal',
                               style: AppTypography.label.copyWith(
                                 color: AppColors.secondaryText(isDark: isDark),
-                                fontSize: 11,
+                                fontSize: 11.5,
                               ),
                             ),
                           ],
@@ -396,7 +396,7 @@ class AnalysisTabScreen extends ConsumerWidget {
             decoration: BoxDecoration(
               color: AppColors.primaryAccent(isDark: isDark)
                   .withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: AppColors.primaryAccent(isDark: isDark)
                     .withValues(alpha: 0.35),

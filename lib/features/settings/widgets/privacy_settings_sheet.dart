@@ -252,7 +252,7 @@ class _PrivacySettingsSheetState extends ConsumerState<PrivacySettingsSheet> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: const Color(0xFF64748B),
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
               ),
@@ -309,7 +309,7 @@ class _PrivacySettingsSheetState extends ConsumerState<PrivacySettingsSheet> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: tileBg,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Icon(Icons.policy_outlined, color: accentIcon),
                       ),
@@ -344,7 +344,7 @@ class _PrivacySettingsSheetState extends ConsumerState<PrivacySettingsSheet> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: tileBg,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Icon(Icons.gavel_outlined, color: accentIcon),
                       ),
@@ -380,7 +380,7 @@ class _PrivacySettingsSheetState extends ConsumerState<PrivacySettingsSheet> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: tileBg,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Icon(
                           Icons.download_outlined,
@@ -422,7 +422,7 @@ class _PrivacySettingsSheetState extends ConsumerState<PrivacySettingsSheet> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: tileBg,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Icon(
                           Icons.shield_outlined,
@@ -458,7 +458,7 @@ class _PrivacySettingsSheetState extends ConsumerState<PrivacySettingsSheet> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: const Color(0x26EF4444),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Icon(
                           Icons.delete_forever_outlined,
@@ -494,7 +494,7 @@ class _PrivacySettingsSheetState extends ConsumerState<PrivacySettingsSheet> {
                         foregroundColor: titleColor,
                         side: BorderSide(color: dividerColor),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
@@ -559,7 +559,7 @@ class _GdprExportResultDialog extends StatelessWidget {
                   prettyJson,
                   style: const TextStyle(
                     fontFamily: 'monospace',
-                    fontSize: 11,
+                    fontSize: 11.5,
                   ),
                 ),
               ),

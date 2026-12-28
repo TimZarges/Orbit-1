@@ -40,7 +40,7 @@ Future<void> showCreateWorkoutDialog(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: surfaceColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 540),
           child: CreateWorkoutDialog(
@@ -216,7 +216,7 @@ class _CreateWorkoutDialogState extends ConsumerState<CreateWorkoutDialog> {
                       margin: const EdgeInsets.only(bottom: 12),
                       decoration: BoxDecoration(
                         color: borderColor,
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                   ),
@@ -286,7 +286,7 @@ class _CreateWorkoutDialogState extends ConsumerState<CreateWorkoutDialog> {
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: subtleBg,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: borderColor),
                   ),
                   child: Row(
@@ -521,7 +521,7 @@ class _CreateWorkoutDialogState extends ConsumerState<CreateWorkoutDialog> {
                       foregroundColor: onAccent,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     icon: _isSaving
@@ -730,7 +730,7 @@ class _CreateWorkoutDialogState extends ConsumerState<CreateWorkoutDialog> {
                       foregroundColor: onAccent,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     child: _isSaving

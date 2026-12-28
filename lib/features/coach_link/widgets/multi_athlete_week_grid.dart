@@ -432,7 +432,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                                     Text(
                                       '${athlete.sport} · ${athlete.ctl} CTL',
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 11.5,
                                         color: secondaryText,
                                       ),
                                     ),
@@ -489,7 +489,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                                             feedback: Material(
                                               elevation: 4,
                                               borderRadius:
-                                                  BorderRadius.circular(8),
+                                                  BorderRadius.circular(10),
                                               child: Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
@@ -499,7 +499,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                                                 decoration: BoxDecoration(
                                                   color: sportColor,
                                                   borderRadius:
-                                                      BorderRadius.circular(8),
+                                                      BorderRadius.circular(10),
                                                 ),
                                                 child: Text(
                                                   workout.title,
@@ -556,7 +556,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
       decoration: BoxDecoration(
         color: sportColor.withValues(alpha: 0.16),
         border: Border.all(color: sportColor.withValues(alpha: 0.45)),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -574,7 +574,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.bold,
                     color: AppColors.primaryText(isDark: isDark),
                   ),
@@ -586,7 +586,7 @@ class _MultiAthleteWeekGridState extends State<MultiAthleteWeekGrid> {
             Text(
               '${workout.plannedLoad!.round()} Load',
               style: TextStyle(
-                fontSize: 9,
+                fontSize: 11.5,
                 color: AppColors.secondaryText(isDark: isDark),
               ),
             ),

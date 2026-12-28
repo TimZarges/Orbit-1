@@ -609,7 +609,7 @@ class _V1SimpleOnboardingWizardState
                           : 'Profilbild (optional)',
                       style: AppTypography.bodySmall.copyWith(
                         color: secondaryText,
-                        fontSize: 11,
+                        fontSize: 11.5,
                       ),
                     ),
                   ],
@@ -638,7 +638,7 @@ class _V1SimpleOnboardingWizardState
                 // Geburtsdatum mit Picker
                 InkWell(
                   key: const Key('v1_onboarding_birthdate_button'),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   onTap: () async {
                     final picked = await showDatePicker(
                       context: context,

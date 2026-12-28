@@ -263,7 +263,7 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
               ),
               Text(
                 isEn ? 'Tap block for details' : 'Block antippen',
-                style: TextStyle(fontSize: 11, color: secondaryText),
+                style: TextStyle(fontSize: 11.5, color: secondaryText),
               ),
             ],
           ),
@@ -277,7 +277,7 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
               padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
               decoration: BoxDecoration(
                 color: subtleBg,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
               child: LayoutBuilder(
@@ -349,7 +349,7 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
                                                 child: Text(
                                                   'Z${resolved.zone}',
                                                   style: const TextStyle(
-                                                    fontSize: 9,
+                                                    fontSize: 11.5,
                                                     fontWeight: FontWeight.w800,
                                                     color: Colors.white,
                                                   ),
@@ -363,7 +363,7 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
                                         maxLines: 1,
                                         overflow: TextOverflow.clip,
                                         style: TextStyle(
-                                          fontSize: 9.5,
+                                          fontSize: 11.5,
                                           fontWeight: isSelected
                                               ? FontWeight.w800
                                               : FontWeight.w500,
@@ -498,7 +498,7 @@ class _LapMetricChip extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 10.5, color: secondaryText),
+          style: TextStyle(fontSize: 11.5, color: secondaryText),
         ),
         Text(
           value,

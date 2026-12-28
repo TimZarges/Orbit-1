@@ -777,11 +777,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             filled: true,
             fillColor: const Color(0xFF002A5C),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               borderSide: const BorderSide(color: Color(0xFF003D82)),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               borderSide: const BorderSide(color: AppColors.volt, width: 2),
             ),
           ),
@@ -805,11 +805,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     filled: true,
                     fillColor: const Color(0xFF002A5C),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFF003D82)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide:
                           const BorderSide(color: AppColors.volt, width: 2),
                     ),
@@ -832,11 +832,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     filled: true,
                     fillColor: const Color(0xFF002A5C),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFF003D82)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide:
                           const BorderSide(color: AppColors.volt, width: 2),
                     ),
@@ -858,11 +858,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     filled: true,
                     fillColor: const Color(0xFF002A5C),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFF003D82)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide:
                           const BorderSide(color: AppColors.volt, width: 2),
                     ),
@@ -886,11 +886,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               filled: true,
               fillColor: const Color(0xFF002A5C),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(color: Color(0xFF003D82)),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(color: AppColors.volt, width: 2),
               ),
             ),
@@ -910,11 +910,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               filled: true,
               fillColor: const Color(0xFF002A5C),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(color: Color(0xFF003D82)),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(color: AppColors.volt, width: 2),
               ),
             ),
@@ -1076,7 +1076,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: const Color(0xFF002A5C),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0xFF003D82)),
           ),
           child: Row(
@@ -1384,11 +1384,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     filled: true,
                     fillColor: AppColors.navy,
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFF003D82)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide:
                           const BorderSide(color: AppColors.volt, width: 2),
                     ),
@@ -1402,7 +1402,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: const Color(0xFF002A5C),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFF003D82)),
             ),
             child: Row(
@@ -1605,7 +1605,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF002A5C),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFF003D82)),
       ),
       child: Column(
@@ -1844,7 +1844,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                 (f) => Chip(
                                   label: Text(f.name,
                                       style: const TextStyle(
-                                          fontSize: 11, color: Colors.white,),),
+                                          fontSize: 11.5, color: Colors.white,),),
                                   backgroundColor: const Color(0xFF003D82),
                                   padding: EdgeInsets.zero,
                                 ),
@@ -1936,11 +1936,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     filled: true,
                     fillColor: AppColors.navy,
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFF003D82)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide:
                           const BorderSide(color: AppColors.volt, width: 2),
                     ),
@@ -1961,11 +1961,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     filled: true,
                     fillColor: AppColors.navy,
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFF003D82)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide:
                           const BorderSide(color: AppColors.volt, width: 2),
                     ),
@@ -1986,11 +1986,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     filled: true,
                     fillColor: AppColors.navy,
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFF003D82)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide:
                           const BorderSide(color: AppColors.volt, width: 2),
                     ),
@@ -2053,11 +2053,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     filled: true,
                     fillColor: AppColors.navy,
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide: const BorderSide(color: Color(0xFF003D82)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       borderSide:
                           const BorderSide(color: AppColors.volt, width: 2),
                     ),
@@ -2187,7 +2187,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 foregroundColor: AppColors.navy,
                 disabledForegroundColor: AppColors.navy.withValues(alpha: 0.5),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 elevation: 0,
               ),
@@ -2293,14 +2293,14 @@ class _ExperienceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       onTap: onTap,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: selected ? AppColors.volt : const Color(0xFF002A5C),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: selected ? AppColors.volt : const Color(0xFF003D82),
             width: selected ? 2 : 1,
@@ -2390,7 +2390,7 @@ class _DataSourceCard extends StatelessWidget {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: selected ? AppColors.volt : AppColors.navy,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
                     icon,
@@ -2411,12 +2411,12 @@ class _DataSourceCard extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.volt,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             badgeText!,
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.bold,
                               color: AppColors.navy,
                             ),
