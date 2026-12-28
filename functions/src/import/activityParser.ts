@@ -83,20 +83,51 @@ export interface ParsedActivityData {
 }
 
 /**
+ * Obergrenze für dekomprimierte Aktivitätsdateien (50 MiB).
+ * Verhindert Speichererschöpfung (OOM-DoS) durch Gzip-Bomben in Cloud Functions.
+ */
+export const MAX_DECOMPRESSED_ACTIVITY_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Obergrenze für die Dauer eines 1-Hz-Telemetrie-Streams (48 Stunden = 172.800 Sekunden).
+ * Verhindert unkontrollierte Array-Allokationen durch manipulierte Zeitstempel in FIT/TCX/GPX.
+ */
+export const MAX_STREAM_DURATION_SEC = 48 * 3600;
+
+/**
  * Erkennt automatisch das Format (.fit, .tcx, .gpx, inkl. .gz-Kompression)
  * und parst alle Zeitreihen (1Hz) sowie Summenwerte.
+ * Erzwingt DoS-Grenzwerte gegen Gzip-Bomben, XXE/Billion-Laughs und Überlängen-Streams.
  */
 export async function parseActivityBuffer(
   buffer: Buffer,
   hintFileName = ""
 ): Promise<ParsedActivityData> {
-  // 1. Gzip-Dekomprimierung falls komprimiert
+  // 1. Gzip-Dekomprimierung mit strikter Ausgabegrenze (Gzip-Bomben-Schutz)
   let rawBuffer = buffer;
   if (
     (buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b) ||
     hintFileName.endsWith(".gz")
   ) {
-    rawBuffer = zlib.gunzipSync(buffer);
+    try {
+      rawBuffer = zlib.gunzipSync(buffer, {
+        maxOutputLength: MAX_DECOMPRESSED_ACTIVITY_BYTES,
+      });
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === "ERR_BUFFER_TOO_LARGE") {
+        throw new Error(
+          `Dekomprimierte Aktivitätsdatei überschreitet das Limit von ${MAX_DECOMPRESSED_ACTIVITY_BYTES} Bytes.`
+        );
+      }
+      throw err;
+    }
+  }
+
+  if (rawBuffer.length > MAX_DECOMPRESSED_ACTIVITY_BYTES) {
+    throw new Error(
+      `Aktivitätsdatei überschreitet das Limit von ${MAX_DECOMPRESSED_ACTIVITY_BYTES} Bytes.`
+    );
   }
 
   // 2. Format erkennen
@@ -199,7 +230,7 @@ async function parseFitFile(buffer: Buffer): Promise<ParsedActivityData> {
     const t = Math.round(r.timestamp as number) + FIT_EPOCH_S;
     const offset = t - startTimeUtcSec;
 
-    if (offset >= 0 && offset < Math.max(elapsedTimeSec + 60, durationSec * 2, 1)) {
+    if (offset >= 0 && offset < Math.min(MAX_STREAM_DURATION_SEC, Math.max(elapsedTimeSec + 60, durationSec * 2, 1))) {
       expandStreamsTo(streams, offset);
 
       const hrVal = (r.heartRate as number) ?? null;
@@ -352,13 +383,20 @@ async function parseFitFile(buffer: Buffer): Promise<ParsedActivityData> {
 
 /**
  * Parst Garmin Training Center XML (.tcx) Dateien (z. B. Wahoo, Garmin, Polar).
+ * Deaktiviert XML-Entitätserweiterung (`processEntities: false`) gegen XXE und Billion-Laughs.
  */
 function parseTcxFile(xmlContent: string): ParsedActivityData {
+  // Frühzeitige Ablehnung von DOCTYPE/ENTITY-Deklarationen als Defense-in-Depth gegen XXE/Billion-Laughs
+  if (/<!(?:DOCTYPE|ENTITY)\b/i.test(xmlContent)) {
+    throw new Error("Unsichere XML-Deklaration (DOCTYPE/ENTITY) in TCX-Datei abgelehnt.");
+  }
+
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: "@_",
     removeNSPrefix: false,
     parseTagValue: true,
+    processEntities: false,
   });
 
   const parsed = parser.parse(xmlContent);
@@ -483,7 +521,7 @@ function parseTcxFile(xmlContent: string): ParsedActivityData {
 
   for (const pt of points) {
     const offset = pt.time - startTimeUtcSec;
-    if (offset >= 0 && offset < durationSec * 2) {
+    if (offset >= 0 && offset < Math.min(MAX_STREAM_DURATION_SEC, durationSec * 2)) {
       expandStreamsTo(streams, offset);
 
       if (pt.hr !== undefined) {
@@ -563,13 +601,20 @@ function parseTcxFile(xmlContent: string): ParsedActivityData {
 
 /**
  * Parst GPS Exchange Format (.gpx) Dateien (z. B. SRM, Strava, Garmin).
+ * Deaktiviert XML-Entitätserweiterung (`processEntities: false`) gegen XXE und Billion-Laughs.
  */
 function parseGpxFile(xmlContent: string): ParsedActivityData {
+  // Frühzeitige Ablehnung von DOCTYPE/ENTITY-Deklarationen als Defense-in-Depth gegen XXE/Billion-Laughs
+  if (/<!(?:DOCTYPE|ENTITY)\b/i.test(xmlContent)) {
+    throw new Error("Unsichere XML-Deklaration (DOCTYPE/ENTITY) in GPX-Datei abgelehnt.");
+  }
+
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: "@_",
     removeNSPrefix: false,
     parseTagValue: true,
+    processEntities: false,
   });
 
   const parsed = parser.parse(xmlContent);
@@ -678,7 +723,7 @@ function parseGpxFile(xmlContent: string): ParsedActivityData {
 
   for (const pt of points) {
     const offset = pt.time - startTimeUtcSec;
-    if (offset >= 0 && offset < durationSec * 2) {
+    if (offset >= 0 && offset < Math.min(MAX_STREAM_DURATION_SEC, durationSec * 2)) {
       expandStreamsTo(streams, offset);
 
       streams.positionLat[offset] = pt.lat;
@@ -1103,12 +1148,15 @@ export async function parseFitAndSave(
   return parseActivityAndSave(uid, activityId, buffer, source, "activity.fit");
 }
 
-// Hilfsfunktionen für Streams (auch für Garmin activityDetails wiederverwendbar)
+/**
+ * Initialisiert die 1-Hz-Telemetrie-Stream-Struktur mit gekappter Längenangabe (max. 48 h).
+ */
 export function initStreams(lengthSec: number): ActivityStreams {
+  const safeLength = Math.max(0, Math.min(Math.floor(lengthSec), MAX_STREAM_DURATION_SEC));
   return {
     version: 1,
     sampleRateSec: 1,
-    length: lengthSec,
+    length: safeLength,
     time: [] as (number | null)[],
     heartRate: [] as (number | null)[],
     power: [] as (number | null)[],
@@ -1126,8 +1174,14 @@ export function initStreams(lengthSec: number): ActivityStreams {
   };
 }
 
+/**
+ * Erweitert alle 1-Hz-Stream-Arrays bis zum Ziel-Index, begrenzt jedoch strikt auf
+ * `MAX_STREAM_DURATION_SEC - 1` (48 Stunden), um Speicher-DoS auszuschließen.
+ */
 export function expandStreamsTo(streams: ActivityStreams, targetOffset: number) {
-  while (streams.time.length <= targetOffset) {
+  if (!Number.isFinite(targetOffset) || targetOffset < 0) return;
+  const clampedTarget = Math.min(Math.floor(targetOffset), MAX_STREAM_DURATION_SEC - 1);
+  while (streams.time.length <= clampedTarget) {
     const idx = streams.time.length;
     streams.time.push(idx);
     streams.heartRate.push(null);

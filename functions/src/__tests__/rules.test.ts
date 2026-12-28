@@ -2190,6 +2190,114 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
         })
       );
     });
+
+    it("Block 1.4: sperrt sensible Gesundheits-/Aufenthaltsort-Felder auf users/{uid} für Coaches ohne health-Freigabe", async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        // Athletin mit sensiblen Feldern (weightKg & awayLocations)
+        await db.collection("users").doc("aliceHealth").set({
+          uid: "aliceHealth",
+          role: "ATHLETE",
+          profile: {
+            displayName: "Alice",
+            weightKg: 62.5,
+            trainingContext: {
+              awayLocations: [
+                {
+                  id: "loc_1",
+                  location: "Mallorca Trainingslager",
+                  startDate: "2027-03-01",
+                  endDate: "2027-03-14",
+                },
+              ],
+            },
+          },
+        });
+        // Coach ohne health-Freigabe
+        await db.collection("coachLinks").doc("aliceHealth_coachNoHealth").set({
+          athleteId: "aliceHealth",
+          coachId: "coachNoHealth",
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: false },
+        });
+        // Coach mit expliziter health-Freigabe
+        await db.collection("coachLinks").doc("aliceHealth_coachWithHealth").set({
+          athleteId: "aliceHealth",
+          coachId: "coachWithHealth",
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+      });
+
+      const coachNoHealthDb = testEnv.authenticatedContext("coachNoHealth").firestore();
+      const coachWithHealthDb = testEnv.authenticatedContext("coachWithHealth").firestore();
+      const aliceDb = testEnv.authenticatedContext("aliceHealth").firestore();
+
+      // Negativ-Test: Coach ohne health-Freigabe darf users/{uid} mit sensiblen Daten NICHT lesen
+      await assertFails(coachNoHealthDb.collection("users").doc("aliceHealth").get());
+      // Positiv-Tests: Coach mit health-Freigabe und Eigentümerin dürfen lesen
+      await assertSucceeds(coachWithHealthDb.collection("users").doc("aliceHealth").get());
+      await assertSucceeds(aliceDb.collection("users").doc("aliceHealth").get());
+    });
+
+    it("Block 1.4: blockiert beliebige Extra-Felder (hasOnly) in betaWaitlist, contactRequests und Chat-Nachrichten", async () => {
+      const anonDb = testEnv.unauthenticatedContext().firestore();
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      // Unbekanntes Feld in betaWaitlist -> abgelehnt
+      await assertFails(
+        anonDb.collection("betaWaitlist").doc("wl_extra").set({
+          email: "spam@example.com",
+          name: "Spam Bot",
+          role: "ATHLETE",
+          device: "GARMIN",
+          consentGiven: true,
+          arbitraryPayload: "injected",
+        })
+      );
+
+      // Unbekanntes Feld in contactRequests -> abgelehnt
+      await assertFails(
+        anonDb.collection("contactRequests").doc("cr_extra").set({
+          name: "Spam Bot",
+          email: "spam@example.com",
+          message: "Hallo",
+          unexpectedField: "injected",
+        })
+      );
+
+      // Chat aufsetzen und unbekanntes Feld in Chat-Nachricht ablehnen
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db.collection("coachLinks").doc("alice_coachBob").set({
+          athleteId: "alice",
+          coachId: "coachBob",
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: false },
+        });
+        await db.collection("chats").doc("alice_coachBob").set({
+          athleteId: "alice",
+          coachId: "coachBob",
+          participants: ["alice", "coachBob"],
+          status: "ACTIVE",
+        });
+      });
+
+      await assertFails(
+        aliceDb
+          .collection("chats")
+          .doc("alice_coachBob")
+          .collection("messages")
+          .doc("msg_extra")
+          .set({
+            senderId: "alice",
+            type: "TEXT",
+            status: "SENT",
+            text: "Hallo Coach",
+            hiddenInjectedFlag: true,
+          })
+      );
+    });
   });
 });
 

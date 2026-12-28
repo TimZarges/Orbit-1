@@ -255,6 +255,37 @@ service cloud.firestore {
         !('trainerVerified' in data);
     }
 
+    /**
+     * Prüft, ob ein Benutzerdokument (`users/{userId}`) sensible Gesundheits- oder
+     * Aufenthaltsort-Daten (Art. 9 DSGVO / Standortdaten) enthält (0 `let`-Variablen).
+     * Dient zum Schutz von Körpergewicht, Ruhepuls, Gesundheits-Maps und Abwesenheitsorten
+     * (`awayLocations`) vor Trainern ohne explizite `health`-Freigabe.
+     */
+    function hasSensitiveHealthOrLocationData(data) {
+      return
+        // Top-Level-Gesundheitsdaten, Abwesenheitsorte oder Körpergewicht
+        ('health' in data && data.health != null) ||
+        ('awayLocations' in data && data.awayLocations is list && data.awayLocations.size() > 0) ||
+        ('weightKg' in data && data.weightKg != null) ||
+        // Eingebettete sensible Felder innerhalb der optionalen `profile`-Map
+        (
+          'profile' in data &&
+          data.profile is map &&
+          (
+            ('weightKg' in data.profile && data.profile.weightKg != null) ||
+            ('restingHrBpm' in data.profile && data.profile.restingHrBpm != null) ||
+            ('awayLocations' in data.profile && data.profile.awayLocations is list && data.profile.awayLocations.size() > 0) ||
+            (
+              'trainingContext' in data.profile &&
+              data.profile.trainingContext is map &&
+              'awayLocations' in data.profile.trainingContext &&
+              data.profile.trainingContext.awayLocations is list &&
+              data.profile.trainingContext.awayLocations.size() > 0
+            )
+          )
+        );
+    }
+
     function isCoachForHealth(userId) {
       let linkDoc = get(/databases/$(database)/documents/coachLinks/$(userId + '_' + request.auth.uid));
       return linkDoc != null && linkDoc.data.status == 'ACTIVE' && linkDoc.data.permissions.health == true;
@@ -365,21 +396,37 @@ service cloud.firestore {
 
     /**
      * Validiert eine neue 1:1-Chatnachricht (`chats/{chatId}/messages/{messageId}`, 0 `let`-Variablen).
-     * Erlaubt neben Text-/Mediennachrichten auch eingebettete Trainings-Referenzen
-     * (`ACTIVITY_SHARE`, `WORKOUT_SHARE`, `attachedActivityId`, `attachedPlannedWorkoutId`,
-     * `activityShare`, `plannedWorkoutShare`), begrenzt Map-/Schlüsselgrößen (DoS-Schutz)
+     * Erzwingt eine strikte Feld-Whitelist (`hasOnly`) gegen Schema-Aufblähung und beliebige Feld-Writes,
+     * erlaubt neben Text-/Mediennachrichten (`mediaUrl`, `fileName`, `fileSizeBytes`) auch eingebettete
+     * Trainings-Referenzen (`ACTIVITY_SHARE`, `WORKOUT_SHARE`), begrenzt String-/Map-Größen (DoS-Schutz)
      * und blockiert privilegierte Felder.
      */
     function isValidMessageCreate(data) {
       return
+        // Strikte Feld-Whitelist gegen unbegrenzte/unbekannte Feld-Writes
+        data.keys().hasOnly([
+          'senderId', 'senderName', 'senderRole', 'type', 'status', 'text',
+          'mediaUrl', 'fileName', 'fileSizeBytes',
+          'attachedActivityId', 'attachedPlannedWorkoutId',
+          'attachment', 'activityShare', 'plannedWorkoutShare',
+          'createdAt', 'updatedAt', 'clientMessageId', 'replyToMessageId'
+        ]) &&
         // Pflichtfelder und zulässige Nachrichtentypen inkl. Workout-Referenzen
         'senderId' in data &&
         'type' in data &&
         'status' in data &&
         data.type in ['TEXT', 'IMAGE', 'FILE', 'ACTIVITY_SHARE', 'WORKOUT_SHARE'] &&
         data.status == 'SENT' &&
-        // Optionaler Nachrichtentext mit Längenbegrenzung gegen DoS
+        // Optionale Absender- und Referenz-Metadaten mit Längenbegrenzung gegen DoS
+        (!('senderName' in data) || checkOptionalStringSize(data.senderName, 0, 120)) &&
+        (!('senderRole' in data) || data.senderRole == null || data.senderRole in ['ATHLETE', 'TRAINER']) &&
+        (!('clientMessageId' in data) || checkOptionalStringSize(data.clientMessageId, 1, 128)) &&
+        (!('replyToMessageId' in data) || checkOptionalStringSize(data.replyToMessageId, 1, 128)) &&
+        // Optionaler Nachrichtentext und optionale Medien-Metadaten (Flutter-Client)
         (!('text' in data) || checkOptionalStringSize(data.text, 0, 10000)) &&
+        (!('mediaUrl' in data) || checkOptionalStringSize(data.mediaUrl, 1, 2048)) &&
+        (!('fileName' in data) || checkOptionalStringSize(data.fileName, 1, 255)) &&
+        (!('fileSizeBytes' in data) || data.fileSizeBytes == null || (data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 52428800)) &&
         // Optionale IDs eingebetteter Aktivitäten oder geplanter Trainings
         (!('attachedActivityId' in data) || checkOptionalStringSize(data.attachedActivityId, 1, 128)) &&
         (!('attachedPlannedWorkoutId' in data) || checkOptionalStringSize(data.attachedPlannedWorkoutId, 1, 128)) &&
@@ -387,41 +434,38 @@ service cloud.firestore {
         (!('attachment' in data) || data.attachment == null || (data.attachment is map && data.attachment.keys().size() <= 15)) &&
         (!('activityShare' in data) || data.activityShare == null || (data.activityShare is map && data.activityShare.keys().size() <= 15)) &&
         (!('plannedWorkoutShare' in data) || data.plannedWorkoutShare == null || (data.plannedWorkoutShare is map && data.plannedWorkoutShare.keys().size() <= 15)) &&
-        // Maximale Schlüsselanzahl zur Abwehr von Schema-Aufblähung
-        data.keys().size() <= 18 &&
-        // Privilegierte Rollen- und Verknüpfungsfelder strikt ablehnen
-        !('role' in data) &&
-        !('isAdmin' in data) &&
-        !('trainerVerified' in data) &&
-        !('coachId' in data);
+        // Optionale Zeitstempel (Timestamp oder kompakter ISO-String)
+        (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp || checkStringSize(data.createdAt, 1, 40)) &&
+        (!('updatedAt' in data) || data.updatedAt == null || data.updatedAt is timestamp || checkStringSize(data.updatedAt, 1, 40));
     }
 
     /**
      * Validiert einen Kommentar an einer absolvierten Aktivität oder einer geplanten Einheit
      * (`activities/{activityId}/comments/{commentId}` bzw. `plannedWorkouts/{workoutId}/comments/{commentId}`,
      * 0 `let`-Variablen).
-     * Erzwingt authentifizierte Autoren-Identität (`authorId == request.auth.uid`), begrenzt Text- und
-     * Metadaten-Längen (DoS-Schutz) und blockiert privilegierte Felder.
+     * Erzwingt eine strikte Feld-Whitelist (`hasOnly`), authentifizierte Autoren-Identität
+     * (`authorId == request.auth.uid`) sowie Text- und Metadaten-Längenbegrenzungen (DoS-Schutz).
      */
     function isValidTrainingComment(data) {
       return
+        // Strikte Feld-Whitelist gegen Schema-Aufblähung und beliebige Feld-Writes
+        data.keys().hasOnly([
+          'authorId', 'authorName', 'authorRole', 'text',
+          'sharedToChat', 'chatId', 'createdAt', 'updatedAt'
+        ]) &&
         // Pflichtfelder: echte Autoren-UID und nicht-leerer Kommentartext
         'authorId' in data &&
         data.authorId is string &&
         data.authorId == request.auth.uid &&
         'text' in data &&
         checkStringSize(data.text, 1, 2000) &&
-        // Optionale Autoren- und Chat-Verknüpfungs-Metadaten
+        // Optionale Autoren-, Chat-Verknüpfungs- und Zeitstempel-Metadaten
         (!('authorName' in data) || checkOptionalStringSize(data.authorName, 0, 120)) &&
         (!('authorRole' in data) || data.authorRole == null || data.authorRole in ['ATHLETE', 'TRAINER']) &&
         (!('sharedToChat' in data) || data.sharedToChat is bool) &&
         (!('chatId' in data) || checkOptionalStringSize(data.chatId, 1, 256)) &&
-        // Maximale Schlüsselanzahl gegen Schema-Aufblähung
-        data.keys().size() <= 10 &&
-        // Privilegierte Rollen- und Verifizierungsfelder strikt ablehnen
-        !('role' in data) &&
-        !('isAdmin' in data) &&
-        !('trainerVerified' in data);
+        (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp || checkStringSize(data.createdAt, 1, 40)) &&
+        (!('updatedAt' in data) || data.updatedAt == null || data.updatedAt is timestamp || checkStringSize(data.updatedAt, 1, 40));
     }
 
     /**
@@ -457,10 +501,23 @@ service cloud.firestore {
       return isSender && notAlreadyDeleted && isSoftDelete && immutableUnchanged && textOk;
     }
 
+    /**
+     * Validiert den Lese-/Präsenzstatus eines Chat-Teilnehmers (`chats/{chatId}/state/{uid}`,
+     * 0 `let`-Variablen) sowohl bei `create` als auch bei `update`.
+     * Erzwingt eine strikte Feld-Whitelist (`hasOnly`) sowie Typ- und Wertebereichsprüfungen.
+     */
     function isValidChatState(data) {
-      let hasLastRead = 'lastReadAt' in data && data.lastReadAt is timestamp;
-      let sizeOk = data.keys().size() <= 5;
-      return hasLastRead && sizeOk;
+      return
+        // Strikte Feld-Whitelist gegen beliebige Feld-Writes
+        data.keys().hasOnly(['lastReadAt', 'updatedAt', 'typing', 'lastSeenAt', 'unreadCount']) &&
+        // Pflichtfeld: Gelesen-Zeitstempel als Firestore-Timestamp
+        'lastReadAt' in data &&
+        data.lastReadAt is timestamp &&
+        // Optionale Status- und Zählerfelder mit Typ-/Bereichsschutz
+        (!('updatedAt' in data) || data.updatedAt == null || data.updatedAt is timestamp) &&
+        (!('lastSeenAt' in data) || data.lastSeenAt == null || data.lastSeenAt is timestamp) &&
+        (!('typing' in data) || data.typing is bool) &&
+        (!('unreadCount' in data) || (data.unreadCount is int && data.unreadCount >= 0 && data.unreadCount <= 100000));
     }
 
     function isValidDeviceDoc(data) {
@@ -520,27 +577,48 @@ service cloud.firestore {
       return hasRequired && userIdOk && categoryOk && descriptionOk && includeDiagnosticsOk && diagnosticsOk && screenshotPathOk && ticketIdOk && statusOk && sizeOk;
     }
 
+    /**
+     * Validiert eine öffentliche Kontakt- oder Support-Anfrage (`contactRequests/{requestId}`,
+     * 0 `let`-Variablen). Erzwingt eine strikte Feld-Whitelist (`hasOnly`), Pflichtfelder,
+     * zulässige Enum-Werte sowie String-Längenbegrenzungen gegen 1-MB-DoS-Payloads.
+     */
     function isValidContactRequest(data) {
-      let hasRequired = 'name' in data && 'email' in data && 'message' in data;
-      let nameOk = 'name' in data && checkStringSize(data.name, 1, 100);
-      let emailOk = 'email' in data && checkStringSize(data.email, 5, 200);
-      let messageOk = 'message' in data && checkStringSize(data.message, 1, 5000);
-      let categoryOk = !('category' in data) || data.category in ['SUPPORT', 'BUG', 'FEEDBACK', 'PARTNERSHIP', 'OTHER'];
-      let statusOk = !('status' in data) || data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'];
-      let sizeOk = data.keys().size() <= 10;
-      return hasRequired && nameOk && emailOk && messageOk && categoryOk && statusOk && sizeOk;
+      return
+        // Strikte Feld-Whitelist gegen unbegrenzte Feld-Writes
+        data.keys().hasOnly(['name', 'email', 'message', 'category', 'status', 'createdAt', 'source', 'locale']) &&
+        // Pflichtfelder mit Typ- und Längenprüfung
+        'name' in data && checkStringSize(data.name, 1, 100) &&
+        'email' in data && checkStringSize(data.email, 5, 200) &&
+        'message' in data && checkStringSize(data.message, 1, 5000) &&
+        // Optionale Klassifizierungs- und Metadatenfelder
+        (!('category' in data) || data.category in ['SUPPORT', 'BUG', 'FEEDBACK', 'PARTNERSHIP', 'OTHER']) &&
+        (!('status' in data) || data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED']) &&
+        (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp || checkStringSize(data.createdAt, 1, 40)) &&
+        (!('source' in data) || checkOptionalStringSize(data.source, 1, 100)) &&
+        (!('locale' in data) || checkOptionalStringSize(data.locale, 2, 20));
     }
 
-
+    /**
+     * Validiert einen öffentlichen Wartelisten-Eintrag (`betaWaitlist/{entryId}`, 0 `let`-Variablen).
+     * Erzwingt eine strikte Feld-Whitelist (`hasOnly`), ausdrückliche Einwilligung (`consentGiven == true`),
+     * zulässige Rollen-/Gerätewerte sowie Längenbegrenzungen gegen DoS-Payloads.
+     */
     function isValidBetaWaitlistEntry(data) {
-      return ('email' in data && 'name' in data && 'role' in data && 'device' in data && 'consentGiven' in data) &&
-             checkStringSize(data.email, 5, 200) &&
-             checkStringSize(data.name, 2, 100) &&
-             data.role in ['ATHLETE', 'COACH', 'CLUB'] &&
-             data.device in ['GARMIN', 'WAHOO', 'SRM', 'OTHER'] &&
-             data.consentGiven == true &&
-             (!('notes' in data) || checkOptionalStringSize(data.notes, 1, 500)) &&
-             data.keys().size() <= 10;
+      return
+        // Strikte Feld-Whitelist gegen unbegrenzte Feld-Writes
+        data.keys().hasOnly(['email', 'name', 'role', 'device', 'consentGiven', 'notes', 'createdAt', 'source', 'locale']) &&
+        // Pflichtfelder inkl. ausdrücklicher Einwilligung
+        'email' in data && 'name' in data && 'role' in data && 'device' in data && 'consentGiven' in data &&
+        checkStringSize(data.email, 5, 200) &&
+        checkStringSize(data.name, 2, 100) &&
+        data.role in ['ATHLETE', 'COACH', 'CLUB'] &&
+        data.device in ['GARMIN', 'WAHOO', 'SRM', 'OTHER'] &&
+        data.consentGiven == true &&
+        // Optionale Notizen, Zeitstempel und Herkunfts-Metadaten
+        (!('notes' in data) || checkOptionalStringSize(data.notes, 1, 500)) &&
+        (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp || checkStringSize(data.createdAt, 1, 40)) &&
+        (!('source' in data) || checkOptionalStringSize(data.source, 1, 100)) &&
+        (!('locale' in data) || checkOptionalStringSize(data.locale, 2, 20));
     }
 
     function isValidRaceDoc(data, userId) {
@@ -814,15 +892,21 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Benutzerprofile: Besitzer hat Vollzugriff; verbundene Coaches (ACTIVE) dürfen Athletenprofile
-    // für die Athletenliste lesen, und Athleten dürfen Profile verbundener/anfragender Coaches (ACTIVE/PENDING) sehen.
+    // Benutzerprofile: Besitzer hat Vollzugriff; aktiv verbundene Coaches (ACTIVE) dürfen
+    // Athletenprofile nur lesen, wenn entweder eine `health`-Freigabe (`isCoachForHealth`) besteht
+    // ODER das Dokument keine sensiblen Gesundheits-/Standortdaten enthält (`!hasSensitiveHealthOrLocationData`).
+    // Athleten dürfen Profile verbundener/anfragender Coaches (ACTIVE/PENDING) unverändert lesen.
     match /users/{userId} {
       allow read: if isOwner(userId) || (
         isAuthenticated() && (
-          // Coach mit aktiver Verknüpfung darf das Profil seines verbundenen Athleten lesen (Name, E-Mail, Sportarten)
+          // Coach mit aktiver Verknüpfung: Schutz sensibler Gesundheits- und Aufenthaltsort-Felder (Art. 9 DSGVO)
           (
             exists(/databases/$(database)/documents/coachLinks/$(userId + '_' + request.auth.uid)) &&
-            get(/databases/$(database)/documents/coachLinks/$(userId + '_' + request.auth.uid)).data.status == 'ACTIVE'
+            get(/databases/$(database)/documents/coachLinks/$(userId + '_' + request.auth.uid)).data.status == 'ACTIVE' &&
+            (
+              isCoachForHealth(userId) ||
+              !hasSensitiveHealthOrLocationData(resource.data)
+            )
           ) ||
           // Athlet darf das Profil seines verbundenen oder anfragenden Coaches lesen (Name/E-Mail im „Profil Einfach“)
           (

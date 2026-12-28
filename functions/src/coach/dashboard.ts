@@ -54,13 +54,20 @@ function determineFormStatus(ctl: number, tsb: number): "wellLoaded" | "optimal"
 export async function syncCoachDashboardAthlete(coachId: string, athleteId: string): Promise<void> {
   const db = admin.firestore();
 
-  // 1. Prüfe, ob die Verknüpfung aktiv ist
+  // 1. Prüfe, ob die Verknüpfung aktiv ist und ermittle granulare Freigaben (DSGVO)
   const linkDoc = await db.collection("coachLinks").doc(`${athleteId}_${coachId}`).get();
-  if (!linkDoc.exists || linkDoc.data()?.status !== "ACTIVE") {
+  const linkData = linkDoc.data();
+  if (!linkDoc.exists || linkData?.status !== "ACTIVE") {
     // Wenn nicht aktiv, entferne aus dem Dashboard
     await db.collection("coachDashboard").doc(coachId).collection("athletes").doc(athleteId).delete();
     return;
   }
+
+  // Granulare Berechtigungen aus der aktiven Trainer-Verknüpfung auslesen.
+  // Ohne explizites `true` werden die zugehörigen Kennzahlen strikt unterdrückt.
+  const permissions = (linkData?.permissions ?? {}) as Record<string, unknown>;
+  const canViewActivities = permissions.activities === true;
+  const canViewCalendar = permissions.calendar === true;
 
   // 2. Athleten-Profil laden (unterstützt displayName, firstName/lastName sowie Legacy name)
   const userDoc = await db.collection("users").doc(athleteId).get();
@@ -72,9 +79,9 @@ export async function syncCoachDashboardAthlete(coachId: string, athleteId: stri
   const avatarUrl = profile.avatarUrl || profile.photoUrl || profile.photoURL || null;
   const primarySport = profile.primarySport || "TRIATHLON";
 
-  // RaceGoal
+  // Wettkampfziel nur bei bestehender Kalender-Freigabe ins Coach-Dashboard projizieren
   let raceGoalObj: CoachDashboardAthlete["raceGoal"] = null;
-  if (profile.raceGoal && profile.raceGoal.date) {
+  if (canViewCalendar && profile.raceGoal && profile.raceGoal.date) {
     const targetDate = new Date(profile.raceGoal.date);
     const diffDays = Math.ceil((targetDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
     raceGoalObj = {
@@ -85,7 +92,7 @@ export async function syncCoachDashboardAthlete(coachId: string, athleteId: stri
     };
   }
 
-  // 3. Neuestes Aggregat ohne Collection-Group-Index-Abhängigkeit laden (für CTL, ATL, TSB)
+  // 3. Neuestes Aggregat ohne Collection-Group-Index-Abhängigkeit laden (nur bei Aktivitäten-Freigabe)
   const today = new Date();
   const todayStr = today.toISOString().split("T")[0];
   const thirtyDaysAgoStr = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
@@ -95,94 +102,108 @@ export async function syncCoachDashboardAthlete(coachId: string, athleteId: stri
   let ctl = 0;
   let atl = 0;
   let tsb = 0;
-  try {
-    // Bereichsabfrage auf __name__ (aufsteigend) benötigt keinen Composite- oder CollectionGroup-Index
-    const aggSnap = await db
-      .collection("users")
-      .doc(athleteId)
-      .collection("aggregates")
-      .where(admin.firestore.FieldPath.documentId(), ">=", thirtyDaysAgoStr)
-      .get();
+  if (canViewActivities) {
+    try {
+      // Bereichsabfrage auf __name__ (aufsteigend) benötigt keinen Composite- oder CollectionGroup-Index
+      const aggSnap = await db
+        .collection("users")
+        .doc(athleteId)
+        .collection("aggregates")
+        .where(admin.firestore.FieldPath.documentId(), ">=", thirtyDaysAgoStr)
+        .get();
 
-    if (!aggSnap.empty) {
-      const sortedDocs = [...aggSnap.docs].sort((a, b) =>
-        b.id.localeCompare(a.id)
-      );
-      const aggData = sortedDocs[0].data();
-      ctl = aggData.ctl || 0;
-      atl = aggData.atl || 0;
-      tsb = aggData.tsb || 0;
+      if (!aggSnap.empty) {
+        const sortedDocs = [...aggSnap.docs].sort((a, b) =>
+          b.id.localeCompare(a.id)
+        );
+        const aggData = sortedDocs[0].data();
+        ctl = aggData.ctl || 0;
+        atl = aggData.atl || 0;
+        tsb = aggData.tsb || 0;
+      }
+    } catch (_) {
+      // Fallback auf Basiswerte 0, falls noch keine Aggregate vorliegen
     }
-  } catch (_) {
-    // Fallback auf Basiswerte 0, falls noch keine Aggregate vorliegen
   }
   const formStatus = determineFormStatus(ctl, tsb);
 
-  // 4. 7-Tage-Historie für Soll-Ist-Compliance
+  // 4. 7-Tage-Historie für Soll-Ist-Compliance (strikt nach Kalender-/Aktivitäten-Freigabe getrennt)
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const sevenDaysAgoStr = sevenDaysAgo.toISOString().split("T")[0];
 
   const [planSnap, actSnap] = await Promise.all([
-    db
-      .collection("plannedWorkouts")
-      .where("athleteId", "==", athleteId)
-      .where("localDate", ">=", sevenDaysAgoStr)
-      .where("localDate", "<=", todayStr)
-      .get(),
-    db
-      .collection("activities")
-      .where("athleteId", "==", athleteId)
-      .where("localDate", ">=", sevenDaysAgoStr)
-      .where("localDate", "<=", todayStr)
-      .get(),
+    canViewCalendar
+      ? db
+          .collection("plannedWorkouts")
+          .where("athleteId", "==", athleteId)
+          .where("localDate", ">=", sevenDaysAgoStr)
+          .where("localDate", "<=", todayStr)
+          .get()
+      : Promise.resolve(null),
+    canViewActivities
+      ? db
+          .collection("activities")
+          .where("athleteId", "==", athleteId)
+          .where("localDate", ">=", sevenDaysAgoStr)
+          .where("localDate", "<=", todayStr)
+          .get()
+      : Promise.resolve(null),
   ]);
 
   let plannedLoad7d = 0;
-  planSnap.forEach((doc) => {
+  planSnap?.forEach((doc) => {
     plannedLoad7d += doc.data().plannedLoad || 0;
   });
 
   let actualLoad7d = 0;
-  actSnap.forEach((doc) => {
+  actSnap?.forEach((doc) => {
     const d = doc.data();
     const actLoad = d.metrics?.tss ?? d.summary?.orbitLoad ?? d.load ?? 0;
     actualLoad7d += typeof actLoad === "number" ? actLoad : 0;
   });
 
-  const compliance7d = plannedLoad7d > 0
-    ? Math.min(100, Math.round((actualLoad7d / plannedLoad7d) * 100))
-    : 100;
+  const compliance7d =
+    canViewActivities && canViewCalendar && plannedLoad7d > 0
+      ? Math.min(100, Math.round((actualLoad7d / plannedLoad7d) * 100))
+      : canViewActivities && canViewCalendar
+        ? 100
+        : 0;
 
-  // 5. Letzte Aktivität
-  const latestActSnap = await db
-    .collection("activities")
-    .where("athleteId", "==", athleteId)
-    .orderBy("startTimeUtc", "desc")
-    .limit(1)
-    .get();
-
+  // 5. Letzte Aktivität (nur bei bestehender Aktivitäten-Freigabe)
   let latestActivity: CoachDashboardAthlete["latestActivity"] = null;
-  if (!latestActSnap.empty) {
-    const actData = latestActSnap.docs[0].data();
-    const latestLoad =
-      actData.metrics?.tss ?? actData.summary?.orbitLoad ?? actData.load ?? 0;
-    latestActivity = {
-      date: actData.localDate || actData.startTimeUtc?.toDate()?.toISOString()?.split("T")[0] || "",
-      title: actData.title || "Aktivität",
-      sport: actData.sport || "BIKE",
-      load: typeof latestLoad === "number" ? Math.round(latestLoad) : 0,
-      distanceM: actData.distanceM,
-    };
+  if (canViewActivities) {
+    const latestActSnap = await db
+      .collection("activities")
+      .where("athleteId", "==", athleteId)
+      .orderBy("startTimeUtc", "desc")
+      .limit(1)
+      .get();
+
+    if (!latestActSnap.empty) {
+      const actData = latestActSnap.docs[0].data();
+      const latestLoad =
+        actData.metrics?.tss ?? actData.summary?.orbitLoad ?? actData.load ?? 0;
+      latestActivity = {
+        date: actData.localDate || actData.startTimeUtc?.toDate()?.toISOString()?.split("T")[0] || "",
+        title: actData.title || "Aktivität",
+        sport: actData.sport || "BIKE",
+        load: typeof latestLoad === "number" ? Math.round(latestLoad) : 0,
+        distanceM: actData.distanceM,
+      };
+    }
   }
 
-  // 6. Offene Schwellenwert-Vorschläge
-  const propSnap = await db
-    .collection("users")
-    .doc(athleteId)
-    .collection("thresholdProposals")
-    .where("status", "==", "PENDING")
-    .get();
-  const pendingProposalsCount = propSnap.docs.length;
+  // 6. Offene Schwellenwert-Vorschläge (nur bei bestehender Aktivitäten-Freigabe)
+  let pendingProposalsCount = 0;
+  if (canViewActivities) {
+    const propSnap = await db
+      .collection("users")
+      .doc(athleteId)
+      .collection("thresholdProposals")
+      .where("status", "==", "PENDING")
+      .get();
+    pendingProposalsCount = propSnap.docs.length;
+  }
 
   // 7. Ungelesene Chat-Nachrichten (V2 `unreadCount` mit Legacy-Fallback `unread`)
   let unreadMessagesCount = 0;
@@ -193,12 +214,14 @@ export async function syncCoachDashboardAthlete(coachId: string, athleteId: stri
       chatData.unreadCount?.[coachId] ?? chatData.unread?.[coachId] ?? 0;
   }
 
-  // 8. Alerts
+  // 8. Alerts (nur bei Aktivitäten-Freigabe, um keine Trainingsdaten indirekt zu leaken)
   let alert: CoachDashboardAthlete["alert"] = null;
-  if (actualLoad7d === 0 && (!latestActivity || new Date(latestActivity.date).getTime() < sevenDaysAgo.getTime())) {
-    alert = "NO_ACTIVITY_7D";
-  } else if (ctl > 0 && actualLoad7d > ctl * 10) {
-    alert = "LOAD_SPIKE";
+  if (canViewActivities) {
+    if (actualLoad7d === 0 && (!latestActivity || new Date(latestActivity.date).getTime() < sevenDaysAgo.getTime())) {
+      alert = "NO_ACTIVITY_7D";
+    } else if (ctl > 0 && actualLoad7d > ctl * 10) {
+      alert = "LOAD_SPIKE";
+    }
   }
 
   // 9. Speichern im Coach-Dashboard
