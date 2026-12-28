@@ -232,18 +232,17 @@
                 storedReturnOrigin = localStorage.getItem('orbit_garmin_oauth_origin') || '';
             } catch (e) {}
 
-            // Nur vertrauenswürdige ORBIT-Origins als Rücksprungziel zulassen (Open-Redirect-Schutz)
+            // Nur vertrauenswürdige Produktions-ORBIT-Origins als Rücksprungziel zulassen
+            // (Open-Redirect-Schutz; keinerlei lokale Entwicklungs-Fallbacks in Produktion)
             const allowedOrigins = [
                 window.location.origin,
                 'https://orbit-app-mvp.web.app',
                 'https://orbit-app-mvp.firebaseapp.com',
                 'https://app.orbit.training'
             ];
-            const isSafeLocalhost = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(storedReturnOrigin);
-            const returnOrigin =
-                allowedOrigins.includes(storedReturnOrigin) || isSafeLocalhost
-                    ? storedReturnOrigin
-                    : window.location.origin;
+            const returnOrigin = allowedOrigins.includes(storedReturnOrigin)
+                ? storedReturnOrigin
+                : window.location.origin;
 
             const callbackQueryParts = [];
             if (isValidOAuth2Code) {
