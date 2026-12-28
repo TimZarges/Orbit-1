@@ -18,7 +18,6 @@ import '../../../core/utils/country_date_time_formatter.dart';
 import '../../activities/models/activity.dart';
 import '../../activities/providers/activities_provider.dart';
 import '../../activities/screens/activity_detail_screen.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../coach_link/providers/athlete_context_provider.dart';
 import '../../home/providers/home_dashboard_provider.dart';
 import '../../home/widgets/home_recent_activity_card.dart';
@@ -322,7 +321,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 isEn: isEn,
               ),
             ),
-          const BetaBugReportIconButton(),
           if (isV2Enabled)
             IconButton(
               key: const Key('calendar_chat_icon_button'),

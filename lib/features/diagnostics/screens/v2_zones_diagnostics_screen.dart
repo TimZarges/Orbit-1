@@ -673,47 +673,63 @@ class _V2ZonesDiagnosticsScreenState
                       color: cardBg,
                       border: Border(top: BorderSide(color: borderColor)),
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const Key('v2_zones_bottom_recalc_btn'),
-                            onPressed: () => _openRecalculateDialog(isEn),
-                            icon: const Icon(Icons.refresh_rounded, size: 18),
-                            label: Text(
-                              isEn ? 'Thresholds' : 'Schwellenwerte',
+                    child: LayoutBuilder(
+                      builder: (context, btnConstraints) {
+                        final isDesktopBar = btnConstraints.maxWidth >= 640;
+                        final recalcBtn = OutlinedButton.icon(
+                          key: const Key('v2_zones_bottom_recalc_btn'),
+                          onPressed: () => _openRecalculateDialog(isEn),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: Text(
+                            isEn ? 'Thresholds' : 'Schwellenwerte',
+                          ),
+                        );
+                        final saveBtn = ElevatedButton.icon(
+                          key: const Key('v2_zones_save_button'),
+                          onPressed: _isSaving ? null : () => _saveZones(isEn),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: accentColor,
+                            foregroundColor: onAccentColor,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 14,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            key: const Key('v2_zones_save_button'),
-                            onPressed:
-                                _isSaving ? null : () => _saveZones(isEn),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: accentColor,
-                              foregroundColor: onAccentColor,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                            ),
-                            icon: _isSaving
-                                ? SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: onAccentColor,
-                                    ),
-                                  )
-                                : const Icon(Icons.save_outlined, size: 18),
-                            label: Text(
-                              isEn ? 'Save Zones' : 'Zonen speichern',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
+                          icon: _isSaving
+                              ? SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: onAccentColor,
+                                  ),
+                                )
+                              : const Icon(Icons.save_outlined, size: 18),
+                          label: Text(
+                            isEn ? 'Save Zones' : 'Zonen speichern',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                        ),
-                      ],
+                        );
+
+                        // Auf Desktop rechtsbündig mit vernünftiger Breite statt 50/50-Monitor-Streckung
+                        if (isDesktopBar) {
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              recalcBtn,
+                              const SizedBox(width: 12),
+                              saveBtn,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: recalcBtn),
+                            const SizedBox(width: 12),
+                            Expanded(child: saveBtn),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ],

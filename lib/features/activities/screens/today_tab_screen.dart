@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../../calendar/screens/calendar_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
@@ -566,9 +567,10 @@ class TodayTabScreen extends ConsumerWidget {
             );
           },
           onMatchTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Öffne Kalender, um Aktivitäten zuzuordnen.'),
+            // Direkte Navigation in den Kalender statt Dummy-SnackBar
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const CalendarScreen(),
               ),
             );
           },

@@ -12,7 +12,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/routing/app_router.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/app_notification.dart';
 import '../providers/notifications_provider.dart';
@@ -161,7 +160,6 @@ class NotificationCenterSheet extends ConsumerWidget {
                 ),
                 Row(
                   children: [
-                    const BetaBugReportIconButton(),
                     const SizedBox(width: 4),
                     TextButton(
                       key: const Key('mark_all_notifications_read_button'),

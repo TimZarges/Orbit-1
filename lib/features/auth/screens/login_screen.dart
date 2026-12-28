@@ -16,7 +16,6 @@ import '../../../core/config/contact_config.dart';
 import '../../../core/config/dev_auto_login_service.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../legal/widgets/legal_documents_sheet.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../providers/auth_provider.dart';
@@ -187,7 +186,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
-          const BetaBugReportIconButton(),
         ],
       ),
       body: SafeArea(

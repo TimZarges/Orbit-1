@@ -433,8 +433,8 @@ class SettingsScreen extends ConsumerWidget {
             ),
             subtitle: Text(
               isEn
-                  ? 'Permanently delete profile, workouts and health data (Art. 17 GDPR)'
-                  : 'Profil, Trainings & Gesundheitsdaten unwiderruflich löschen (Art. 17 DSGVO)',
+                  ? 'Permanently delete profile, workouts and health data'
+                  : 'Profil, Trainings & Gesundheitsdaten unwiderruflich löschen',
             ),
             trailing: const Icon(Icons.chevron_right, color: Colors.redAccent),
             onTap: () {

@@ -143,8 +143,8 @@ class _PrivacySettingsSheetState extends ConsumerState<PrivacySettingsSheet> {
         SnackBar(
           content: Text(
             isEn
-                ? 'Your account and all personal data have been permanently deleted (Art. 17 GDPR).'
-                : 'Dein Konto und alle personenbezogenen Daten wurden unwiderruflich gelöscht (Art. 17 DSGVO).',
+                ? 'Your account and all personal data have been permanently deleted.'
+                : 'Dein Konto und alle personenbezogenen Daten wurden unwiderruflich gelöscht.',
           ),
           backgroundColor: const Color(0xFFEF4444),
           duration: const Duration(seconds: 4),

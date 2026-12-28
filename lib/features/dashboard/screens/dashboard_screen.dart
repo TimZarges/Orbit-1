@@ -17,7 +17,6 @@ import '../../analysis/screens/analysis_tab_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../auth/widgets/email_verification_banner.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../calendar/screens/calendar_screen.dart';
 import '../../chat/screens/chat_list_screen.dart';
 import '../../coach_link/providers/v1_coach_connection_provider.dart';
@@ -99,14 +98,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               const WorkoutTemplateLibraryScreen()
             else
               const ProfileScreen(),
+            // Im breiten Desktop-Layout konsistenter Profil-Tab in der NavigationRail
+            if (isWideScreen && isV2Enabled) const ProfileScreen(),
           ]
         : [
             const TodayTabScreen(),
             const CalendarScreen(),
             if (isV2Enabled || isV3Enabled) const AnalysisTabScreen(),
             const AthleteCoachTabScreen(),
-            // Im breiten Web-/Desktop-Layout direkter Profil-Tab in der NavigationRail
-            if (isWideScreen && !isV2Enabled) const ProfileScreen(),
+            // Im breiten Web-/Desktop-Layout konsistenter Profil-Tab in der NavigationRail
+            if (isWideScreen) const ProfileScreen(),
           ];
 
     // Lokalisierte Tab-Titel (DE / EN)
@@ -119,13 +120,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               AppStrings.navLibrary(lang: lang)
             else
               AppStrings.navProfile(lang: lang),
+            if (isWideScreen && isV2Enabled) AppStrings.navProfile(lang: lang),
           ]
         : [
             AppStrings.navToday(lang: lang),
             AppStrings.navCalendar(lang: lang),
             if (isV2Enabled || isV3Enabled) AppStrings.navAnalysis(lang: lang),
             AppStrings.navCoach(lang: lang),
-            if (isWideScreen && !isV2Enabled) AppStrings.navProfile(lang: lang),
+            if (isWideScreen) AppStrings.navProfile(lang: lang),
           ];
 
     // Sicherstellen, dass der Index bei Scope- oder Breakpoint-Wechsel gültig bleibt
@@ -221,6 +223,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 selectedIcon: const Icon(Icons.person),
                 label: Text(AppStrings.navProfile(lang: lang)),
               ),
+            if (isV2Enabled)
+              NavigationRailDestination(
+                icon: const Icon(Icons.person_outline),
+                selectedIcon: const Icon(Icons.person),
+                label: Text(AppStrings.navProfile(lang: lang)),
+              ),
           ]
         : [
             NavigationRailDestination(
@@ -244,12 +252,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               selectedIcon: const Icon(Icons.people),
               label: Text(AppStrings.navCoach(lang: lang)),
             ),
-            if (!isV2Enabled)
-              NavigationRailDestination(
-                icon: const Icon(Icons.person_outline),
-                selectedIcon: const Icon(Icons.person),
-                label: Text(AppStrings.navProfile(lang: lang)),
-              ),
+            NavigationRailDestination(
+              icon: const Icon(Icons.person_outline),
+              selectedIcon: const Icon(Icons.person),
+              label: Text(AppStrings.navProfile(lang: lang)),
+            ),
           ];
 
     // Gemeinsame Tab-Umschaltlogik für Rail & BottomNavigationBar
@@ -261,19 +268,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       }
     }
 
-    // Aktiver Inhaltsbereich passt sich fluid an die volle Bildschirmbreite an
+    // Kalender-Board und Workout-Bibliothek/Builder bleiben Desktop-Studio Full-Width;
+    // alle übrigen Tabs (Heute, Analyse, Coach, Profil) werden auf 1280 px zentriert.
+    final Widget activePage = pages[safeIndex];
+    final bool isFullWidthStudioTab = activePage is CalendarScreen ||
+        activePage is V1CoachCalendarTab ||
+        activePage is WorkoutTemplateLibraryScreen;
     final Widget contentArea = ResponsiveContentFrame(
+      maxWidth: isFullWidthStudioTab
+          ? double.infinity
+          : ResponsiveContentFrame.contentMaxWidth,
       child: Column(
         children: [
           const EmailVerificationBanner(),
-          Expanded(child: pages[safeIndex]),
+          Expanded(child: activePage),
         ],
       ),
     );
 
     final bool hideAppBar = safeIndex == 1 ||
-        (isTrainer && !isV2Enabled && safeIndex == 2) ||
-        (!isTrainer && isWideScreen && !isV2Enabled && safeIndex == 3);
+        activePage is ProfileScreen;
 
     return Scaffold(
       appBar: hideAppBar
@@ -281,7 +295,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           : AppBar(
               title: Text(titles[safeIndex]),
               actions: [
-                const BetaBugReportIconButton(),
                 if (isV2Enabled)
                   Stack(
                     clipBehavior: Clip.none,
@@ -445,6 +458,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       Offset.zero & overlay.size,
     );
 
+    final bool isWideScreen =
+        MediaQuery.sizeOf(btnContext).width >=
+        ResponsiveContentFrame.desktopBreakpoint;
+
     final selected = await showMenu<String>(
       context: btnContext,
       position: position,
@@ -465,10 +482,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             child:
                 Text(lang == 'en' ? 'Workout Library' : 'Trainings-Datenbank'),
           ),
-          const PopupMenuItem(
-            value: '/workout-builder',
-            child: Text('Workout Builder'),
-          ),
+          // Workout Builder ist Desktop-Studio (>= 900 px); auf Mobile (< 900 px) ausgeblendet
+          if (isWideScreen)
+            const PopupMenuItem(
+              value: '/workout-builder',
+              child: Text('Workout Builder'),
+            ),
           PopupMenuItem(
             value: '/diagnostics',
             child: Text(

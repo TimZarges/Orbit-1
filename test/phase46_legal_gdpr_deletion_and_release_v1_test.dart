@@ -32,7 +32,6 @@ import 'package:orbit/features/auth/screens/login_screen.dart';
 import 'package:orbit/features/auth/services/account_deletion_service.dart';
 import 'package:orbit/features/auth/widgets/email_verification_banner.dart';
 import 'package:orbit/features/auth/widgets/two_step_account_deletion_dialog.dart';
-import 'package:orbit/features/beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import 'package:orbit/features/beta_feedback/widgets/global_floating_bug_beetle.dart';
 import 'package:orbit/features/coach_link/models/v1_coach_athlete_link.dart';
 import 'package:orbit/features/coach_link/providers/athlete_context_provider.dart';
@@ -596,13 +595,11 @@ void main() {
       expect(find.byType(UserAvatarCircle), findsOneWidget);
 
       expect(find.byKey(const Key('global_floating_bug_beetle')), findsNothing);
-      final topbarBug = find.byKey(const Key('beta_bug_report_icon_button'));
-      expect(topbarBug, findsOneWidget);
-
-      await tester.tap(topbarBug);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(BetaBugReporterSheet), findsOneWidget);
+      // Seit Phase 05B kein Entwickler-Käfer-Icon mehr in regulären Nutzer-Topbars
+      expect(
+        find.byKey(const Key('beta_bug_report_icon_button')),
+        findsNothing,
+      );
     });
 
     testWidgets(

@@ -21,7 +21,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../auth/providers/user_provider.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../calendar/providers/calendar_provider.dart';
 import '../../home/providers/home_dashboard_provider.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -321,7 +320,6 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
                 : null,
           ),
           const SizedBox(width: 6),
-          const BetaBugReportIconButton(),
           const SizedBox(width: 8),
         ],
       ),

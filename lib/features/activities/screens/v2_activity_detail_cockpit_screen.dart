@@ -23,7 +23,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/widgets/term_info_icon.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../chat/models/chat_message.dart';
 import '../../chat/widgets/v2_training_comments_section.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -612,7 +611,6 @@ class _V2ActivityDetailCockpitScreenState
           style: TextStyle(color: primaryText),
         ),
         actions: const [
-          BetaBugReportIconButton(),
         ],
       ),
       body: _isLoading

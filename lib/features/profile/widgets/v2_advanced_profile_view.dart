@@ -362,13 +362,13 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                 padding: const EdgeInsets.all(16),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: double.infinity),
+                    constraints: const BoxConstraints(maxWidth: 1280.0),
                     child: Form(
                       key: _formKey,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Hinweis zur Datenminimierung & Coach-Ansicht
+                          // Ruhiger Hinweis zu freiwilligen Angaben & Coach-Ansicht
                           _InfoBanner(
                             icon: widget.readOnly
                                 ? Icons.visibility_outlined
@@ -378,8 +378,8 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                     ? 'Read-only coach view of athlete physiology and personal bests.'
                                     : 'Schreibgeschützte Coach-Ansicht der physiologischen Basiswerte und Bestleistungen.')
                                 : (isEn
-                                    ? 'All values are optional. ORBIT never replaces your real max HR with a blind 220 − age formula.'
-                                    : 'Alle Angaben sind freiwillig (Datenminimierung). ORBIT ersetzt deinen Maximalpuls niemals blind durch 220 − Alter.'),
+                                    ? 'All fields are optional — you decide what to store. ORBIT never replaces your real max HR with a blind 220 − age formula.'
+                                    : 'Alle Angaben sind freiwillig — du entscheidest, was du hinterlegst. ORBIT ersetzt deinen Maximalpuls niemals blind durch 220 − Alter.'),
                             accentColor: accentColor,
                             cardBg: cardBg,
                             borderColor: borderColor,
@@ -467,29 +467,6 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                             primaryText: primaryText,
                             children: [
                               Row(
-                                children: [
-                                  Text(
-                                    isEn
-                                        ? 'Resting HR & Max HR'
-                                        : 'Ruhepuls & HFmax',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: secondaryText,
-                                    ),
-                                  ),
-                                  TermInfoIcon(
-                                    term: OrbitTermKey.restingHr,
-                                    isEn: isEn,
-                                  ),
-                                  TermInfoIcon(
-                                    term: OrbitTermKey.maxHr,
-                                    isEn: isEn,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Expanded(
@@ -510,6 +487,10 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                             ? 'Resting HR (bpm)'
                                             : 'Ruhepuls (bpm)',
                                         hintText: '48',
+                                        suffixIcon: TermInfoIcon(
+                                          term: OrbitTermKey.restingHr,
+                                          isEn: isEn,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -531,6 +512,10 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                             ? 'Max HR (bpm)'
                                             : 'Maximalpuls (bpm)',
                                         hintText: '192',
+                                        suffixIcon: TermInfoIcon(
+                                          term: OrbitTermKey.maxHr,
+                                          isEn: isEn,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -625,33 +610,6 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                               borderColor: borderColor,
                               primaryText: primaryText,
                               children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      isEn
-                                          ? 'LTHR, Threshold Pace & FTP'
-                                          : 'LTHR, Schwellentempo & FTP',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: secondaryText,
-                                      ),
-                                    ),
-                                    TermInfoIcon(
-                                      term: OrbitTermKey.lthr,
-                                      isEn: isEn,
-                                    ),
-                                    TermInfoIcon(
-                                      term: OrbitTermKey.ftp,
-                                      isEn: isEn,
-                                    ),
-                                    TermInfoIcon(
-                                      term: OrbitTermKey.threshold,
-                                      isEn: isEn,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
                                 _ThresholdRow(
                                 fieldKey: const Key('v2_profile_lthr_field'),
                                 dateButtonKey:
@@ -659,10 +617,9 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                 controller: _lthrCtrl,
                                 readOnly: widget.readOnly,
                                 keyboardType: TextInputType.number,
-                                label: isEn
-                                    ? 'Threshold HR / LTHR (bpm)'
-                                    : 'Schwellenpuls / LTHR (bpm)',
+                                label: 'LTHR (bpm)',
                                 hint: '172',
+                                termKey: OrbitTermKey.lthr,
                                 validator: (v) =>
                                     AdvancedProfileValidator.validateLthr(
                                   v,
@@ -690,9 +647,10 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                 readOnly: widget.readOnly,
                                 keyboardType: TextInputType.datetime,
                                 label: isEn
-                                    ? 'Run Threshold Pace (min/km)'
-                                    : 'Schwellentempo Laufen (min/km)',
+                                    ? 'Run Threshold (min/km)'
+                                    : 'Lauf-Schwelle (min/km)',
                                 hint: '4:15',
+                                termKey: OrbitTermKey.threshold,
                                 validator: (v) => AdvancedProfileValidator
                                     .validateRunThresholdPace(v, isEn: isEn),
                                 measuredAt: _runThresholdMeasuredAt,
@@ -716,8 +674,8 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                 readOnly: widget.readOnly,
                                 keyboardType: TextInputType.datetime,
                                 label: isEn
-                                    ? 'Swim Threshold Pace (min/100m)'
-                                    : 'Schwellentempo Schwimmen (min/100m)',
+                                    ? 'Swim CSS (min/100m)'
+                                    : 'Schwimm-CSS (min/100m)',
                                 hint: '1:35',
                                 validator: (v) => AdvancedProfileValidator
                                     .validateSwimThresholdPace(v, isEn: isEn),
@@ -738,6 +696,7 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                     const Key('v2_profile_ftp_date_button'),
                                 controller: _ftpCtrl,
                                 readOnly: widget.readOnly,
+                                termKey: OrbitTermKey.ftp,
                                 keyboardType: TextInputType.number,
                                 label: isEn
                                     ? 'Cycling FTP (Watts)'
@@ -1231,6 +1190,7 @@ class _ThresholdRow extends StatelessWidget {
   final bool isEn;
   final Color secondaryText;
   final VoidCallback onPickDate;
+  final OrbitTermKey? termKey;
 
   const _ThresholdRow({
     required this.fieldKey,
@@ -1246,6 +1206,7 @@ class _ThresholdRow extends StatelessWidget {
     required this.isEn,
     required this.secondaryText,
     required this.onPickDate,
+    this.termKey,
   });
 
   @override
@@ -1271,6 +1232,9 @@ class _ThresholdRow extends StatelessWidget {
             decoration: InputDecoration(
               labelText: label,
               hintText: hint,
+              suffixIcon: termKey != null
+                  ? TermInfoIcon(term: termKey!, isEn: isEn)
+                  : null,
             ),
           ),
         ),
