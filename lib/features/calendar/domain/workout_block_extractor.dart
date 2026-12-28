@@ -671,33 +671,41 @@ class WorkoutBlockExtractor {
       final bpmHigh = (maxHr * hi / 100.0).round();
       hrLabel = bpmLow == bpmHigh ? '$bpmLow bpm' : '$bpmLow–$bpmHigh bpm';
     } else if (thresholds.lthr != null && thresholds.lthr! > 100) {
+      // Kanonische ORBIT-LTHR-Zonen (`functions/src/metrics/zones.ts`): <85, 85–89, 90–94, 95–99, ≥100 %
       final lthr = thresholds.lthr!;
       final capMax = (maxHr != null && maxHr > lthr) ? maxHr : (lthr * 1.12).round();
+      final z2Min = (lthr * 0.85).round();
+      final z3Min = (lthr * 0.90).round();
+      final z4Min = (lthr * 0.95).round();
       switch (zone) {
         case 1:
-          hrLabel = '< ${(lthr * 0.81).round()} bpm';
+          hrLabel = '< $z2Min bpm';
         case 2:
-          hrLabel = '${(lthr * 0.81).round()}–${(lthr * 0.89).round()} bpm';
+          hrLabel = '$z2Min–${z3Min - 1} bpm';
         case 3:
-          hrLabel = '${(lthr * 0.90).round()}–${(lthr * 0.95).round()} bpm';
+          hrLabel = '$z3Min–${z4Min - 1} bpm';
         case 4:
-          hrLabel = '${(lthr * 0.96).round()}–${(lthr * 1.00).round()} bpm';
+          hrLabel = '$z4Min–${lthr - 1} bpm';
         default:
-          hrLabel = '${(lthr * 1.01).round()}–$capMax bpm';
+          hrLabel = '$lthr–$capMax bpm';
       }
     } else if (maxHr != null && maxHr > 100) {
-      // Korrekte % HFmax-Zonen (niemals > 100 % HFmax!)
+      // Kanonische ORBIT-%HFmax-Zonen (`functions/src/metrics/zones.ts`): 50–59, 60–69, 70–79, 80–89, 90–100 %
+      final z2Min = (maxHr * 0.60).round();
+      final z3Min = (maxHr * 0.70).round();
+      final z4Min = (maxHr * 0.80).round();
+      final z5Min = (maxHr * 0.90).round();
       switch (zone) {
         case 1:
-          hrLabel = '< ${(maxHr * 0.65).round()} bpm';
+          hrLabel = '< $z2Min bpm';
         case 2:
-          hrLabel = '${(maxHr * 0.65).round()}–${(maxHr * 0.75).round()} bpm';
+          hrLabel = '$z2Min–${z3Min - 1} bpm';
         case 3:
-          hrLabel = '${(maxHr * 0.76).round()}–${(maxHr * 0.84).round()} bpm';
+          hrLabel = '$z3Min–${z4Min - 1} bpm';
         case 4:
-          hrLabel = '${(maxHr * 0.85).round()}–${(maxHr * 0.92).round()} bpm';
+          hrLabel = '$z4Min–${z5Min - 1} bpm';
         default:
-          hrLabel = '${(maxHr * 0.93).round()}–$maxHr bpm';
+          hrLabel = '$z5Min–$maxHr bpm';
       }
     }
 

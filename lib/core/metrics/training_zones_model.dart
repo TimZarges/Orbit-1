@@ -78,42 +78,42 @@ const List<TrainingZone> powerZones = [
       color: Colors.deepPurple,),
 ];
 
-/// 5-Zonen-Modell für Herzfrequenz basierend auf Schwellen-HF (LTHR).
-/// Quelle: Friel Heart Rate Zones.
+/// Kanonisches 5-Zonen-Modell für Herzfrequenz basierend auf Schwellen-HF (LTHR).
+/// 100 % Parität zu `functions/src/metrics/zones.ts`: `<85%`, `85–89%`, `90–94%`, `95–99%`, `≥100%`.
 const List<TrainingZone> heartRateZones = [
   TrainingZone(
       id: 1,
       name: 'Recovery',
       shortName: 'Z1',
       minPercent: 0,
-      maxPercent: 0.81,
+      maxPercent: 0.85,
       color: Colors.grey,),
   TrainingZone(
       id: 2,
-      name: 'Aerobic',
+      name: 'Endurance',
       shortName: 'Z2',
-      minPercent: 0.81,
-      maxPercent: 0.89,
+      minPercent: 0.85,
+      maxPercent: 0.90,
       color: Colors.blue,),
   TrainingZone(
       id: 3,
       name: 'Tempo',
       shortName: 'Z3',
-      minPercent: 0.89,
-      maxPercent: 0.93,
+      minPercent: 0.90,
+      maxPercent: 0.95,
       color: Colors.green,),
   TrainingZone(
       id: 4,
-      name: 'SubThreshold',
+      name: 'Threshold',
       shortName: 'Z4',
-      minPercent: 0.93,
-      maxPercent: 0.99,
+      minPercent: 0.95,
+      maxPercent: 1.00,
       color: Colors.yellow,),
   TrainingZone(
       id: 5,
-      name: 'SuperThreshold',
+      name: 'VO2max / Peak',
       shortName: 'Z5',
-      minPercent: 0.99,
+      minPercent: 1.00,
       maxPercent: null,
       color: Colors.red,),
 ];

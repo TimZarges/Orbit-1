@@ -240,11 +240,12 @@ class WorkoutCalculator {
         if (avgPct <= 150) return 6;
         return 7;
       case final PctLthrIntensity l:
+        // Kanonische ORBIT-LTHR-Zonen (`functions/src/metrics/zones.ts`): <85, 85–89, 90–94, 95–99, ≥100 %
         final avgPct = (l.low + l.high) / 2.0;
-        if (avgPct < 68) return 1;
-        if (avgPct <= 83) return 2;
-        if (avgPct <= 94) return 3;
-        if (avgPct <= 105) return 4;
+        if (avgPct < 85) return 1;
+        if (avgPct < 90) return 2;
+        if (avgPct < 95) return 3;
+        if (avgPct < 100) return 4;
         return 5;
       case final PctVvo2maxIntensity v:
         final avgPct = (v.low + v.high) / 2.0;
@@ -255,11 +256,12 @@ class WorkoutCalculator {
         if (avgPct <= 115) return 6;
         return 7;
       case final PctHrMaxIntensity h:
+        // Kanonische ORBIT-%HFmax-Zonen (`functions/src/metrics/zones.ts`): <60, 60–69, 70–79, 80–89, ≥90 %
         final avgPct = (h.low + h.high) / 2.0;
-        if (avgPct < 65) return 1;
-        if (avgPct <= 75) return 2;
-        if (avgPct <= 84) return 3;
-        if (avgPct <= 92) return 4;
+        if (avgPct < 60) return 1;
+        if (avgPct < 70) return 2;
+        if (avgPct < 80) return 3;
+        if (avgPct < 90) return 4;
         return 5;
       case final CssOffsetIntensity c:
         if (c.offsetSecPer100m > 5) return 2;

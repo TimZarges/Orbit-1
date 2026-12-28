@@ -90,15 +90,17 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
       return (zone: zone, heightFactor: (pct / 1.35).clamp(0.24, 1.0));
     }
 
-    // 2. Herzfrequenz (LTHR oder HFmax)
+    // 2. Herzfrequenz nach kanonischer ORBIT-Zonentabelle (`functions/src/metrics/zones.ts`):
+    //    - LTHR: Z1 <85%, Z2 85–89%, Z3 90–94%, Z4 95–99%, Z5 ≥100%
+    //    - %HFmax: Z1 <60%, Z2 60–69%, Z3 70–79%, Z4 80–89%, Z5 ≥90%
     if (lap.avgHr != null && lap.avgHr! > 0) {
       if (widget.lthrBpm != null && widget.lthrBpm! > 80) {
         final pct = lap.avgHr! / widget.lthrBpm!;
-        final zone = pct < 0.81
+        final zone = pct < 0.85
             ? 1
             : pct < 0.90
                 ? 2
-                : pct < 0.94
+                : pct < 0.95
                     ? 3
                     : pct < 1.00
                         ? 4
@@ -108,23 +110,22 @@ class _V2LapBlocksCardState extends State<V2LapBlocksCard> {
           heightFactor: ((pct - 0.55) / 0.55).clamp(0.24, 1.0),
         );
       }
-      final refMax = (widget.maxHrBpm != null && widget.maxHrBpm! > 100)
-          ? widget.maxHrBpm!
-          : math.max(maxHr, 185.0);
-      final pct = lap.avgHr! / refMax;
-      final zone = pct < 0.68
-          ? 1
-          : pct < 0.78
-              ? 2
-              : pct < 0.86
-                  ? 3
-                  : pct < 0.93
-                      ? 4
-                      : 5;
-      return (
-        zone: zone,
-        heightFactor: ((pct - 0.45) / 0.55).clamp(0.24, 1.0),
-      );
+      if (widget.maxHrBpm != null && widget.maxHrBpm! > 100) {
+        final pct = lap.avgHr! / widget.maxHrBpm!;
+        final zone = pct < 0.60
+            ? 1
+            : pct < 0.70
+                ? 2
+                : pct < 0.80
+                    ? 3
+                    : pct < 0.90
+                        ? 4
+                        : 5;
+        return (
+          zone: zone,
+          heightFactor: ((pct - 0.45) / 0.55).clamp(0.24, 1.0),
+        );
+      }
     }
 
     // 3. Relative Pace über die Runden der Einheit

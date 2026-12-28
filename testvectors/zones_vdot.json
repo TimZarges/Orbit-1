@@ -1,0 +1,45 @@
+{
+  "description": "Kanonische ORBIT Zonen- & Daniels-VDOT-Paritäts-Testvektoren (Phase 03 Block 3.1). Verbindlich für Server-TypeScript (`functions/src/metrics/zones.ts`) und Client-Dart (`lib/features/diagnostics/domain/zone_calculator.dart`).",
+  "hrLthrCase": {
+    "lthrBpm": 170,
+    "profileMaxHrBpm": 192,
+    "expectedZones": [
+      { "zone": 1, "code": "Z1", "minPercent": 0, "maxPercent": 84, "minValue": 0, "maxValue": 144 },
+      { "zone": 2, "code": "Z2", "minPercent": 85, "maxPercent": 89, "minValue": 145, "maxValue": 152 },
+      { "zone": 3, "code": "Z3", "minPercent": 90, "maxPercent": 94, "minValue": 153, "maxValue": 161 },
+      { "zone": 4, "code": "Z4", "minPercent": 95, "maxPercent": 99, "minValue": 162, "maxValue": 169 },
+      { "zone": 5, "code": "Z5", "minPercent": 100, "maxPercent": null, "minValue": 170, "maxValue": 192 }
+    ]
+  },
+  "hrMaxFallbackCase": {
+    "profileMaxHrBpm": 190,
+    "expectedZones": [
+      { "zone": 1, "code": "Z1", "minPercent": 50, "maxPercent": 59, "minValue": 95, "maxValue": 113 },
+      { "zone": 2, "code": "Z2", "minPercent": 60, "maxPercent": 69, "minValue": 114, "maxValue": 132 },
+      { "zone": 3, "code": "Z3", "minPercent": 70, "maxPercent": 79, "minValue": 133, "maxValue": 151 },
+      { "zone": 4, "code": "Z4", "minPercent": 80, "maxPercent": 89, "minValue": 152, "maxValue": 170 },
+      { "zone": 5, "code": "Z5", "minPercent": 90, "maxPercent": 100, "minValue": 171, "maxValue": 190 }
+    ]
+  },
+  "vdot10k40minCase": {
+    "distanceM": 10000,
+    "timeSec": 2400,
+    "achievedAt": "2026-08-01",
+    "referenceDateIso": "2026-11-27T12:00:00Z",
+    "expectedVdot": 51.9,
+    "expectedPercents": [
+      { "code": "E", "minPercent": 59, "maxPercent": 74 },
+      { "code": "M", "minPercent": 74, "maxPercent": 84 },
+      { "code": "T", "minPercent": 84, "maxPercent": 94 },
+      { "code": "I", "minPercent": 94, "maxPercent": 100 },
+      { "code": "R", "minPercent": 100, "maxPercent": 112 }
+    ]
+  },
+  "vdot1kmExcludedCase": {
+    "personalBests": {
+      "1km": { "timeSec": 180, "achievedAt": "2026-10-01" }
+    },
+    "referenceDateIso": "2026-11-27T12:00:00Z",
+    "expectedSource": "UNAVAILABLE"
+  }
+}

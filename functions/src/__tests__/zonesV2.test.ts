@@ -6,6 +6,8 @@
  * (inkl. > 18 Monate Alters-Warnung), Coggan FTP Z1–Z7 und LIT/MIT/HIT.
  */
 
+import * as fs from "fs";
+import * as path from "path";
 import {
   calculateHeartRateZones,
   calculatePowerZonesCoggan,
@@ -121,5 +123,64 @@ describe("ORBIT V2.0.0 Phase 2.2 — Zonen & Leistungsdiagnostik (Server)", () =
     expect(threeZone[1].powerRangeW?.min).toBe(226);
     expect(threeZone[2].powerRangeW?.min).toBe(316);
     expect(threeZone[2].hrRangeBpm?.min).toBe(170);
+  });
+
+  it("erfüllt 100 % Parität gegen testvectors/zones_vdot.json (lückenlose VDOT-Bänder & 1km-Ausschluss)", () => {
+    const raw = fs.readFileSync(
+      path.resolve(__dirname, "../../../testvectors/zones_vdot.json"),
+      "utf8"
+    );
+    const tv = JSON.parse(raw);
+
+    // 1. LTHR-Zonen exakt gegen Testvektor
+    const lthrRes = calculateHeartRateZones({
+      lthrBpm: tv.hrLthrCase.lthrBpm,
+      profileMaxHrBpm: tv.hrLthrCase.profileMaxHrBpm,
+    });
+    tv.hrLthrCase.expectedZones.forEach((exp: any, i: number) => {
+      expect(lthrRes.zones[i].minValue).toBe(exp.minValue);
+      expect(lthrRes.zones[i].maxValue).toBe(exp.maxValue);
+      expect(lthrRes.zones[i].minPercent).toBe(exp.minPercent);
+      expect(lthrRes.zones[i].maxPercent).toBe(exp.maxPercent);
+    });
+
+    // 2. %HFmax-Fallback exakt gegen Testvektor
+    const maxRes = calculateHeartRateZones({
+      profileMaxHrBpm: tv.hrMaxFallbackCase.profileMaxHrBpm,
+    });
+    tv.hrMaxFallbackCase.expectedZones.forEach((exp: any, i: number) => {
+      expect(maxRes.zones[i].minValue).toBe(exp.minValue);
+      expect(maxRes.zones[i].maxValue).toBe(exp.maxValue);
+    });
+
+    // 3. Lückenlose VDOT-Bänder (nahtlos ohne 88–95% / 100–105%-Lücke)
+    const vdotRes = calculateRunPaceZones({
+      personalBests: {
+        "10km": {
+          timeSec: tv.vdot10k40minCase.timeSec,
+          achievedAt: tv.vdot10k40minCase.achievedAt,
+        },
+      },
+      referenceDateIso: tv.vdot10k40minCase.referenceDateIso,
+    });
+    expect(vdotRes.vdot).toBe(tv.vdot10k40minCase.expectedVdot);
+    tv.vdot10k40minCase.expectedPercents.forEach((exp: any, i: number) => {
+      expect(vdotRes.zones[i].code).toBe(exp.code);
+      expect(vdotRes.zones[i].minPercent).toBe(exp.minPercent);
+      expect(vdotRes.zones[i].maxPercent).toBe(exp.maxPercent);
+      if (i > 0) {
+        // Nahtloser Anschluss: schnelleres Ende der langsameren Zone == langsameres Ende der nächsten Zone
+        expect(vdotRes.zones[i].minPercent).toBe(vdotRes.zones[i - 1].maxPercent);
+        expect(vdotRes.zones[i].maxValue).toBe(vdotRes.zones[i - 1].minValue);
+      }
+    });
+
+    // 4. 1km-Sonderfall: anaerober 1km-PR allein erzeugt keinen überschätzten VDOT
+    const only1k = calculateRunPaceZones({
+      personalBests: tv.vdot1kmExcludedCase.personalBests,
+      referenceDateIso: tv.vdot1kmExcludedCase.referenceDateIso,
+    });
+    expect(only1k.source).toBe(tv.vdot1kmExcludedCase.expectedSource);
+    expect(only1k.zones).toHaveLength(0);
   });
 });

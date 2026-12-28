@@ -646,21 +646,23 @@ class V2ActivityAnalytics {
         heartRateStream.whereType<double>().where((h) => h.isFinite && h > 0).toList();
     if (validHrs.isEmpty) return const [];
 
-    // Zonen-Obergrenzen (Friel/LTHR falls vorhanden, sonst %HFmax)
+    // Kanonische ORBIT-HF-Zonengrenzen (100 % Parität zu `functions/src/metrics/zones.ts`):
+    // - LTHR: Z1 <85%, Z2 85–89%, Z3 90–94%, Z4 95–99%, Z5 ≥100%
+    // - %HFmax: Z1 <60%, Z2 60–69%, Z3 70–79%, Z4 80–89%, Z5 ≥90%
     final double z1Max;
     final double z2Max;
     final double z3Max;
     final double z4Max;
     if (lthrBpm != null && lthrBpm > 80) {
-      z1Max = lthrBpm * 0.81;
-      z2Max = lthrBpm * 0.89;
-      z3Max = lthrBpm * 0.94;
-      z4Max = lthrBpm * 1.00;
+      z1Max = (lthrBpm * 0.85).roundToDouble();
+      z2Max = (lthrBpm * 0.90).roundToDouble();
+      z3Max = (lthrBpm * 0.95).roundToDouble();
+      z4Max = lthrBpm.roundToDouble();
     } else {
-      z1Max = maxHrBpm * 0.60;
-      z2Max = maxHrBpm * 0.70;
-      z3Max = maxHrBpm * 0.80;
-      z4Max = maxHrBpm * 0.90;
+      z1Max = (maxHrBpm * 0.60).roundToDouble();
+      z2Max = (maxHrBpm * 0.70).roundToDouble();
+      z3Max = (maxHrBpm * 0.80).roundToDouble();
+      z4Max = (maxHrBpm * 0.90).roundToDouble();
     }
 
     final counts = [0, 0, 0, 0, 0];

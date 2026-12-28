@@ -329,9 +329,17 @@ export function paceSecPerKmFromVdotFraction(vdot: number, fraction: number): nu
 }
 
 /**
- * Berechnet die 5 Lauf-Tempobereiche (Locker, Marathon, Schwelle, Intervall, Wiederholung)
- * aus einer aktuellen Bestleistung (≤ 18 Monate, Daniels-VDOT) oder aus dem Schwellentempo.
- * Bei veralteter Bestleistung (> 18 Monate) wird explizit `isBestOutdated: true` gesetzt.
+ * Berechnet die 5 lückenlosen Lauf-Tempobereiche (Locker, Marathon, Schwelle, Intervall, Wiederholung)
+ * aus der stärksten aktuellen aeroben Bestleistung (≤ 18 Monate, ≥ 5 km, Daniels-VDOT) oder aus dem
+ * Schwellentempo.
+ *
+ * Fachliche Regeln (Phase 03 Block 3.1):
+ * - Anaerob dominierte Kurzdistanzen (`1km`, `400m`) werden nicht für Daniels-VDOT herangezogen,
+ *   da sie die aerobe VDOT systematisch überschätzen.
+ * - Bei mehreren aktuellen aeroben PRs (`5km`, `10km`, `10mi`, `halfMarathon`, `marathon`) gewinnt
+ *   die Bestleistung mit dem höchsten berechneten VDOT.
+ * - Die 5 VDOT-Tempobänder schließen nahtlos aneinander an (keine toten Lücken bei 88–95 % / 100–105 %):
+ *   `E: 59–74 %`, `M: 74–84 %`, `T: 84–94 %`, `I: 94–100 %`, `R: 100–112 %`.
  */
 export function calculateRunPaceZones(params: {
   personalBests?: Record<string, { timeSec: number; achievedAt?: string }>;
@@ -339,18 +347,22 @@ export function calculateRunPaceZones(params: {
   referenceDateIso?: string;
 }): RunPaceZonesResult {
   const refDate = params.referenceDateIso ? new Date(params.referenceDateIso) : new Date();
-  const priorityKeys = ["10km", "5km", "halfMarathon", "10mi", "marathon", "1km"];
+  // Ausschließlich aerobe Distanzen >= 5 km für belastbare Daniels-VDOT-Ableitung (kein 1km-Sonderfall)
+  const aerobicKeys = ["5km", "10km", "10mi", "halfMarathon", "marathon"];
 
-  let selectedFresh: { key: string; distM: number; timeSec: number; achievedAt?: string; ageDays?: number } | null = null;
-  let selectedOutdated: { key: string; distM: number; timeSec: number; achievedAt?: string; ageDays: number } | null = null;
+  let selectedFresh: { key: string; distM: number; timeSec: number; vdot: number; achievedAt?: string; ageDays?: number } | null = null;
+  let selectedOutdated: { key: string; distM: number; timeSec: number; vdot: number; achievedAt?: string; ageDays: number } | null = null;
 
   if (params.personalBests) {
-    for (const key of priorityKeys) {
+    for (const key of aerobicKeys) {
       const entry = params.personalBests[key];
       const distM = PR_DISTANCE_METERS[key];
       if (!entry || !distM || typeof entry.timeSec !== "number" || entry.timeSec <= 0) {
         continue;
       }
+      const vdot = calculateRunVdot(distM, entry.timeSec);
+      if (vdot <= 0) continue;
+
       let ageDays: number | undefined;
       if (entry.achievedAt) {
         const parsed = new Date(entry.achievedAt);
@@ -359,15 +371,17 @@ export function calculateRunPaceZones(params: {
         }
       }
       const isOutdated = typeof ageDays === "number" && ageDays > VDOT_MAX_BEST_AGE_DAYS;
-      if (!isOutdated && !selectedFresh) {
-        selectedFresh = { key, distM, timeSec: entry.timeSec, achievedAt: entry.achievedAt, ageDays };
-      } else if (isOutdated && !selectedOutdated) {
-        selectedOutdated = { key, distM, timeSec: entry.timeSec, achievedAt: entry.achievedAt, ageDays: ageDays! };
+      if (!isOutdated) {
+        if (!selectedFresh || vdot > selectedFresh.vdot) {
+          selectedFresh = { key, distM, timeSec: entry.timeSec, vdot, achievedAt: entry.achievedAt, ageDays };
+        }
+      } else if (!selectedOutdated || vdot > selectedOutdated.vdot) {
+        selectedOutdated = { key, distM, timeSec: entry.timeSec, vdot, achievedAt: entry.achievedAt, ageDays: ageDays! };
       }
     }
   }
 
-  // Hilfsfunktion: Erzeugt die 5 Daniels-Tempobereiche aus einem VDOT-Wert
+  // Hilfsfunktion: Erzeugt die 5 lückenlosen Daniels-Tempobereiche aus einem VDOT-Wert
   const buildFromVdot = (vdot: number): ZoneBand[] => [
     {
       zone: 1,
@@ -385,10 +399,10 @@ export function calculateRunPaceZones(params: {
       code: "M",
       labelDe: "Marathon",
       labelEn: "Marathon",
-      minPercent: 75,
+      minPercent: 74,
       maxPercent: 84,
       minValue: paceSecPerKmFromVdotFraction(vdot, 0.84),
-      maxValue: paceSecPerKmFromVdotFraction(vdot, 0.75),
+      maxValue: paceSecPerKmFromVdotFraction(vdot, 0.74),
       unit: "secPerKm",
     },
     {
@@ -396,10 +410,10 @@ export function calculateRunPaceZones(params: {
       code: "T",
       labelDe: "Schwelle",
       labelEn: "Threshold",
-      minPercent: 85,
-      maxPercent: 88,
-      minValue: paceSecPerKmFromVdotFraction(vdot, 0.88),
-      maxValue: paceSecPerKmFromVdotFraction(vdot, 0.85),
+      minPercent: 84,
+      maxPercent: 94,
+      minValue: paceSecPerKmFromVdotFraction(vdot, 0.94),
+      maxValue: paceSecPerKmFromVdotFraction(vdot, 0.84),
       unit: "secPerKm",
     },
     {
@@ -407,10 +421,10 @@ export function calculateRunPaceZones(params: {
       code: "I",
       labelDe: "Intervall",
       labelEn: "Interval",
-      minPercent: 95,
+      minPercent: 94,
       maxPercent: 100,
       minValue: paceSecPerKmFromVdotFraction(vdot, 1.0),
-      maxValue: paceSecPerKmFromVdotFraction(vdot, 0.95),
+      maxValue: paceSecPerKmFromVdotFraction(vdot, 0.94),
       unit: "secPerKm",
     },
     {
@@ -418,30 +432,29 @@ export function calculateRunPaceZones(params: {
       code: "R",
       labelDe: "Wiederholung",
       labelEn: "Repetition",
-      minPercent: 105,
+      minPercent: 100,
       maxPercent: 112,
       minValue: paceSecPerKmFromVdotFraction(vdot, 1.12),
-      maxValue: paceSecPerKmFromVdotFraction(vdot, 1.05),
+      maxValue: paceSecPerKmFromVdotFraction(vdot, 1.0),
       unit: "secPerKm",
     },
   ];
 
-  // 1. Aktuelle Bestleistung (≤ 18 Monate) -> VDOT-Berechnung
+  // 1. Aktuelle aerobe Bestleistung (≤ 18 Monate) -> VDOT-Berechnung
   if (selectedFresh) {
-    const vdot = calculateRunVdot(selectedFresh.distM, selectedFresh.timeSec);
     return {
       source: "VDOT_CURRENT",
-      vdot,
+      vdot: selectedFresh.vdot,
       bestDistanceKey: selectedFresh.key,
       bestAchievedAt: selectedFresh.achievedAt,
       bestAgeDays: selectedFresh.ageDays,
       isBestOutdated: false,
       thresholdPaceSecPerKm: params.thresholdPaceSecPerKm,
-      zones: buildFromVdot(vdot),
+      zones: buildFromVdot(selectedFresh.vdot),
     };
   }
 
-  // 2. Schwellentempo als Fallback (inkl. Warnhinweis, falls nur veraltete PR vorhanden ist)
+  // 2. Schwellentempo als Fallback (lückenlose Bänder inkl. Warnhinweis bei veralteter PR)
   if (typeof params.thresholdPaceSecPerKm === "number" && params.thresholdPaceSecPerKm > 0) {
     const tPace = Math.round(params.thresholdPaceSecPerKm);
     const paceAtSpeedRatio = (ratio: number) => Math.round(tPace / ratio);
@@ -454,25 +467,24 @@ export function calculateRunPaceZones(params: {
       thresholdPaceSecPerKm: tPace,
       zones: [
         { zone: 1, code: "E", labelDe: "Locker", labelEn: "Easy", minPercent: 72, maxPercent: 84, minValue: paceAtSpeedRatio(0.84), maxValue: paceAtSpeedRatio(0.72), unit: "secPerKm" },
-        { zone: 2, code: "M", labelDe: "Marathon", labelEn: "Marathon", minPercent: 85, maxPercent: 93, minValue: paceAtSpeedRatio(0.93), maxValue: paceAtSpeedRatio(0.85), unit: "secPerKm" },
-        { zone: 3, code: "T", labelDe: "Schwelle", labelEn: "Threshold", minPercent: 96, maxPercent: 102, minValue: paceAtSpeedRatio(1.02), maxValue: paceAtSpeedRatio(0.96), unit: "secPerKm" },
-        { zone: 4, code: "I", labelDe: "Intervall", labelEn: "Interval", minPercent: 106, maxPercent: 112, minValue: paceAtSpeedRatio(1.12), maxValue: paceAtSpeedRatio(1.06), unit: "secPerKm" },
-        { zone: 5, code: "R", labelDe: "Wiederholung", labelEn: "Repetition", minPercent: 115, maxPercent: 122, minValue: paceAtSpeedRatio(1.22), maxValue: paceAtSpeedRatio(1.15), unit: "secPerKm" },
+        { zone: 2, code: "M", labelDe: "Marathon", labelEn: "Marathon", minPercent: 84, maxPercent: 94, minValue: paceAtSpeedRatio(0.94), maxValue: paceAtSpeedRatio(0.84), unit: "secPerKm" },
+        { zone: 3, code: "T", labelDe: "Schwelle", labelEn: "Threshold", minPercent: 94, maxPercent: 102, minValue: paceAtSpeedRatio(1.02), maxValue: paceAtSpeedRatio(0.94), unit: "secPerKm" },
+        { zone: 4, code: "I", labelDe: "Intervall", labelEn: "Interval", minPercent: 102, maxPercent: 112, minValue: paceAtSpeedRatio(1.12), maxValue: paceAtSpeedRatio(1.02), unit: "secPerKm" },
+        { zone: 5, code: "R", labelDe: "Wiederholung", labelEn: "Repetition", minPercent: 112, maxPercent: 122, minValue: paceAtSpeedRatio(1.22), maxValue: paceAtSpeedRatio(1.12), unit: "secPerKm" },
       ],
     };
   }
 
-  // 3. Nur veraltete Bestleistung (> 18 Monate) vorhanden -> VDOT mit deutlicher Alters-Warnung
+  // 3. Nur veraltete aerobe Bestleistung (> 18 Monate) vorhanden -> VDOT mit deutlicher Alters-Warnung
   if (selectedOutdated) {
-    const vdot = calculateRunVdot(selectedOutdated.distM, selectedOutdated.timeSec);
     return {
       source: "VDOT_OUTDATED_WARNING",
-      vdot,
+      vdot: selectedOutdated.vdot,
       bestDistanceKey: selectedOutdated.key,
       bestAchievedAt: selectedOutdated.achievedAt,
       bestAgeDays: selectedOutdated.ageDays,
       isBestOutdated: true,
-      zones: buildFromVdot(vdot),
+      zones: buildFromVdot(selectedOutdated.vdot),
     };
   }
 

@@ -301,42 +301,53 @@ class OrbitZoneCalculator {
     return (60000 / vMPerMin).round();
   }
 
-  /// Berechnet die 5 Lauf-Tempobereiche (Locker, Marathon, Schwelle, Intervall,
-  /// Wiederholung) aus aktueller PR (<= 18 Monate, VDOT) oder Schwellentempo.
+  /// Berechnet die 5 lückenlosen Lauf-Tempobereiche (Locker, Marathon, Schwelle, Intervall,
+  /// Wiederholung) aus der stärksten aktuellen aeroben PR (<= 18 Monate, >= 5 km, VDOT)
+  /// oder aus dem Schwellentempo (100 % Parität zu `functions/src/metrics/zones.ts`).
   static RunPaceZonesResult calculateRunPaceZones({
     required Map<PrDistance, PersonalBestEntry> personalBests,
     int? thresholdPaceSecPerKm,
     DateTime? referenceDate,
   }) {
     final ref = referenceDate ?? DateTime.now();
-    const priorityOrder = [
-      PrDistance.d10km,
+    // Ausschließlich aerobe Distanzen >= 5 km für belastbare Daniels-VDOT-Ableitung
+    const aerobicDistances = [
       PrDistance.d5km,
-      PrDistance.halfMarathon,
+      PrDistance.d10km,
       PrDistance.d10mi,
+      PrDistance.halfMarathon,
       PrDistance.marathon,
-      PrDistance.d1km,
     ];
 
     PersonalBestEntry? freshEntry;
+    double freshVdot = 0;
     int? freshAgeDays;
     PersonalBestEntry? outdatedEntry;
+    double outdatedVdot = 0;
     int? outdatedAgeDays;
 
-    for (final dist in priorityOrder) {
+    for (final dist in aerobicDistances) {
       final entry = personalBests[dist];
       if (entry == null || entry.timeSec <= 0) continue;
+      final distM = _prDistanceMeters[dist];
+      if (distM == null || distM <= 0) continue;
+      final vdot = calculateRunVdot(distM, entry.timeSec);
+      if (vdot <= 0) continue;
 
       int? ageDays;
       if (entry.achievedAt != null) {
         ageDays = math.max(0, ref.difference(entry.achievedAt!).inDays);
       }
       final isOutdated = ageDays != null && ageDays > vdotMaxBestAgeDays;
-      if (!isOutdated && freshEntry == null) {
-        freshEntry = entry;
-        freshAgeDays = ageDays;
-      } else if (isOutdated && outdatedEntry == null) {
+      if (!isOutdated) {
+        if (freshEntry == null || vdot > freshVdot) {
+          freshEntry = entry;
+          freshVdot = vdot;
+          freshAgeDays = ageDays;
+        }
+      } else if (outdatedEntry == null || vdot > outdatedVdot) {
         outdatedEntry = entry;
+        outdatedVdot = vdot;
         outdatedAgeDays = ageDays;
       }
     }
@@ -359,10 +370,10 @@ class OrbitZoneCalculator {
           code: 'M',
           labelDe: 'Marathon',
           labelEn: 'Marathon',
-          minPercent: 75,
+          minPercent: 74,
           maxPercent: 84,
           minValue: paceSecPerKmFromVdotFraction(vdot, 0.84),
-          maxValue: paceSecPerKmFromVdotFraction(vdot, 0.75),
+          maxValue: paceSecPerKmFromVdotFraction(vdot, 0.74),
           unit: 'secPerKm',
         ),
         CalculatedZoneBand(
@@ -370,10 +381,10 @@ class OrbitZoneCalculator {
           code: 'T',
           labelDe: 'Schwelle',
           labelEn: 'Threshold',
-          minPercent: 85,
-          maxPercent: 88,
-          minValue: paceSecPerKmFromVdotFraction(vdot, 0.88),
-          maxValue: paceSecPerKmFromVdotFraction(vdot, 0.85),
+          minPercent: 84,
+          maxPercent: 94,
+          minValue: paceSecPerKmFromVdotFraction(vdot, 0.94),
+          maxValue: paceSecPerKmFromVdotFraction(vdot, 0.84),
           unit: 'secPerKm',
         ),
         CalculatedZoneBand(
@@ -381,10 +392,10 @@ class OrbitZoneCalculator {
           code: 'I',
           labelDe: 'Intervall',
           labelEn: 'Interval',
-          minPercent: 95,
+          minPercent: 94,
           maxPercent: 100,
           minValue: paceSecPerKmFromVdotFraction(vdot, 1.0),
-          maxValue: paceSecPerKmFromVdotFraction(vdot, 0.95),
+          maxValue: paceSecPerKmFromVdotFraction(vdot, 0.94),
           unit: 'secPerKm',
         ),
         CalculatedZoneBand(
@@ -392,28 +403,26 @@ class OrbitZoneCalculator {
           code: 'R',
           labelDe: 'Wiederholung',
           labelEn: 'Repetition',
-          minPercent: 105,
+          minPercent: 100,
           maxPercent: 112,
           minValue: paceSecPerKmFromVdotFraction(vdot, 1.12),
-          maxValue: paceSecPerKmFromVdotFraction(vdot, 1.05),
+          maxValue: paceSecPerKmFromVdotFraction(vdot, 1.0),
           unit: 'secPerKm',
         ),
       ];
     }
 
-    // 1. Aktuelle PR (<= 18 Monate) -> VDOT-Berechnung
+    // 1. Aktuelle aerobe PR (<= 18 Monate) -> VDOT-Berechnung
     if (freshEntry != null) {
-      final distM = _prDistanceMeters[freshEntry.distance] ?? 5000.0;
-      final vdot = calculateRunVdot(distM, freshEntry.timeSec);
       return RunPaceZonesResult(
         source: RunPaceZoneSource.vdotCurrent,
-        vdot: vdot,
+        vdot: freshVdot,
         bestDistanceKey: freshEntry.distance.key,
         bestAchievedAt: freshEntry.achievedAt,
         bestAgeDays: freshAgeDays,
         isBestOutdated: false,
         thresholdPaceSecPerKm: thresholdPaceSecPerKm,
-        zones: buildFromVdot(vdot),
+        zones: buildFromVdot(freshVdot),
       );
     }
 
@@ -444,10 +453,10 @@ class OrbitZoneCalculator {
             code: 'M',
             labelDe: 'Marathon',
             labelEn: 'Marathon',
-            minPercent: 85,
-            maxPercent: 93,
-            minValue: paceAtRatio(0.93),
-            maxValue: paceAtRatio(0.85),
+            minPercent: 84,
+            maxPercent: 94,
+            minValue: paceAtRatio(0.94),
+            maxValue: paceAtRatio(0.84),
             unit: 'secPerKm',
           ),
           CalculatedZoneBand(
@@ -455,10 +464,10 @@ class OrbitZoneCalculator {
             code: 'T',
             labelDe: 'Schwelle',
             labelEn: 'Threshold',
-            minPercent: 96,
+            minPercent: 94,
             maxPercent: 102,
             minValue: paceAtRatio(1.02),
-            maxValue: paceAtRatio(0.96),
+            maxValue: paceAtRatio(0.94),
             unit: 'secPerKm',
           ),
           CalculatedZoneBand(
@@ -466,10 +475,10 @@ class OrbitZoneCalculator {
             code: 'I',
             labelDe: 'Intervall',
             labelEn: 'Interval',
-            minPercent: 106,
+            minPercent: 102,
             maxPercent: 112,
             minValue: paceAtRatio(1.12),
-            maxValue: paceAtRatio(1.06),
+            maxValue: paceAtRatio(1.02),
             unit: 'secPerKm',
           ),
           CalculatedZoneBand(
@@ -477,10 +486,10 @@ class OrbitZoneCalculator {
             code: 'R',
             labelDe: 'Wiederholung',
             labelEn: 'Repetition',
-            minPercent: 115,
+            minPercent: 112,
             maxPercent: 122,
             minValue: paceAtRatio(1.22),
-            maxValue: paceAtRatio(1.15),
+            maxValue: paceAtRatio(1.12),
             unit: 'secPerKm',
           ),
         ],
