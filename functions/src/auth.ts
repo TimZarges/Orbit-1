@@ -133,29 +133,85 @@ export const setInitialRole = onCall(async (request) => {
   return { success: true };
 });
 
-/**
- * Hilfsfunktion: Löscht alle Dokumente einer Firestore-Query gebündelt in
- * Batches von maximal 400 Schreiboperationen (innerhalb des 500er-Limits).
- */
-async function deleteQueryInBatches(query: admin.firestore.Query): Promise<number> {
-  const snapshot = await query.get();
-  if (snapshot.empty) return 0;
+/** Maximale Anzahl Schreiboperationen pro Firestore-WriteBatch (sicher unter 500er-Limit). */
+export const FIRESTORE_BATCH_CHUNK_SIZE = 400;
 
-  const db = admin.firestore();
-  const docs = snapshot.docs;
-  const CHUNK_SIZE = 400;
+/**
+ * Hilfsfunktion: Löscht alle Dokumente einer Firestore-Query paginiert in
+ * Batches von maximal 400 Schreiboperationen (innerhalb des 500er-Limits, OOM-sicher).
+ */
+async function deleteQueryInBatches(
+  db: admin.firestore.Firestore,
+  query: admin.firestore.Query
+): Promise<number> {
   let deleted = 0;
 
-  for (let i = 0; i < docs.length; i += CHUNK_SIZE) {
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const snapshot = await query.limit(FIRESTORE_BATCH_CHUNK_SIZE).get();
+    if (snapshot.empty) break;
+
     const batch = db.batch();
-    const chunk = docs.slice(i, i + CHUNK_SIZE);
-    for (const doc of chunk) {
+    for (const doc of snapshot.docs) {
       batch.delete(doc.ref);
     }
     await batch.commit();
-    deleted += chunk.length;
+    deleted += snapshot.docs.length;
+
+    if (snapshot.docs.length < FIRESTORE_BATCH_CHUNK_SIZE) break;
   }
   return deleted;
+}
+
+/**
+ * Hilfsfunktion: Führt eine beliebige Liste von Firestore-Batch-Operationen (Delete/Update)
+ * sicher in 400er-Chunks aus, damit auch große Coach-Kader (> 250 Athleten) niemals am
+ * 500-Operationen-Limit scheitern.
+ */
+async function commitBatchOpsInChunks(
+  db: admin.firestore.Firestore,
+  ops: Array<(batch: admin.firestore.WriteBatch) => void>
+): Promise<number> {
+  if (ops.length === 0) return 0;
+  let batchesCommitted = 0;
+  for (let i = 0; i < ops.length; i += FIRESTORE_BATCH_CHUNK_SIZE) {
+    const batch = db.batch();
+    for (const applyOp of ops.slice(i, i + FIRESTORE_BATCH_CHUNK_SIZE)) {
+      applyOp(batch);
+    }
+    await batch.commit();
+    batchesCommitted++;
+  }
+  return batchesCommitted;
+}
+
+/**
+ * Hilfsfunktion: Liest eine Firestore-Query paginiert in 400er-Chunks aus (Art. 20 DSGVO),
+ * damit große Konten nicht an Speicher- oder Einzelabfrage-Limits scheitern.
+ */
+async function fetchQueryPaginated(
+  baseQuery: admin.firestore.Query,
+  maxDocs = 5000
+): Promise<admin.firestore.QueryDocumentSnapshot[]> {
+  const results: admin.firestore.QueryDocumentSnapshot[] = [];
+  let lastDoc: admin.firestore.QueryDocumentSnapshot | null = null;
+
+  while (results.length < maxDocs) {
+    const remaining = maxDocs - results.length;
+    const pageSize = Math.min(FIRESTORE_BATCH_CHUNK_SIZE, remaining);
+    let q = baseQuery.limit(pageSize);
+    if (lastDoc) {
+      q = q.startAfter(lastDoc);
+    }
+    const snap = await q.get();
+    if (snap.empty) break;
+
+    results.push(...snap.docs);
+    if (snap.docs.length < pageSize) break;
+    lastDoc = snap.docs[snap.docs.length - 1];
+  }
+
+  return results;
 }
 
 /**
@@ -220,7 +276,7 @@ export async function deregisterGarminUserIfConnected(
 
   // Alle gefundenen garminUsers-Mappings sowie Token-/Integrations-Dokumente löschen
   const cleanupOps: Array<Promise<unknown>> = [
-    deleteQueryInBatches(db.collection("garminUsers").where("uid", "==", uid)),
+    deleteQueryInBatches(db, db.collection("garminUsers").where("uid", "==", uid)),
     userRef.collection("private").doc("garminOAuthTemp").delete().catch(() => undefined),
     userRef.collection("private").doc("garminOAuth1").delete().catch(() => undefined),
   ];
@@ -263,40 +319,67 @@ export async function deregisterGarminUserIfConnected(
  *
  * @throws {HttpsError} unauthenticated - Wenn die Anfrage nicht authentifiziert ist.
  */
-export const deleteAccount = onCall(
-  { secrets: [garminConsumerKey, garminConsumerSecret], timeoutSeconds: 300 },
-  async (request) => {
-    const uid = request.auth?.uid;
-    if (!uid) {
-      throw new HttpsError("unauthenticated", "User must be logged in.");
+/**
+ * Kern-Implementierung der DSGVO-Art.-17-Kontolöschung (exportiert für Emulator-E2E-Tests).
+ * Löscht sämtliche Nutzerdaten in 400er-Chunks inkl. `webhookEvents`, `mail`,
+ * E-Mail-basierter `coachInvites`, `contactRequests`, aller Subcollections und Storage-Dateien.
+ */
+export async function executeAccountDeletion(
+  db: admin.firestore.Firestore,
+  uid: string,
+  options?: {
+    userEmail?: string;
+    skipAuthDelete?: boolean;
+    skipStorageDelete?: boolean;
+  }
+): Promise<{ success: boolean; batchesCommitted: number }> {
+  const userRef = db.collection("users").doc(uid);
+
+  // Normalisierte E-Mail für E-Mail-basierte Collections (`mail`, `coachInvites`, `contactRequests`) ermitteln
+  let normalizedEmail = (options?.userEmail || "").trim().toLowerCase();
+  if (!normalizedEmail) {
+    try {
+      const uSnap = await userRef.get();
+      const rawMail = uSnap.data()?.email;
+      if (typeof rawMail === "string") {
+        normalizedEmail = rawMail.trim().toLowerCase();
+      }
+    } catch (_) {
+      // Optional
     }
+  }
+  if (!normalizedEmail && !options?.skipAuthDelete) {
+    try {
+      const authRecord = await admin.auth().getUser(uid);
+      normalizedEmail = (authRecord.email || "").trim().toLowerCase();
+    } catch (_) {
+      // Optional
+    }
+  }
 
-    const db = admin.firestore();
-    const userRef = db.collection("users").doc(uid);
+  // 0. Garmin Connect deregistrieren & Token-/Index-Dokumente bereinigen
+  const garminCleanup = await deregisterGarminUserIfConnected(db, uid);
 
-    // 0. Garmin Connect deregistrieren & Token-/Index-Dokumente bereinigen
-    await deregisterGarminUserIfConnected(db, uid);
-
-  // 1. Alle Coach-Athleten-Verknüpfungen bereinigen (Nutzer als Athlet oder Coach)
-  const [athleteLinksSnap, coachLinksSnap] = await Promise.all([
-    db.collection("coachLinks").where("athleteId", "==", uid).get(),
-    db.collection("coachLinks").where("coachId", "==", uid).get(),
+  // 1. Alle Coach-Athleten-Verknüpfungen bereinigen (400er-Chunks gegen 500-Ops-Limit bei großen Kadern)
+  const [athleteLinksDocs, coachLinksDocs] = await Promise.all([
+    fetchQueryPaginated(db.collection("coachLinks").where("athleteId", "==", uid), 10000),
+    fetchQueryPaginated(db.collection("coachLinks").where("coachId", "==", uid), 10000),
   ]);
 
-  const linkCleanupBatch = db.batch();
+  const linkCleanupOps: Array<(batch: admin.firestore.WriteBatch) => void> = [];
   // Falls der Nutzer Athlet war, seinen Eintrag aus dem Dashboard der Coaches entfernen
-  for (const linkDoc of athleteLinksSnap.docs) {
+  for (const linkDoc of athleteLinksDocs) {
     const coachId = linkDoc.data()?.coachId;
     if (typeof coachId === "string" && coachId.length > 0) {
-      linkCleanupBatch.delete(
-        db.collection("coachDashboard").doc(coachId).collection("athletes").doc(uid)
+      linkCleanupOps.push((b) =>
+        b.delete(db.collection("coachDashboard").doc(coachId).collection("athletes").doc(uid))
       );
     }
-    linkCleanupBatch.delete(linkDoc.ref);
+    linkCleanupOps.push((b) => b.delete(linkDoc.ref));
   }
 
   // Falls der Nutzer Coach war, authorizedCoachIds & coachId bei seinen Athleten bereinigen
-  for (const linkDoc of coachLinksSnap.docs) {
+  for (const linkDoc of coachLinksDocs) {
     const athleteId = linkDoc.data()?.athleteId;
     if (typeof athleteId === "string" && athleteId.length > 0) {
       const athleteRef = db.collection("users").doc(athleteId);
@@ -308,51 +391,79 @@ export const deleteAccount = onCall(
         if (athleteSnap.data()?.coachId === uid) {
           updatePayload.coachId = admin.firestore.FieldValue.delete();
         }
-        linkCleanupBatch.update(athleteRef, updatePayload);
+        linkCleanupOps.push((b) => b.update(athleteRef, updatePayload));
       }
     }
-    linkCleanupBatch.delete(linkDoc.ref);
+    linkCleanupOps.push((b) => b.delete(linkDoc.ref));
   }
-  await linkCleanupBatch.commit();
+  const batchesCommitted = await commitBatchOpsInChunks(db, linkCleanupOps);
 
-  // 2. Eigene Coach-Einladungen (invites & coachInvites) und Coach-Dashboard löschen
-  await Promise.all([
-    deleteQueryInBatches(db.collection("invites").where("coachId", "==", uid)),
-    deleteQueryInBatches(db.collection("coachInvites").where("coachId", "==", uid)),
-    deleteQueryInBatches(db.collection("coachInvites").where("athleteId", "==", uid)),
+  // 2. Eigene Coach-Einladungen (UID- & E-Mail-basiert), Mail-Queue, Kontaktanfragen, Webhook-Events & Dashboard löschen
+  const topLevelCleanupTasks: Array<Promise<unknown>> = [
+    deleteQueryInBatches(db, db.collection("invites").where("coachId", "==", uid)),
+    deleteQueryInBatches(db, db.collection("coachInvites").where("coachId", "==", uid)),
+    deleteQueryInBatches(db, db.collection("coachInvites").where("athleteId", "==", uid)),
+    deleteQueryInBatches(db, db.collection("webhookEvents").where("uid", "==", uid)),
+    deleteQueryInBatches(db, db.collection("webhookEvents").where("userId", "==", uid)),
     db.recursiveDelete(db.collection("coachDashboard").doc(uid)),
-  ]);
+  ];
 
-  // Etwaige Einladungscode-Verwendungen (`invites.usedBy`) bereinigen
+  // Garmin-ID-bezogene Webhook-Events ebenfalls bereinigen
+  for (const gId of garminCleanup.deletedGarminIds) {
+    topLevelCleanupTasks.push(
+      deleteQueryInBatches(db, db.collection("webhookEvents").where("garminUserId", "==", gId))
+    );
+  }
+
+  // E-Mail-basierte Collections (`coachInvites`, `mail`, `contactRequests`, `betaWaitlist`)
+  if (normalizedEmail) {
+    topLevelCleanupTasks.push(
+      deleteQueryInBatches(
+        db,
+        db.collection("coachInvites").where("athleteEmail", "==", normalizedEmail)
+      ),
+      deleteQueryInBatches(
+        db,
+        db.collection("mail").where("to", "array-contains", normalizedEmail)
+      ),
+      deleteQueryInBatches(
+        db,
+        db.collection("contactRequests").where("email", "==", normalizedEmail)
+      ),
+      deleteQueryInBatches(
+        db,
+        db.collection("betaWaitlist").where("email", "==", normalizedEmail)
+      )
+    );
+  }
+  await Promise.all(topLevelCleanupTasks);
+
+  // Etwaige Einladungscode-Verwendungen (`invites.usedBy`) in 400er-Chunks bereinigen
   try {
-    const redeemedInvites = await db
-      .collection("invites")
-      .where("usedBy", "array-contains", uid)
-      .get();
-    if (!redeemedInvites.empty) {
-      const cleanBatch = db.batch();
-      for (const invDoc of redeemedInvites.docs) {
-        cleanBatch.update(invDoc.ref, {
-          usedBy: admin.firestore.FieldValue.arrayRemove(uid),
-        });
-      }
-      await cleanBatch.commit();
-    }
+    const redeemedInvites = await fetchQueryPaginated(
+      db.collection("invites").where("usedBy", "array-contains", uid)
+    );
+    await commitBatchOpsInChunks(
+      db,
+      redeemedInvites.map((invDoc) => (b) =>
+        b.update(invDoc.ref, { usedBy: admin.firestore.FieldValue.arrayRemove(uid) })
+      )
+    );
   } catch (_) {
     // Optionale Bereinigung blockiert niemals die Kontolöschung
   }
 
-  // 3. Top-Level Aktivitäten (inkl. Kommentar-Subcollections), geplante Trainings, Trainings-Vorlagen, Chats & Garmin-Mappings bereinigen
-  const [userActivitiesSnap, athletePlannedSnap, coachPlannedSnap] = await Promise.all([
-    db.collection("activities").where("athleteId", "==", uid).get(),
-    db.collection("plannedWorkouts").where("athleteId", "==", uid).get(),
-    db.collection("plannedWorkouts").where("coachId", "==", uid).get(),
+  // 3. Top-Level Aktivitäten (inkl. Kommentar-Subcollections), geplante Trainings, Trainings-Vorlagen, Chats & Feedback bereinigen
+  const [userActivitiesDocs, athletePlannedDocs, coachPlannedDocs] = await Promise.all([
+    fetchQueryPaginated(db.collection("activities").where("athleteId", "==", uid), 10000),
+    fetchQueryPaginated(db.collection("plannedWorkouts").where("athleteId", "==", uid), 10000),
+    fetchQueryPaginated(db.collection("plannedWorkouts").where("coachId", "==", uid), 10000),
   ]);
-  for (const actDoc of userActivitiesSnap.docs) {
+  for (const actDoc of userActivitiesDocs) {
     await db.recursiveDelete(actDoc.ref);
   }
   const plannedDeleteIds = new Set<string>();
-  for (const pwDoc of [...athletePlannedSnap.docs, ...coachPlannedSnap.docs]) {
+  for (const pwDoc of [...athletePlannedDocs, ...coachPlannedDocs]) {
     if (!plannedDeleteIds.has(pwDoc.id)) {
       plannedDeleteIds.add(pwDoc.id);
       await db.recursiveDelete(pwDoc.ref);
@@ -360,15 +471,16 @@ export const deleteAccount = onCall(
   }
 
   await Promise.all([
-    deleteQueryInBatches(db.collection("workoutTemplates").where("ownerId", "==", uid)),
-    deleteQueryInBatches(db.collection("garminUsers").where("uid", "==", uid)),
-    deleteQueryInBatches(db.collection("betaFeedback").where("userId", "==", uid)),
-    deleteQueryInBatches(db.collection("beta_feedback").where("userId", "==", uid)),
+    deleteQueryInBatches(db, db.collection("workoutTemplates").where("ownerId", "==", uid)),
+    deleteQueryInBatches(db, db.collection("garminUsers").where("uid", "==", uid)),
+    deleteQueryInBatches(db, db.collection("betaFeedback").where("userId", "==", uid)),
+    deleteQueryInBatches(db, db.collection("beta_feedback").where("userId", "==", uid)),
   ]);
 
   // Eigene Kommentare an fremden Einheiten (z. B. Coach-Kommentare) DSGVO-konform entfernen (Art. 17)
   try {
     await deleteQueryInBatches(
+      db,
       db.collectionGroup("comments").where("authorId", "==", uid)
     );
   } catch (_) {
@@ -376,11 +488,11 @@ export const deleteAccount = onCall(
   }
 
   const [chatsAsAthlete, chatsAsCoach] = await Promise.all([
-    db.collection("chats").where("athleteId", "==", uid).get(),
-    db.collection("chats").where("coachId", "==", uid).get(),
+    fetchQueryPaginated(db.collection("chats").where("athleteId", "==", uid)),
+    fetchQueryPaginated(db.collection("chats").where("coachId", "==", uid)),
   ]);
   const deletedChatIds: string[] = [];
-  for (const chatDoc of [...chatsAsAthlete.docs, ...chatsAsCoach.docs]) {
+  for (const chatDoc of [...chatsAsAthlete, ...chatsAsCoach]) {
     if (!deletedChatIds.includes(chatDoc.id)) {
       deletedChatIds.push(chatDoc.id);
       await db.recursiveDelete(chatDoc.ref);
@@ -391,25 +503,50 @@ export const deleteAccount = onCall(
   await db.recursiveDelete(userRef);
 
   // 5. Sämtliche Storage-Dateien unter users/{uid}/, betaFeedback/{uid}/ & zugehörigen chats/{chatId}/ löschen
-  try {
-    const bucket = admin.storage().bucket();
-    const prefixes = [
-      `users/${uid}/`,
-      `betaFeedback/${uid}/`,
-      ...deletedChatIds.map((cId) => `chats/${cId}/`),
-    ];
-    await Promise.allSettled(
-      prefixes.map((prefix) => bucket.deleteFiles({ prefix, force: true }))
-    );
-  } catch (storageErr) {
-    // Protokollieren ohne die Auth-Löschung zu blockieren, falls Bucket-Ordner leer ist
-    console.warn(`Storage cleanup warning for users/${uid}/:`, storageErr);
+  if (!options?.skipStorageDelete) {
+    try {
+      const bucket = admin.storage().bucket();
+      const prefixes = [
+        `users/${uid}/`,
+        `betaFeedback/${uid}/`,
+        ...deletedChatIds.map((cId) => `chats/${cId}/`),
+      ];
+      await Promise.allSettled(
+        prefixes.map((prefix) => bucket.deleteFiles({ prefix, force: true }))
+      );
+    } catch (storageErr) {
+      // Protokollieren ohne die Auth-Löschung zu blockieren, falls Bucket-Ordner leer ist
+      console.warn(`Storage cleanup warning for users/${uid}/:`, storageErr);
+    }
   }
 
   // 6. Abschließend den Firebase-Auth-Account löschen
-  await admin.auth().deleteUser(uid);
+  if (!options?.skipAuthDelete) {
+    await admin.auth().deleteUser(uid);
+  }
 
-  return { success: true };
+  return { success: true, batchesCommitted };
+}
+
+export const deleteAccount = onCall(
+  {
+    secrets: [garminConsumerKey, garminConsumerSecret],
+    memory: "512MiB",
+    timeoutSeconds: 300,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "User must be logged in.");
+    }
+    const tokenEmail =
+      typeof request.auth?.token.email === "string"
+        ? request.auth.token.email
+        : undefined;
+    const res = await executeAccountDeletion(admin.firestore(), uid, {
+      userEmail: tokenEmail,
+    });
+    return { success: res.success };
   }
 );
 
@@ -461,149 +598,113 @@ export function sanitizeExportValue(value: unknown): unknown {
 }
 
 /**
- * Erstellt einen vollständigen maschinenlesbaren Datenexport des Nutzers
- * gemäß Art. 20 DSGVO ("Recht auf Datenübertragbarkeit").
- * Exportiert Profil, Aktivitäten, Coach-Verknüpfungen, Einwilligungen, tägliche
- * Metriken und Schwellenwerthistorie als JSON – garantiert ohne Server-/OAuth-Secrets.
- *
- * @throws {HttpsError} unauthenticated - Wenn die Anfrage nicht authentifiziert ist.
+ * Kern-Implementierung des vollständigen, paginierten Art.-20-Datenexports
+ * (exportiert für Emulator-E2E-Tests). Umfasst sämtliche Nutzer-Collections inkl.
+ * `races`, `aggregates`, `bests`, `thresholdProposals`, `devices` & `betaFeedback`
+ * — garantiert ohne Server-/OAuth-Secrets.
  */
-export const exportAccount = onCall(async (request) => {
-  const uid = request.auth?.uid;
-  if (!uid) {
-    throw new HttpsError("unauthenticated", "User must be logged in.");
-  }
-
-  const db = admin.firestore();
+export async function executeAccountExport(
+  db: admin.firestore.Firestore,
+  uid: string
+): Promise<Record<string, unknown>> {
   const userRef = db.collection("users").doc(uid);
   const [
     userDoc,
-    dailyMetricsSnapshot,
-    thresholdSnapshot,
-    diagnosticsSnapshot,
-    importJobsSnapshot,
-    consentsSnapshot,
-    notificationsSnapshot,
-    activitiesSnapshot,
-    athleteLinksSnapshot,
-    coachLinksSnapshot,
-    workoutTemplatesSnapshot,
-    athletePlannedSnapshot,
-    coachPlannedSnapshot,
-    athleteChatsSnapshot,
-    coachChatsSnapshot,
+    dailyMetricsDocs,
+    thresholdDocs,
+    diagnosticsDocs,
+    importJobsDocs,
+    consentsDocs,
+    notificationsDocs,
+    racesDocs,
+    aggregatesDocs,
+    bestsDocs,
+    thresholdProposalsDocs,
+    devicesDocs,
+    activitiesDocs,
+    athleteLinksDocs,
+    coachLinksDocs,
+    workoutTemplatesDocs,
+    athletePlannedDocs,
+    coachPlannedDocs,
+    athleteChatsDocs,
+    coachChatsDocs,
+    betaFeedbackDocs,
+    legacyBetaFeedbackDocs,
   ] = await Promise.all([
     userRef.get(),
-    userRef.collection("dailyMetrics").get(),
-    userRef.collection("thresholdHistory").get(),
-    userRef.collection("diagnostics").get(),
-    userRef.collection("importJobs").get(),
-    userRef.collection("consents").get(),
-    userRef.collection("notifications").limit(500).get(),
-    db.collection("activities").where("athleteId", "==", uid).limit(500).get(),
-    db.collection("coachLinks").where("athleteId", "==", uid).get(),
-    db.collection("coachLinks").where("coachId", "==", uid).get(),
-    db.collection("workoutTemplates").where("ownerId", "==", uid).limit(500).get(),
-    db.collection("plannedWorkouts").where("athleteId", "==", uid).limit(500).get(),
-    db.collection("plannedWorkouts").where("coachId", "==", uid).limit(500).get(),
-    db.collection("chats").where("athleteId", "==", uid).limit(100).get(),
-    db.collection("chats").where("coachId", "==", uid).limit(100).get(),
+    fetchQueryPaginated(userRef.collection("dailyMetrics")),
+    fetchQueryPaginated(userRef.collection("thresholdHistory")),
+    fetchQueryPaginated(userRef.collection("diagnostics")),
+    fetchQueryPaginated(userRef.collection("importJobs")),
+    fetchQueryPaginated(userRef.collection("consents")),
+    fetchQueryPaginated(userRef.collection("notifications"), 1000),
+    fetchQueryPaginated(userRef.collection("races")),
+    fetchQueryPaginated(userRef.collection("aggregates")),
+    fetchQueryPaginated(userRef.collection("bests")),
+    fetchQueryPaginated(userRef.collection("thresholdProposals")),
+    fetchQueryPaginated(userRef.collection("devices")),
+    fetchQueryPaginated(db.collection("activities").where("athleteId", "==", uid), 2000),
+    fetchQueryPaginated(db.collection("coachLinks").where("athleteId", "==", uid)),
+    fetchQueryPaginated(db.collection("coachLinks").where("coachId", "==", uid)),
+    fetchQueryPaginated(db.collection("workoutTemplates").where("ownerId", "==", uid), 1000),
+    fetchQueryPaginated(db.collection("plannedWorkouts").where("athleteId", "==", uid), 2000),
+    fetchQueryPaginated(db.collection("plannedWorkouts").where("coachId", "==", uid), 2000),
+    fetchQueryPaginated(db.collection("chats").where("athleteId", "==", uid), 200),
+    fetchQueryPaginated(db.collection("chats").where("coachId", "==", uid), 200),
+    fetchQueryPaginated(db.collection("betaFeedback").where("userId", "==", uid)),
+    fetchQueryPaginated(db.collection("beta_feedback").where("userId", "==", uid)),
   ]);
 
-  // Health-Daten (dailyMetrics, Art. 20 DSGVO Datenübertragbarkeit)
-  const dailyMetrics: Record<string, unknown> = {};
-  dailyMetricsSnapshot.forEach((doc) => {
-    dailyMetrics[doc.id] = sanitizeExportValue(doc.data());
-  });
+  const toRecord = (docs: admin.firestore.QueryDocumentSnapshot[]) => {
+    const out: Record<string, unknown> = {};
+    for (const doc of docs) {
+      out[doc.id] = sanitizeExportValue(doc.data());
+    }
+    return out;
+  };
+  const toList = (docs: admin.firestore.QueryDocumentSnapshot[]) =>
+    docs.map((doc) => sanitizeExportValue({ id: doc.id, ...doc.data() }));
 
-  // Schwellenwert-Historie
-  const thresholdHistory: Record<string, unknown> = {};
-  thresholdSnapshot.forEach((doc) => {
-    thresholdHistory[doc.id] = sanitizeExportValue(doc.data());
-  });
+  const dailyMetrics = toRecord(dailyMetricsDocs);
+  const thresholdHistory = toRecord(thresholdDocs);
+  const diagnostics = toRecord(diagnosticsDocs);
+  const importJobs = toRecord(importJobsDocs);
+  const consents = toRecord(consentsDocs);
+  const aggregates = toRecord(aggregatesDocs);
+  const bests = toRecord(bestsDocs);
 
-  // Leistungsdiagnostik & Zonen (Phase 2.2, Art. 20 DSGVO)
-  const diagnostics: Record<string, unknown> = {};
-  diagnosticsSnapshot.forEach((doc) => {
-    diagnostics[doc.id] = sanitizeExportValue(doc.data());
-  });
+  const races = toList(racesDocs);
+  const thresholdProposals = toList(thresholdProposalsDocs);
+  const devices = toList(devicesDocs);
+  const activities = toList(activitiesDocs);
+  const coachLinks = toList([...athleteLinksDocs, ...coachLinksDocs]);
+  const workoutTemplates = toList(workoutTemplatesDocs);
+  const notifications = toList(notificationsDocs);
+  const betaFeedback = toList([...betaFeedbackDocs, ...legacyBetaFeedbackDocs]);
 
-  // Bulk-Import-Statusprotokolle (Phase 2.3, Art. 20 DSGVO)
-  const importJobs: Record<string, unknown> = {};
-  importJobsSnapshot.forEach((doc) => {
-    importJobs[doc.id] = sanitizeExportValue(doc.data());
-  });
-
-  // Einwilligungs-Protokoll (Art. 7 / Art. 9 DSGVO)
-  const consents: Record<string, unknown> = {};
-  consentsSnapshot.forEach((doc) => {
-    consents[doc.id] = sanitizeExportValue(doc.data());
-  });
-
-  // Aktivitäten-Metadaten (inkl. Verweis auf herunterladbare .FIT-Dateien)
-  const activities = activitiesSnapshot.docs.map((doc) =>
-    sanitizeExportValue({
-      id: doc.id,
-      ...doc.data(),
-    })
-  );
-
-  // Coach-Athleten-Verknüpfungen
-  const coachLinks = [
-    ...athleteLinksSnapshot.docs,
-    ...coachLinksSnapshot.docs,
-  ].map((doc) =>
-    sanitizeExportValue({
-      id: doc.id,
-      ...doc.data(),
-    })
-  );
-
-  // Trainings-Vorlagen (Phase 2.5, Art. 20 DSGVO)
-  const workoutTemplates = workoutTemplatesSnapshot.docs.map((doc) =>
-    sanitizeExportValue({
-      id: doc.id,
-      ...doc.data(),
-    })
-  );
-
-  // Geplante Trainingseinheiten als Athlet oder Coach (Phase 2.5, dedupliziert nach ID)
+  // Geplante Trainingseinheiten als Athlet oder Coach (dedupliziert nach ID)
   const plannedMap = new Map<string, unknown>();
-  for (const doc of [...athletePlannedSnapshot.docs, ...coachPlannedSnapshot.docs]) {
-    plannedMap.set(
-      doc.id,
-      sanitizeExportValue({
-        id: doc.id,
-        ...doc.data(),
-      })
-    );
+  for (const doc of [...athletePlannedDocs, ...coachPlannedDocs]) {
+    plannedMap.set(doc.id, sanitizeExportValue({ id: doc.id, ...doc.data() }));
   }
   const plannedWorkouts = Array.from(plannedMap.values());
 
-  // In-App-Mitteilungen des Nutzers (Phase 2.6, Art. 20 DSGVO)
-  const notifications = notificationsSnapshot.docs.map((doc) =>
-    sanitizeExportValue({
-      id: doc.id,
-      ...doc.data(),
-    })
-  );
-
-  // 1:1-Chats inklusive Nachrichten des Nutzers parallel laden (Phase 2.6, Art. 20 DSGVO)
+  // 1:1-Chats inklusive Nachrichten des Nutzers parallel laden
   const chatMap = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
-  for (const chatDoc of [...athleteChatsSnapshot.docs, ...coachChatsSnapshot.docs]) {
+  for (const chatDoc of [...athleteChatsDocs, ...coachChatsDocs]) {
     chatMap.set(chatDoc.id, chatDoc);
   }
   const chats = await Promise.all(
     Array.from(chatMap.values()).map(async (chatDoc) => {
-      const messagesSnap = await chatDoc.ref
-        .collection("messages")
-        .orderBy("createdAt", "desc")
-        .limit(200)
-        .get();
+      const messagesDocs = await fetchQueryPaginated(
+        chatDoc.ref.collection("messages").orderBy("createdAt", "desc"),
+        1000
+      );
       return sanitizeExportValue({
         id: chatDoc.id,
         ...chatDoc.data(),
-        messages: messagesSnap.docs.map((m) => ({ id: m.id, ...m.data() })),
+        messages: messagesDocs.map((m) => ({ id: m.id, ...m.data() })),
       });
     })
   );
@@ -611,12 +712,11 @@ export const exportAccount = onCall(async (request) => {
   // Eigene Trainings-Kommentare (Phase 2.6, Art. 20 DSGVO)
   let comments: unknown[] = [];
   try {
-    const commentsSnap = await db
-      .collectionGroup("comments")
-      .where("authorId", "==", uid)
-      .limit(500)
-      .get();
-    comments = commentsSnap.docs.map((doc) =>
+    const commentsDocs = await fetchQueryPaginated(
+      db.collectionGroup("comments").where("authorId", "==", uid),
+      1000
+    );
+    comments = commentsDocs.map((doc) =>
       sanitizeExportValue({
         id: doc.id,
         path: doc.ref.path,
@@ -642,8 +742,31 @@ export const exportAccount = onCall(async (request) => {
     thresholdHistory,
     diagnostics,
     importJobs,
+    races,
+    aggregates,
+    bests,
+    thresholdProposals,
+    devices,
+    betaFeedback,
   };
-});
+}
+
+/**
+ * Erstellt einen vollständigen maschinenlesbaren Datenexport des Nutzers
+ * gemäß Art. 20 DSGVO ("Recht auf Datenübertragbarkeit").
+ *
+ * @throws {HttpsError} unauthenticated - Wenn die Anfrage nicht authentifiziert ist.
+ */
+export const exportAccount = onCall(
+  { memory: "512MiB", timeoutSeconds: 120 },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "User must be logged in.");
+    }
+    return await executeAccountExport(admin.firestore(), uid);
+  }
+);
 
 /**
  * Setzt den E-Mail-Verifizierungsstatus eines Beta-Nutzers über das Admin SDK

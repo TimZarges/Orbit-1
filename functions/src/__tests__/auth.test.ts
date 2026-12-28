@@ -73,6 +73,12 @@ describe("deregisterGarminUserIfConnected", () => {
     const makeCollectionRef = (colPath: string): any => ({
       doc: (id: string) => makeDocRef(`${colPath}/${id}`),
       where: () => ({
+        limit: () => ({
+          get: async () => ({
+            empty: true,
+            docs: [],
+          }),
+        }),
         get: async () => ({
           empty: true,
           docs: [],
