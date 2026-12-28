@@ -305,7 +305,13 @@ export async function handleActivityWrittenEvent(params: {
  * Firestore-Trigger bei Erstellung, Aktualisierung oder Löschung von Aktivitäten.
  * Führt automatische Metrikberechnungen aus und aktualisiert den Banister-PMC-Verlauf inkrementell.
  */
-export const onActivityWritten = onDocumentWritten("activities/{activityId}", async (event) => {
+export const onActivityWritten = onDocumentWritten(
+  {
+    document: "activities/{activityId}",
+    memory: "512MiB",
+    timeoutSeconds: 120,
+  },
+  async (event) => {
   if (!event.data) return;
   const after = event.data.after;
   const before = event.data.before;

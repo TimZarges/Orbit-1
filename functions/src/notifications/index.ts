@@ -351,26 +351,78 @@ export async function sendThresholdSuggestionPush({
   });
 }
 
+/** Standard-Seitengröße für paginierte Cron-Durchläufe über die `users`-Collection. */
+export const CRON_USER_PAGE_SIZE = 200;
+
+/**
+ * Durchläuft die `users`-Collection skalierbar in Cursor-Paginierungs-Batches
+ * (`orderBy(__name__).limit(pageSize)` + `startAfter(lastDoc)`), statt alle Nutzer
+ * unbegrenzt auf einmal in den Arbeitsspeicher zu laden.
+ *
+ * @returns Anzahl verarbeiteter Seiten und Nutzer-Dokumente (für Tests & Telemetrie).
+ */
+export async function forEachUserPage(
+  db: FirebaseFirestore.Firestore,
+  onUserDoc: (doc: FirebaseFirestore.QueryDocumentSnapshot) => Promise<void>,
+  pageSize = CRON_USER_PAGE_SIZE
+): Promise<{ pagesProcessed: number; usersProcessed: number }> {
+  const safePageSize = Math.max(1, Math.min(500, Math.floor(pageSize)));
+  let lastDoc: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+  let pagesProcessed = 0;
+  let usersProcessed = 0;
+
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    let query = db
+      .collection("users")
+      .orderBy(admin.firestore.FieldPath.documentId())
+      .limit(safePageSize);
+
+    if (lastDoc) {
+      query = query.startAfter(lastDoc);
+    }
+
+    const snap = await query.get();
+    if (snap.empty) {
+      break;
+    }
+
+    pagesProcessed++;
+    for (const doc of snap.docs) {
+      await onUserDoc(doc);
+      usersProcessed++;
+    }
+
+    if (snap.docs.length < safePageSize) {
+      break;
+    }
+    lastDoc = snap.docs[snap.docs.length - 1];
+  }
+
+  return { pagesProcessed, usersProcessed };
+}
+
 /**
  * Scheduled Cloud Function: Morgendliches Recovery- & Trainings-Briefing (täglich 07:30 Uhr).
+ * Nutzt Cursor-Paginierung (`forEachUserPage`) für konstanten Speicherverbrauch bei 1.000+ Nutzern.
  */
 export const sendMorningRecoveryBriefing = onSchedule(
   {
     schedule: "30 7 * * *",
     timeZone: "Europe/Berlin",
     region: "europe-west3",
+    memory: "512MiB",
+    timeoutSeconds: 120,
   },
   async () => {
     const db = admin.firestore();
-    const usersSnap = await db.collection("users").get();
-
-    for (const doc of usersSnap.docs) {
+    await forEachUserPage(db, async (doc) => {
       const uid = doc.id;
       const data = doc.data();
 
       // Prüfen, ob Benachrichtigungen für Summary aktiv sind
       if (data.settings?.notifications?.summary === false) {
-        continue;
+        return;
       }
 
       await sendSystemNotification({
@@ -383,29 +435,30 @@ export const sendMorningRecoveryBriefing = onSchedule(
           route: "/health",
         },
       });
-    }
+    });
   }
 );
 
 /**
  * Scheduled Cloud Function: Wöchentlicher Sonntags-Report (Sonntag 19:00 Uhr).
+ * Nutzt Cursor-Paginierung (`forEachUserPage`) für konstanten Speicherverbrauch bei 1.000+ Nutzern.
  */
 export const sendWeeklySummaryNotification = onSchedule(
   {
     schedule: "0 19 * * 0",
     timeZone: "Europe/Berlin",
     region: "europe-west3",
+    memory: "512MiB",
+    timeoutSeconds: 120,
   },
   async () => {
     const db = admin.firestore();
-    const usersSnap = await db.collection("users").get();
-
-    for (const doc of usersSnap.docs) {
+    await forEachUserPage(db, async (doc) => {
       const uid = doc.id;
       const data = doc.data();
 
       if (data.settings?.notifications?.summary === false) {
-        continue;
+        return;
       }
 
       await sendSystemNotification({
@@ -418,7 +471,7 @@ export const sendWeeklySummaryNotification = onSchedule(
           route: "/analysis",
         },
       });
-    }
+    });
   }
 );
 

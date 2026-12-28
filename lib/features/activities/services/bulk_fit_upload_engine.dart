@@ -6,10 +6,11 @@
 /// Datei-Hash-Duplikaterkennung, Abbruch-Unterstützung und optionalem Firestore-Job-Tracking.
 library;
 
-import 'dart:convert';
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:uuid/uuid.dart';
 import '../models/bulk_import_models.dart';
 
@@ -192,18 +193,44 @@ class BulkFitUploadEngine {
     };
   }
 
-  /// Standard-Uploader über die Cloud Function `importBulkActivityFile` (`europe-west3`).
+  /// Standard-Uploader: Lädt die Binärdatei direkt geschützt in Cloud Storage
+  /// (`users/{uid}/uploads/...`, kein 10-MB-Base64-Callable-Overhead) und ruft
+  /// anschließend `importBulkActivityFile` mit `storagePath` auf (`europe-west3`).
   static Future<SingleFileUploadResponse> _defaultCloudFunctionUploader({
     required String fileName,
     required Uint8List bytes,
     required String fileHash,
     required String jobId,
   }) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('Nicht angemeldet: Bulk-Upload erfordert aktive Nutzer-UID.');
+    }
+
+    // Dateinamen bereinigen, um Pfadtrenner/Sonderzeichen im Storage-Pfad auszuschließen
+    final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final shortHash = fileHash.length >= 16 ? fileHash.substring(0, 16) : fileHash;
+    final storagePath = 'users/$uid/uploads/bulk_${shortHash}_$safeName';
+
+    // Direkter binärer Storage-Upload mit Metadaten, damit der parallele `processFitUpload`-Trigger
+    // diese Datei nicht doppelt verarbeitet (`source: BULK_UPLOAD`).
+    final storageRef = FirebaseStorage.instance.ref(storagePath);
+    await storageRef.putData(
+      bytes,
+      SettableMetadata(
+        contentType: 'application/octet-stream',
+        customMetadata: const <String, String>{
+          'archivedByBackend': 'true',
+          'source': 'BULK_UPLOAD',
+        },
+      ),
+    );
+
     final callable = FirebaseFunctions.instanceFor(region: 'europe-west3')
         .httpsCallable('importBulkActivityFile');
     final result = await callable.call(<String, dynamic>{
       'fileName': fileName,
-      'base64Data': base64Encode(bytes),
+      'storagePath': storagePath,
       'fileHash': fileHash,
       'jobId': jobId,
     });

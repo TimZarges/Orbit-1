@@ -17,7 +17,11 @@ export * from "./garmin";
  * Reagiert auf Uploads in users/{uid}/fit/... und users/{uid}/uploads/...
  */
 export const processFitUpload = onObjectFinalized(
-  { bucket: process.env.STORAGE_BUCKET || "orbit-app-mvp.firebasestorage.app" },
+  {
+    bucket: process.env.STORAGE_BUCKET || "orbit-app-mvp.firebasestorage.app",
+    memory: "512MiB",
+    timeoutSeconds: 120,
+  },
   async (event) => {
     const filePath = event.data.name;
     if (!filePath) return;
@@ -44,6 +48,7 @@ export const processFitUpload = onObjectFinalized(
     if (
       event.data.metadata?.archivedByBackend === "true" ||
       event.data.metadata?.source === "GARMIN_ACTIVITY_FILE" ||
+      event.data.metadata?.source === "BULK_UPLOAD" ||
       activityId.startsWith("garmin_")
     ) {
       logger.info(`Skipping backend-archived or Garmin activity file in storage trigger: ${filePath}`);

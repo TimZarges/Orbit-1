@@ -33,6 +33,9 @@ export const ALLOWED_GARMIN_CALLBACK_HOSTS: ReadonlySet<string> = new Set([
   "healthapi.garmin.com",
 ]);
 
+/** Aufbewahrungsdauer (TTL) für rohe Garmin-Webhook-Events in Tagen (30 Tage). */
+export const WEBHOOK_EVENT_TTL_DAYS = 30;
+
 /** Maximale zulässige Payload-Größe eines eingehenden Garmin-Webhooks (1 MiB). */
 export const MAX_WEBHOOK_PAYLOAD_BYTES = 1024 * 1024;
 
@@ -691,12 +694,18 @@ export async function handleGarminWebhookRequest(
   }
 
   try {
-    // Roh-Payload sofort in Firestore ablegen für asynchrone Bearbeitung (Antwortzeit <= 3s)
+    // Roh-Payload inkl. TTL-Feld `expiresAt` (30 Tage) in Firestore ablegen für asynchrone Bearbeitung (Antwortzeit <= 3s).
+    // Einmalige Aktivierung der Firestore-TTL-Policy vor Go-Live:
+    // `gcloud firestore fields ttls update expiresAt --collection-group=webhookEvents --enable-ttl --project=orbit-app-mvp`
+    const expiresAt = Timestamp.fromMillis(
+      Date.now() + WEBHOOK_EVENT_TTL_DAYS * 24 * 60 * 60 * 1000
+    );
     await admin.firestore().collection("webhookEvents").add({
       source: "GARMIN",
       payload: payload,
       status: "RECEIVED",
       receivedAt: FieldValue.serverTimestamp(),
+      expiresAt,
     });
 
     // Garmin verlangt 200 OK oder 202 Accepted
@@ -1027,6 +1036,8 @@ export const processGarminWebhook = onDocumentCreated(
   {
     document: "webhookEvents/{docId}",
     secrets: [garminConsumerKey, garminConsumerSecret],
+    memory: "512MiB",
+    timeoutSeconds: 120,
   },
   async (event) => {
     const doc = event.data;

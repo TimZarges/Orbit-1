@@ -10,9 +10,13 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import * as crypto from "crypto";
 import { parseActivityAndSave } from "./activityParser";
+import { isSafeAthleteStoragePath } from "./storagePathGuard";
 
 /** Maximale Dateigröße pro einzelner Trainingsdatei (25 MB). */
 export const MAX_BULK_FILE_BYTES = 25 * 1024 * 1024;
+
+/** Maximale Größe für den Legacy-Base64-Fallback (5 MiB); größere Dateien zwingend via Storage-Upload. */
+export const MAX_LEGACY_BASE64_BYTES = 5 * 1024 * 1024;
 
 /** Rückgabestruktur eines einzelnen verarbeiteten Bulk-Import-Elements. */
 export interface BulkImportSingleResult {
@@ -139,24 +143,57 @@ export async function processSingleBulkActivityFile(
 /**
  * Callable Function (europe-west3): Verarbeitet eine einzelne Datei eines Bulk-Upload-Chunks
  * serverseitig mit `@garmin/fitsdk`, Duplikat-Schutz und Phase-2.1-Datenqualitäts-Prüfung.
+ *
+ * Bevorzugter Pfad (Phase 02 Block 2.4): Der Client lädt die Binärdatei direkt nach Cloud Storage
+ * (`users/{uid}/uploads/...`) hoch und übergibt `storagePath`, sodass das 10-MB-Callable-Limit
+ * und Base64-Speicher-Overhead entfallen. Nach der Verarbeitung wird die temporäre Upload-Datei
+ * aus `uploads/` bereinigt.
  */
 export const importBulkActivityFile = onCall(
-  { enforceAppCheck: false, memory: "512MiB", timeoutSeconds: 60 },
+  { enforceAppCheck: false, memory: "512MiB", timeoutSeconds: 120 },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
       throw new HttpsError("unauthenticated", "Bitte melde dich zuerst an.");
     }
 
-    const { fileName, base64Data, fileHash, jobId } = request.data || {};
+    const { fileName, storagePath, base64Data, fileHash, jobId } = request.data || {};
     if (typeof fileName !== "string" || fileName.trim().length === 0) {
       throw new HttpsError("invalid-argument", "Dateiname fehlt.");
     }
-    if (typeof base64Data !== "string" || base64Data.length === 0) {
-      throw new HttpsError("invalid-argument", "Dateidaten (base64Data) fehlen.");
+
+    let buffer: Buffer;
+    let uploadedTempPath: string | null = null;
+
+    if (typeof storagePath === "string" && storagePath.trim().length > 0) {
+      // Primärer Pfad: Direkter geschützter Cloud-Storage-Upload (kein Base64-Overhead, bis 25 MB)
+      const normalizedPath = storagePath.trim();
+      if (!isSafeAthleteStoragePath(normalizedPath, uid)) {
+        throw new HttpsError(
+          "permission-denied",
+          "Ungültiger oder fremder Storage-Pfad für Bulk-Import."
+        );
+      }
+      const bucket = admin.storage().bucket();
+      const [downloaded] = await bucket.file(normalizedPath).download();
+      buffer = downloaded;
+      uploadedTempPath = normalizedPath;
+    } else if (typeof base64Data === "string" && base64Data.length > 0) {
+      // Abwärtskompatibler Fallback ausschließlich für kleine Dateien (<= 5 MiB)
+      buffer = Buffer.from(base64Data, "base64");
+      if (buffer.length > MAX_LEGACY_BASE64_BYTES) {
+        throw new HttpsError(
+          "invalid-argument",
+          "Datei zu groß für Base64-Transfer; bitte direkten Storage-Upload (`storagePath`) verwenden."
+        );
+      }
+    } else {
+      throw new HttpsError(
+        "invalid-argument",
+        "Dateiquelle fehlt (`storagePath` oder `base64Data` erforderlich)."
+      );
     }
 
-    const buffer = Buffer.from(base64Data, "base64");
     try {
       return await processSingleBulkActivityFile(
         uid,
@@ -168,6 +205,16 @@ export const importBulkActivityFile = onCall(
     } catch (err: any) {
       if (err instanceof HttpsError) throw err;
       throw new HttpsError("invalid-argument", err?.message || "Fehler beim Parsen der Datei.");
+    } finally {
+      // Temporäre Upload-Datei im Staging-Ordner `uploads/` nach Verarbeitung aufräumen
+      if (uploadedTempPath && uploadedTempPath.includes("/uploads/")) {
+        await admin
+          .storage()
+          .bucket()
+          .file(uploadedTempPath)
+          .delete()
+          .catch(() => undefined);
+      }
     }
   }
 );
