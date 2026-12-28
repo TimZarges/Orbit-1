@@ -227,11 +227,14 @@ describe("Block 1.1 — Garmin Webhook SSRF-, Redirect- & Auth-Härtung", () => 
       {
         method: "POST",
         ip: "198.51.100.30",
-        headers: { "content-length": "2000000" },
+        headers: {
+          "content-length": "2000000",
+          "x-garmin-webhook-secret": "test-webhook-secret",
+        },
         body: { activities: [] },
       },
       resBig,
-      { maxPayloadBytes: 1024 }
+      { maxPayloadBytes: 1024, webhookSecret: "test-webhook-secret" }
     );
     expect(resBig.statusCode).toBe(413);
 
