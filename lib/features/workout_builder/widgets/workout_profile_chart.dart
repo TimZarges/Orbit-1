@@ -8,6 +8,7 @@ library;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
+import '../../../core/design/app_typography.dart';
 import '../domain/workout_calculator.dart';
 import '../models/workout_builder_models.dart';
 
@@ -538,28 +539,50 @@ class _WorkoutProfilePainter extends CustomPainter {
         }
       }
 
-      if (showLabels && drawWidth >= 28.0) {
+      // Balken-Label nur zeichnen, wenn es unbeschnitten mit ausreichendem
+      // Innenabstand in den Balken passt — verhindert abgeschnittene Glyphen
+      // und weiße Rechteck-Artefakte bei schmalen oder flachen Intervallen.
+      if (showLabels && drawWidth >= 34.0) {
         final topY = math.max(topStart, topEnd);
         final barHeight = baselineY - topY;
-        if (barHeight >= 18.0) {
+        const horizontalPadding = 4.0;
+        const verticalPadding = 4.0;
+
+        if (barHeight >= 22.0) {
+          // Kontraststarke Vordergrundfarbe direkt anhand der Balken-Luminanz bestimmen
+          // (kein verschwommener Schlagschatten, der auf hellen Zonen schmiert).
+          final labelColor =
+              ThemeData.estimateBrightnessForColor(baseColor) == Brightness.dark
+                  ? Colors.white
+                  : AppColors.lightTextPrimary;
+
           final textPainter = TextPainter(
             text: TextSpan(
               text: seg.label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                shadows: [Shadow(color: Colors.black45, blurRadius: 2)],
+              style: AppTypography.chartLabel.copyWith(
+                color: labelColor,
+                fontSize: 10.5,
               ),
             ),
             textDirection: TextDirection.ltr,
             maxLines: 1,
-          )..layout(maxWidth: drawWidth - 2);
+          )..layout();
 
-          final textX = currentX + (drawWidth - textPainter.width) / 2.0;
-          final textY = topY + 3.0;
-          if (textY + textPainter.height <= baselineY) {
+          final fitsHorizontally =
+              textPainter.width + (horizontalPadding * 2) <= drawWidth;
+          final fitsVertically =
+              textPainter.height + (verticalPadding * 2) <= barHeight;
+
+          if (fitsHorizontally && fitsVertically) {
+            final textX = currentX + (drawWidth - textPainter.width) / 2.0;
+            final textY = topY + verticalPadding;
+            // Harte Clip-Grenze innerhalb des Balkens als zusätzliche Schutzschicht.
+            canvas.save();
+            canvas.clipRect(
+              Rect.fromLTWH(currentX, topY, drawWidth, barHeight),
+            );
             textPainter.paint(canvas, Offset(textX, textY));
+            canvas.restore();
           }
         }
       }
