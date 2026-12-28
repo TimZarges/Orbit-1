@@ -38,11 +38,11 @@
 - **Commit:** `perf(functions): tune resources paginate crons and move bulk import to storage`
 
 ## Verifikation (Definition of Done)
-- [ ] `npm run build` + `npm run lint` + `npm test` grün.
-- [ ] `flutter analyze` (`0/0/0`) + `flutter test` grün.
-- [ ] Gemessene Vorher→Nachher Read-/Write-Counts für `updateAggregates` dokumentiert.
-- [ ] Tag setzen: `git tag phase-a2-cost-done`.
-- [ ] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
+- [x] `npm run build` + `npm run lint` + `npm test` grün.
+- [x] `flutter analyze` (`0/0/0`) + `flutter test` grün.
+- [x] Gemessene Vorher→Nachher Read-/Write-Counts für `updateAggregates` dokumentiert.
+- [x] Tag setzen: `git tag phase-a2-cost-done`.
+- [x] `00_RUNBOOK_ORCHESTRATOR.md` aktualisieren.
 
 ## Abschluss & STOP
 Gib den Pflicht-Abschlussbericht aus und **stoppe**. Warte auf meine Freigabe für `PHASE_03_SPORTWISSENSCHAFT_P0.md`.
