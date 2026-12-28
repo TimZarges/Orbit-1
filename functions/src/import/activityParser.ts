@@ -878,14 +878,18 @@ export async function parseActivityAndSave(
     .limit(1)
     .get();
 
-  let targetActivityId = activityId;
-  let isDuplicate = false;
-
+  // Duplikat-Early-Return: Bei erkanntem Hash-Duplikat sofort abbrechen,
+  // ohne Streams in Storage neu zu schreiben oder Firestore-/Aggregat-Trigger auszulösen.
   if (!duplicateQuery.empty) {
-    targetActivityId = duplicateQuery.docs[0].id;
-    isDuplicate = true;
-    logger.info(`Duplikat erkannt für Aktivität ${targetActivityId} (Hash: ${duplicateHash})`);
+    const existingActivityId = duplicateQuery.docs[0].id;
+    logger.info(
+      `Duplikat erkannt für Aktivität ${existingActivityId} (Hash: ${duplicateHash}) – Early-Return ohne Folge-Writes`
+    );
+    return { activityId: existingActivityId, isDuplicate: true };
   }
+
+  const targetActivityId = activityId;
+  const isDuplicate = false;
 
   // 2. Streams als GZIP in Storage speichern
   const streamJson = JSON.stringify(parsed.streams);

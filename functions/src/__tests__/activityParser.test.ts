@@ -217,10 +217,16 @@ describe("Universal Activity Parser (.fit, .tcx, .gpx)", () => {
       expect(storedActivities["act_fit_1"].streamsPath).toBe("users/u_test/streams/act_fit_1.json.gz");
       expect(storedActivities["act_fit_1"].laps.length).toBeGreaterThan(0);
 
-      // Duplikat-Prüfung bei erneutem Upload derselben Einheit
+      // Duplikat-Prüfung bei erneutem Upload derselben Einheit:
+      // Muss Early-Return auslösen ohne weitere Storage- oder Firestore-Writes
+      const streamCountBeforeDup = Object.keys(storedStreams).length;
+      const activityCountBeforeDup = Object.keys(storedActivities).length;
       const dupRes = await parseActivityAndSave("u_test", "act_fit_dup", fitBuffer, "FIT_UPLOAD", "workout.fit");
       expect(dupRes.isDuplicate).toBe(true);
       expect(dupRes.activityId).toBe("act_fit_1");
+      expect(Object.keys(storedStreams).length).toBe(streamCountBeforeDup);
+      expect(Object.keys(storedActivities).length).toBe(activityCountBeforeDup);
+      expect(storedActivities["act_fit_dup"]).toBeUndefined();
     }
 
     // 2. TCX-Datei speichern

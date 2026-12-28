@@ -31,19 +31,15 @@ export {
   ensureStorageCors,
   downloadActivityFit,
 } from "./coach";
-export {
-  onCoachLinkChanged,
-  onActivityCreatedForCoachDashboard,
-} from "./coach/dashboard";
+export { onCoachLinkChanged } from "./coach/dashboard";
 export { seedCoachAthletes } from "./seeds/seed_coach_athletes";
 
 // 3. Metrics & Diagnostics Functions (Triggers & Callables)
 export { onActivityWritten, recomputeMetrics } from "./metrics/index";
 
-// 4. Activity Import & Storage Triggers
+// 4. Activity Import & Storage Triggers (einzelner kanonischer Storage-Trigger ohne Doppel-Alias)
 export {
   processFitUpload,
-  processActivityUpload,
   importBulkActivityFile,
 } from "./import/index";
 export { deleteActivity } from "./import/deleteActivity";

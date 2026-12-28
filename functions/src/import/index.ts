@@ -80,6 +80,10 @@ export const processFitUpload = onObjectFinalized(
       const [buffer] = await file.download();
 
       const result = await parseActivityAndSave(uid, activityId, buffer, source, filePath);
+      if (result.isDuplicate && result.activityId !== activityId && !existingSnap.exists) {
+        // Temporäres PROCESSING-Platzhalterdokument entfernen, damit kein verwaistes Duplikat entsteht
+        await activityRef.delete().catch(() => undefined);
+      }
       logger.info(`Successfully processed ${source} file ${filePath} -> Activity ID ${result.activityId} (duplicate: ${result.isDuplicate})`);
     } catch (error: any) {
       logger.error(`Error processing activity file ${filePath}:`, error);
@@ -93,7 +97,4 @@ export const processFitUpload = onObjectFinalized(
   }
 );
 
-/**
- * Alias für processFitUpload zur semantischen Unterstützung aller Formate
- */
-export const processActivityUpload = processFitUpload;
+// Hinweis: Kein doppelter Alias `processActivityUpload`, damit jeder Storage-Upload exakt einmal verarbeitet wird.

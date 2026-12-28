@@ -1,5 +1,5 @@
 import * as admin from "firebase-admin";
-import { onDocumentWritten, onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onDocumentWritten } from "firebase-functions/v2/firestore";
 
 /**
  * Schnittstelle für ein aggregiertes Athleten-Dokument im Trainer-Dashboard.
@@ -314,17 +314,5 @@ export const onCoachLinkChanged = onDocumentWritten("coachLinks/{linkId}", async
   }
 });
 
-/**
- * Trigger bei neuer Aktivität: Aktualisiert das Coach-Dashboard des zugeordneten Trainers.
- */
-export const onActivityCreatedForCoachDashboard = onDocumentCreated("activities/{activityId}", async (event) => {
-  const actData = event.data?.data();
-  if (!actData) return;
-
-  const athleteId = actData.athleteId;
-  const coachId = actData.coachId;
-
-  if (athleteId && coachId) {
-    await syncCoachDashboardAthlete(coachId, athleteId);
-  }
-});
+// Hinweis: Coach-Dashboard-Sync bei neuen Aktivitäten läuft zentral am Ende von `onActivityWritten`
+// (`functions/src/metrics/activityTrigger.ts`), sodass kein doppelter `activities`-Trigger entsteht.
