@@ -679,25 +679,70 @@ export const revokeLink = onCall(async (request) => {
   return { success: true };
 });
 
+/** Maximale Anzahl E-Mail-Einladungen pro Coach innerhalb des Rate-Limit-Fensters. */
+export const COACH_INVITE_RATE_LIMIT_MAX = 20;
+
+/** Zeitfenster für das Coach-Einladungs-Rate-Limit in Millisekunden (10 Minuten). */
+export const COACH_INVITE_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+
+/** Interner In-Memory-Speicher für das Coach-Einladungs-Rate-Limit. */
+const coachInviteRateBuckets = new Map<string, { count: number; windowStartMs: number }>();
+
+/**
+ * Setzt das In-Memory-Rate-Limit für Coach-Einladungen zurück (ausschließlich für Unit-Tests).
+ */
+export function resetCoachInviteRateLimitForTesting(): void {
+  coachInviteRateBuckets.clear();
+}
+
+/**
+ * Prüft das Rate-Limit pro Coach für E-Mail-Einladungen gegen Account-Enumeration.
+ *
+ * @param coachUid UID des einladenden Coaches
+ * @param nowMs Aktueller Zeitstempel in Millisekunden
+ * @param maxRequests Optionales Limit pro Fenster
+ * @returns `true`, wenn die Anfrage zulässig ist; `false` bei Überschreitung
+ */
+export function checkCoachInviteRateLimit(
+  coachUid: string,
+  nowMs: number = Date.now(),
+  maxRequests: number = COACH_INVITE_RATE_LIMIT_MAX
+): boolean {
+  const existing = coachInviteRateBuckets.get(coachUid);
+  if (!existing || nowMs - existing.windowStartMs >= COACH_INVITE_RATE_LIMIT_WINDOW_MS) {
+    coachInviteRateBuckets.set(coachUid, { count: 1, windowStartMs: nowMs });
+    return true;
+  }
+  if (existing.count >= maxRequests) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
+
 /**
  * Sendet eine Verbindungsanfrage eines Coaches an einen Athleten per E-Mail-Adresse.
  *
- * Ablauf:
- * 1. Erzeugt oder reaktiviert für den Coach einen 6-stelligen Einladungscode (`invites/{code}`).
- * 2. Sucht einen bestehenden Athleten-Account in `users` (case-insensitiv per Fallback
- *    über `admin.auth().getUserByEmail`) und legt dort eine `PENDING`-Verbindungsanfrage
- *    (`coachLinks/{athleteId}_{coachUid}`) plus In-App-Hinweis an.
- * 3. Existiert noch kein ORBIT-Account für die E-Mail, wird die Einladung persistent in
- *    `coachInvites/{inviteId}` (`status: 'PENDING_REGISTRATION'`) sowie in der `mail`-Queue
- *    abgelegt, sodass sie beim späteren Registrieren/Einloggen automatisch erscheint.
+ * Datenschutz- & Anti-Enumeration-Schutz:
+ * - Rate-Limiting pro Coach (`COACH_INVITE_RATE_LIMIT_MAX` Anfragen / 10 Minuten).
+ * - Liefert unabhängig davon, ob ein Konto existiert, eine **einheitliche, neutrale Antwort**
+ *   ohne `accountExists`, `athleteId` oder fremden `athleteName`.
  *
  * @param request - Enthält `email` des gewünschten Athleten.
- * @returns Strukturiertes Statusobjekt inkl. `deliveryMode`, `accountExists` und `inviteCode`.
+ * @returns Einheitliches, enumerationsfreies Statusobjekt inkl. `inviteId` und `inviteCode`.
  */
 export const requestAthleteLinkByEmail = onCall(async (request) => {
   const coachUid = request.auth?.uid;
   if (!coachUid) {
     throw new HttpsError("unauthenticated", "Must be logged in.");
+  }
+
+  // Rate-Limit pro Coach gegen automatisierte E-Mail-Enumeration
+  if (!checkCoachInviteRateLimit(coachUid)) {
+    throw new HttpsError(
+      "resource-exhausted",
+      "Too many invite requests. Please wait before sending more invitations."
+    );
   }
 
   const db = admin.firestore();
@@ -780,8 +825,18 @@ export const requestAthleteLinkByEmail = onCall(async (request) => {
     if (athleteId === coachUid) {
       throw new HttpsError("invalid-argument", "Cannot link with yourself.");
     }
+    // Anti-Enumeration: Bei Ziel-Trainer-Konten keine Fehlermeldung mit Rollen-Leak, sondern neutrale Antwort
     if (athleteData.role === "TRAINER") {
-      throw new HttpsError("failed-precondition", "Target user is not an athlete.");
+      return {
+        success: true,
+        deliveryMode: "INVITE_SENT",
+        mailQueued: false,
+        mailProviderConfigured: false,
+        inviteId,
+        athleteEmail: normalizedEmail,
+        inviteCode,
+        status: "PENDING",
+      };
     }
 
     const linkId = `${athleteId}_${coachUid}`;
@@ -887,18 +942,15 @@ export const requestAthleteLinkByEmail = onCall(async (request) => {
       accountExists: true,
     });
 
+    // Anti-Enumeration: Einheitliche, neutrale Antwort ohne accountExists / athleteId / athleteName
     return {
       success: true,
-      deliveryMode: "IN_APP_PENDING",
-      accountExists: true,
+      deliveryMode: "INVITE_SENT",
       alreadyPending: wasAlreadyPending,
       reactivated: wasReactivated,
       mailQueued,
       mailProviderConfigured: false,
-      linkId,
       inviteId,
-      athleteId,
-      athleteName,
       athleteEmail: normalizedEmail,
       inviteCode,
       status: "PENDING",
@@ -930,18 +982,16 @@ export const requestAthleteLinkByEmail = onCall(async (request) => {
     accountExists: false,
   });
 
+  // Anti-Enumeration: Identische neutrale Antwortstruktur wie bei bestehendem Konto
   return {
     success: true,
-    deliveryMode: "INVITE_CREATED_NO_ACCOUNT",
-    accountExists: false,
+    deliveryMode: "INVITE_SENT",
     mailQueued,
     mailProviderConfigured: false,
     inviteId,
-    athleteId: "",
-    athleteName: normalizedEmail,
     athleteEmail: normalizedEmail,
     inviteCode,
-    status: "PENDING_REGISTRATION",
+    status: "PENDING",
   };
 });
 
@@ -1256,7 +1306,10 @@ export const respondToCoachLinkRequest = onCall(async (request) => {
  * sodass Flutter Web (Safari, Chrome) `.FIT`-Dateien ohne CORS-Blockade
  * hoch- und herunterladen kann.
  *
- * @param request - Erfordert einen authentifizierten Aufrufer mit Rolle `TRAINER` oder Admin.
+ * Sicherheit (Block 1.3): Strikt ausschließlich für Administratoren (`isAdmin === true`)
+ * freigegeben — reguläre Coaches oder Athleten dürfen keine Bucket-CORS-Regeln überschreiben.
+ *
+ * @param request - Erfordert einen authentifizierten Administrator (`isAdmin === true`).
  * @returns Statusobjekt mit dem konfigurierten Bucket-Namen.
  */
 export const ensureStorageCors = onCall(async (request) => {
@@ -1265,11 +1318,14 @@ export const ensureStorageCors = onCall(async (request) => {
     throw new HttpsError("unauthenticated", "Must be logged in.");
   }
 
-  const db = admin.firestore();
-  const userSnap = await db.collection("users").doc(uid).get();
-  const userData = userSnap.data();
-  if (userData?.role !== "TRAINER" && userData?.isAdmin !== true) {
-    throw new HttpsError("permission-denied", "Only trainers or admins can sync storage CORS.");
+  const hasAdminClaim = request.auth?.token?.isAdmin === true;
+  if (!hasAdminClaim) {
+    const db = admin.firestore();
+    const userSnap = await db.collection("users").doc(uid).get();
+    const userData = userSnap.data();
+    if (userData?.isAdmin !== true) {
+      throw new HttpsError("permission-denied", "Only admins can sync storage CORS.");
+    }
   }
 
   // Feste, DSGVO- und Web-kompatible CORS-Policy gemäß cors.json anwenden

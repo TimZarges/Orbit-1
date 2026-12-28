@@ -863,16 +863,18 @@ service cloud.firestore {
 
       /**
        * Revisionssichere DSGVO-Einwilligungsprotokolle (`users/{userId}/consents/{consentId}`):
-       * Ausschließlich der betroffene Nutzer (`isOwner(userId)`) darf seine Einwilligungen lesen,
-       * validiert anlegen (`create`) und bestehende Consent-Schlüssel per Upsert aktualisieren (`update`).
-       * Clientseitiges Löschen (`delete`) ist zum Schutz der Nachweispflicht (Art. 7 / Art. 9 DSGVO)
-       * strikt verboten; die vollständige Entfernung erfolgt ausschließlich serverseitig per Admin-SDK
-       * im Rahmen der Kontolöschung (`deleteAccount`).
+       * Ausschließlich der betroffene Nutzer (`isOwner(userId)`) darf seine Einwilligungen lesen
+       * und neue Einträge validiert anlegen (`create`).
+       * Zum Schutz der Nachweispflicht nach Art. 7 / Art. 9 DSGVO sind Einwilligungsprotokolle
+       * vom Client strikt unveränderlich (append-only): Clientseitiges Aktualisieren (`update`)
+       * und Löschen (`delete`) sind strikt verboten. Jede neue Einwilligung oder jeder Widerruf
+       * muss als neues Dokument per `create` protokolliert werden; die vollständige Entfernung
+       * erfolgt ausschließlich serverseitig per Admin-SDK im Rahmen der Kontolöschung (`deleteAccount`).
        */
       match /consents/{consentId} {
         allow read: if isOwner(userId);
         allow create: if isOwner(userId) && isValidConsentDoc(request.resource.data);
-        allow update: if isOwner(userId) && isValidConsentDoc(request.resource.data);
+        allow update: if false; // Revisionssicher (Art. 7 / Art. 9 DSGVO): Append-only, Änderungen nur als neues Dokument via create
         allow delete: if false; // Revisionssicher: Löschung ausschließlich serverseitig via Admin-SDK in deleteAccount
       }
 
@@ -979,8 +981,10 @@ service cloud.firestore {
     /**
      * Coach-E-Mail-Einladungen (`coachInvites/{inviteId}`):
      * Ein Coach darf seine eigenen versendeten Einladungen (`coachId == request.auth.uid`) lesen;
-     * ein eingeladener Athlet darf ausschließlich an seine normalisierte Token-E-Mail-Adresse
-     * (`athleteEmail == request.auth.token.email.lower()`) gerichtete Einladungen lesen.
+     * ein eingeladener Athlet darf an seine normalisierte Token-E-Mail-Adresse gerichtete
+     * Einladungen ausschließlich dann lesen, wenn seine E-Mail-Adresse im Auth-Token verifiziert ist
+     * (`request.auth.token.email_verified == true`). Dies verhindert, dass ein Angreifer über ein
+     * unverifiziertes Konto mit fremder E-Mail-Adresse offene Einladungen ausliest oder übernimmt.
      * Schreibzugriffe vom Client sind strikt gesperrt (ausschließlich Cloud Functions / Admin SDK).
      */
     match /coachInvites/{inviteId} {
@@ -989,6 +993,8 @@ service cloud.firestore {
         (
           'email' in request.auth.token &&
           request.auth.token.email is string &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true &&
           resource.data.athleteEmail == request.auth.token.email.lower()
         )
       );

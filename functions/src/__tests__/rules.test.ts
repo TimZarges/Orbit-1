@@ -1211,8 +1211,10 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
     });
 
     it("erlaubt dem eingeladenen Athleten mit passender Token-E-Mail das Lesen seiner Einladung, verweigert aber anderen Athleten den Zugriff", async () => {
-      // Groß-/Kleinschreibung in token.email wird per .lower() gegen athleteEmail abgeglichen
-      const invitedAliceDb = testEnv.authenticatedContext("aliceUid", { email: "Alice@Example.com" }).firestore();
+      // Groß-/Kleinschreibung in token.email wird per .lower() gegen athleteEmail abgeglichen (erfordert email_verified == true)
+      const invitedAliceDb = testEnv
+        .authenticatedContext("aliceUid", { email: "Alice@Example.com", email_verified: true })
+        .firestore();
       const otherAthleteDb = testEnv.authenticatedContext("charlieUid", { email: "charlie@example.com" }).firestore();
       const noEmailTokenDb = testEnv.authenticatedContext("noEmailUid").firestore();
 
@@ -2045,11 +2047,11 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       await assertFails(aliceDb.collection("invites").doc("BOB777").delete());
     });
 
-    it("erlaubt dem Besitzer read/create/update auf consents, verbietet aber clientseitiges delete strikt", async () => {
+    it("erlaubt dem Besitzer read/create auf consents, verbietet aber clientseitiges update und delete strikt (Art. 7 DSGVO)", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
       const strangerDb = testEnv.authenticatedContext("eve").firestore();
 
-      // Besitzer darf Einwilligung anlegen, lesen und per Upsert aktualisieren
+      // Besitzer darf Einwilligung anlegen und lesen
       await assertSucceeds(
         aliceDb.collection("users").doc("alice").collection("consents").doc("health_art9").set({
           type: "HEALTH_DATA_CONSENT",
@@ -2061,14 +2063,14 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       await assertSucceeds(
         aliceDb.collection("users").doc("alice").collection("consents").doc("health_art9").get()
       );
-      await assertSucceeds(
+
+      // Block 1.3 Revisionssicherheit: Clientseitiges Update & Delete sind selbst für den Besitzer verboten
+      await assertFails(
         aliceDb.collection("users").doc("alice").collection("consents").doc("health_art9").update({
           granted: false,
           version: "v2",
         })
       );
-
-      // Revisionssicherheit: Clientseitiges Löschen ist selbst für den Besitzer verboten (nur Admin-SDK in deleteAccount)
       await assertFails(
         aliceDb.collection("users").doc("alice").collection("consents").doc("health_art9").delete()
       );
@@ -2083,6 +2085,35 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
           isAdmin: true,
         })
       );
+    });
+
+    it("Block 1.3: sperrt coachInvites-Read für unbestätigte E-Mail-Konten (email_verified != true)", async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await ctx.firestore().collection("coachInvites").doc("inv_verif_1").set({
+          inviteId: "inv_verif_1",
+          coachId: "coachBob",
+          athleteEmail: "anna@orbit.test",
+          status: "PENDING_REGISTRATION",
+        });
+      });
+
+      const unverifiedDb = testEnv
+        .authenticatedContext("unverified_user", {
+          email: "anna@orbit.test",
+          email_verified: false,
+        })
+        .firestore();
+      const verifiedDb = testEnv
+        .authenticatedContext("verified_user", {
+          email: "anna@orbit.test",
+          email_verified: true,
+        })
+        .firestore();
+
+      // Unverifizierte E-Mail darf die Einladung nicht lesen
+      await assertFails(unverifiedDb.collection("coachInvites").doc("inv_verif_1").get());
+      // Verifizierte E-Mail darf die eigene Einladung lesen
+      await assertSucceeds(verifiedDb.collection("coachInvites").doc("inv_verif_1").get());
     });
 
     it("Block 1.2: sperrt fremden rawFilePath, Manipulation von metrics/coachId/streamsPath auf activities, erlaubt Titel-Update", async () => {

@@ -16,6 +16,8 @@ import {
   claimPendingCoachInvites,
   respondToCoachLinkRequest,
   downloadActivityFit,
+  ensureStorageCors,
+  resetCoachInviteRateLimitForTesting,
 } from "../coach";
 
 // Sicherstellen, dass firebase-admin mit dem Emulator verbunden ist
@@ -171,28 +173,32 @@ describe("Phase 18.3 Trainer-Athleten-Kopplung E2E Flow (Invite -> Redeem -> Art
       profile: { firstName: "Anna", lastName: "Sprint" },
     });
 
-    // 1. E-Mail-Anfrage an bereits registrierten Athleten -> direktes PENDING coachLink + inviteCode
+    // 1. E-Mail-Anfrage an bereits registrierten Athleten -> direktes PENDING coachLink + neutrale Antwort (Anti-Enumeration)
     const existingRes = await (requestAthleteLinkByEmail as any).run({
       auth: { uid: coachUid },
       data: { email: existingEmail },
     });
     expect(existingRes.success).toBe(true);
-    expect(existingRes.deliveryMode).toBe("IN_APP_PENDING");
-    expect(existingRes.accountExists).toBe(true);
+    expect(existingRes.deliveryMode).toBe("INVITE_SENT");
+    expect(existingRes.accountExists).toBeUndefined();
+    expect(existingRes.athleteId).toBeUndefined();
+    expect(existingRes.athleteName).toBeUndefined();
     expect(existingRes.inviteCode).toHaveLength(6);
 
     const existingLinkSnap = await db.collection("coachLinks").doc(`${existingAthleteUid}_${coachUid}`).get();
     expect(existingLinkSnap.exists).toBe(true);
     expect(existingLinkSnap.data()?.status).toBe("PENDING");
 
-    // 2. E-Mail-Einladung an noch nicht registrierte Adresse -> persistentes coachInvites-Dokument + inviteCode + mail-Queue
+    // 2. E-Mail-Einladung an noch nicht registrierte Adresse -> identische neutrale Antwort + coachInvites-Dokument
     const lateRes = await (requestAthleteLinkByEmail as any).run({
       auth: { uid: coachUid },
       data: { email: lateEmail },
     });
     expect(lateRes.success).toBe(true);
-    expect(lateRes.deliveryMode).toBe("INVITE_CREATED_NO_ACCOUNT");
-    expect(lateRes.accountExists).toBe(false);
+    expect(lateRes.deliveryMode).toBe("INVITE_SENT");
+    expect(lateRes.accountExists).toBeUndefined();
+    expect(lateRes.athleteId).toBeUndefined();
+    expect(lateRes.athleteName).toBeUndefined();
     expect(lateRes.inviteCode).toHaveLength(6);
 
     const inviteSnap = await db.collection("coachInvites").doc(lateRes.inviteId).get();
@@ -400,5 +406,42 @@ describe("Phase 18.3 Trainer-Athleten-Kopplung E2E Flow (Invite -> Redeem -> Art
         data: { activityId: "act_fit_sec" },
       })
     ).rejects.toThrow(/No active coach permission/i);
+  });
+
+  test("Block 1.3: ensureStorageCors lehnt reguläre Coaches ohne isAdmin ab und requestAthleteLinkByEmail greift mit Rate-Limit", async () => {
+    const db = admin.firestore();
+    const regularCoachUid = "coach_non_admin_sec";
+    await db.collection("users").doc(regularCoachUid).set({
+      uid: regularCoachUid,
+      role: "TRAINER",
+      isAdmin: false,
+      email: "regular.coach@orbit.test",
+    });
+
+    // Regulärer Coach darf Bucket-CORS nicht ändern
+    await expect(
+      (ensureStorageCors as any).run({
+        auth: { uid: regularCoachUid, token: { role: "TRAINER" } },
+        data: {},
+      })
+    ).rejects.toThrow(/Only admins/i);
+
+    // Rate-Limit für requestAthleteLinkByEmail prüfen (21. Anfrage muss mit resource-exhausted abbrechen)
+    resetCoachInviteRateLimitForTesting();
+    for (let i = 0; i < 20; i++) {
+      const r = await (requestAthleteLinkByEmail as any).run({
+        auth: { uid: regularCoachUid },
+        data: { email: `enum_test_${i}@orbit.test` },
+      });
+      expect(r.success).toBe(true);
+      expect(r.accountExists).toBeUndefined();
+    }
+    await expect(
+      (requestAthleteLinkByEmail as any).run({
+        auth: { uid: regularCoachUid },
+        data: { email: "enum_test_21@orbit.test" },
+      })
+    ).rejects.toThrow(/Too many invite requests/i);
+    resetCoachInviteRateLimitForTesting();
   });
 });
