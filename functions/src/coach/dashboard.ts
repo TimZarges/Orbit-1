@@ -38,13 +38,23 @@ export interface CoachDashboardAthlete {
 }
 
 /**
- * Berechnet den FormStatus anhand von CTL und TSB.
+ * Berechnet den FormStatus exakt nach derselben relativen `FormCalculator`-Logik (`TSB / CTL`)
+ * wie im Athleten-Screen (`lib/features/analysis/domain/form_calculator.dart`):
+ * - `CTL < 10.0` -> `building` (`lowBaseline`)
+ * - `TSB / CTL < -0.30` -> `caution` (`veryTired`)
+ * - `TSB / CTL < -0.10` -> `wellLoaded` (`wellLoaded`)
+ * - `TSB / CTL <= 0.15` -> `optimal` (`balanced`)
+ * - `TSB / CTL > 0.15` -> `fresh` (`fresh`)
  */
-function determineFormStatus(ctl: number, tsb: number): "wellLoaded" | "optimal" | "caution" | "fresh" | "building" {
-  if (ctl < 15) return "building";
-  if (tsb < -25) return "caution";
-  if (tsb >= -25 && tsb <= -5) return "wellLoaded";
-  if (tsb > -5 && tsb <= 15) return "optimal";
+export function determineFormStatus(
+  ctl: number,
+  tsb: number
+): "wellLoaded" | "optimal" | "caution" | "fresh" | "building" {
+  if (ctl < 10.0) return "building";
+  const ratio = tsb / ctl;
+  if (ratio < -0.30) return "caution";
+  if (ratio < -0.10) return "wellLoaded";
+  if (ratio <= 0.15) return "optimal";
   return "fresh";
 }
 

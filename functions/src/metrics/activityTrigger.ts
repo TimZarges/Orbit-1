@@ -63,6 +63,26 @@ export function hasLoadRelevantActivityChange(
 }
 
 /**
+ * Ermittelt den echten Spitzen-/Intervall-Leistungswert (Watt) für die PR-/Analyse-Push-Meldung.
+ * Verwendet echte Peak-/Intervall-Leistung (`mmp["300"]`, `mmp["60"]` oder `summary.maxPowerW`),
+ * niemals fälschlich die Normalized Power (`NP`).
+ */
+export function resolvePeakPowerWatt(data: Record<string, any>): number | undefined {
+  const mmp = data?.metrics?.mmp;
+  if (mmp && typeof mmp === "object") {
+    const best5m = Number(mmp["300"] ?? mmp[300] ?? 0);
+    if (Number.isFinite(best5m) && best5m > 0) return Math.round(best5m);
+    const best1m = Number(mmp["60"] ?? mmp[60] ?? 0);
+    if (Number.isFinite(best1m) && best1m > 0) return Math.round(best1m);
+  }
+  const maxPowerW = Number(data?.summary?.maxPowerW ?? 0);
+  if (Number.isFinite(maxPowerW) && maxPowerW > 0) {
+    return Math.round(maxPowerW);
+  }
+  return undefined;
+}
+
+/**
  * Kern-Handler für `onActivityWritten` (exportiert für direkte Unit-Tests ohne Emulator-Trigger-Overhead).
  * Überspringt reine Metadaten-Edits (z. B. Titel, Notiz, RPE) sofort ohne Firestore-Writes.
  */
@@ -255,12 +275,13 @@ export async function handleActivityWrittenEvent(params: {
         createInAppNotification,
         sendActivityAnalyzedPush,
       } = await import("../notifications");
+      const peakBestWatt = resolvePeakPowerWatt(data);
       await sendActivityAnalyzedPush({
         recipientId: uid,
         activityId,
         sport,
         tss: calculatedTss,
-        bestWatt: calculatedNp > 0 ? calculatedNp : undefined,
+        bestWatt: peakBestWatt,
       });
 
       // In-App-Mitteilung für neuen PR / Bestwert an Athleten (falls ermittelt)
@@ -401,14 +422,26 @@ export async function updateAggregates(
     }
 
     const dailyTssMap: Record<string, number> = {};
+    const daysWithValidLoad = new Set<string>();
+    const daysWithNoHrActivity = new Set<string>();
     let earliestDate: string | null = null;
     for (const doc of actsSnap.docs) {
       const act = doc.data();
       const dStr = act.localDate;
       if (!dStr || typeof dStr !== "string") continue;
       if (!isFullRebuild && (dStr < startStr || dStr > endStr)) continue;
-      const tss = act.metrics?.tss ?? act.summary?.orbitLoad ?? 0;
-      dailyTssMap[dStr] = (dailyTssMap[dStr] || 0) + (typeof tss === "number" ? tss : 0);
+      const rawTss = act.metrics?.tss ?? act.summary?.orbitLoad ?? null;
+      const isNoHrAct =
+        act.metrics?.loadUnavailableReason === "NO_HR" ||
+        act.dataQuality?.hrStatus === "NO_HR" ||
+        act.dataQuality?.hasHeartRate === false;
+      if (typeof rawTss === "number" && Number.isFinite(rawTss) && rawTss > 0) {
+        dailyTssMap[dStr] = (dailyTssMap[dStr] || 0) + rawTss;
+        daysWithValidLoad.add(dStr);
+      } else if (isNoHrAct) {
+        // Reale Einheit ohne Pulssensor separat vormerken (niemals als 0-Last-Ruhetag verfälschen)
+        daysWithNoHrActivity.add(dStr);
+      }
       if (!earliestDate || dStr < earliestDate) {
         earliestDate = dStr;
       }
@@ -496,32 +529,55 @@ export async function updateAggregates(
     for (let cur = new Date(startObj.getTime()); cur <= endObj; cur.setUTCDate(cur.getUTCDate() + 1)) {
       daysProcessed++;
       const curStr = cur.toISOString().split("T")[0];
+      const isNoHrOnlyDay =
+        daysWithNoHrActivity.has(curStr) && !daysWithValidLoad.has(curStr);
       const dayTss = dailyTssMap[curStr] || 0;
       const roundedTss = Math.round(dayTss);
-      ctl = calculateDailyLoadEMA(ctl, dayTss, 42);
-      atl = calculateDailyLoadEMA(atl, dayTss, 7);
-      const tsb = ctl - atl;
+
+      // Korrekte Banister-TSB-Definition ohne Off-by-one:
+      // TSB_heute = CTL_gestern - ATL_gestern (Form beim Start in den heutigen Tag).
+      const prevCtl = ctl;
+      const prevAtl = atl;
+      const tsb = prevCtl - prevAtl;
+
+      if (isNoHrOnlyDay) {
+        // Reale Aktivität ohne Herzfrequenz/Leistung verfälscht CTL/ATL nicht als 0-Ruhetag:
+        // CTL/ATL werden neutral fortgeschrieben und der Tag explizit als `NO_HR_MISSING` markiert.
+        ctl = prevCtl;
+        atl = prevAtl;
+      } else {
+        ctl = calculateDailyLoadEMA(prevCtl, dayTss, 42);
+        atl = calculateDailyLoadEMA(prevAtl, dayTss, 7);
+      }
 
       const nextCtl = Number(ctl.toFixed(1));
       const nextAtl = Number(atl.toFixed(1));
       const nextTsb = Number(tsb.toFixed(1));
+      const nextLoadStatus = isNoHrOnlyDay ? "NO_HR_MISSING" : "OK";
 
       const prevAgg = existingAggregates.get(curStr);
       const shouldPersistAgg =
-        dayTss > 0 || cur >= cutoffObj || curStr === localDate || curStr === todayStr || Boolean(prevAgg);
+        dayTss > 0 ||
+        isNoHrOnlyDay ||
+        cur >= cutoffObj ||
+        curStr === localDate ||
+        curStr === todayStr ||
+        Boolean(prevAgg);
       const hasAggDelta =
         !prevAgg ||
-        prevAgg.dailyLoad !== roundedTss ||
+        prevAgg.dailyLoad !== (isNoHrOnlyDay ? null : roundedTss) ||
         prevAgg.ctl !== nextCtl ||
         prevAgg.atl !== nextAtl ||
-        prevAgg.tsb !== nextTsb;
+        prevAgg.tsb !== nextTsb ||
+        (prevAgg.loadStatus ?? "OK") !== nextLoadStatus;
 
       if (shouldPersistAgg && hasAggDelta) {
         aggregatesWritten++;
         pendingWrites.push({
           ref: aggregatesCol.doc(curStr),
           payload: {
-            dailyLoad: roundedTss,
+            dailyLoad: isNoHrOnlyDay ? null : roundedTss,
+            loadStatus: nextLoadStatus,
             ctl: nextCtl,
             atl: nextAtl,
             tsb: nextTsb,
@@ -531,11 +587,14 @@ export async function updateAggregates(
         });
       }
 
-      // `dailyMetrics` NUR schreiben, wenn sich `activitiesTss` tatsächlich verändert hat (keine No-Op-Writes)
+      // `dailyMetrics` NUR schreiben, wenn eine reale Last vorliegt (kein 0-Write bei NO_HR-Tagen)
       const prevDm = existingDailyMetrics.get(curStr);
       const prevDmTss = typeof prevDm?.activitiesTss === "number" ? prevDm.activitiesTss : null;
       const shouldTouchDm =
-        roundedTss > 0 || (prevDmTss !== null && prevDmTss !== roundedTss) || (curStr === localDate && prevDmTss !== roundedTss);
+        !isNoHrOnlyDay &&
+        (roundedTss > 0 ||
+          (prevDmTss !== null && prevDmTss !== roundedTss) ||
+          (curStr === localDate && prevDmTss !== roundedTss));
       if (shouldTouchDm && prevDmTss !== roundedTss) {
         dailyMetricsWritten++;
         pendingWrites.push({
@@ -567,10 +626,12 @@ export async function updateAggregates(
 
       try {
         const { computeDailyHealthScores } = await import("../health/healthTrigger");
+        const todayIsNoHrOnly =
+          daysWithNoHrActivity.has(todayStr) && !daysWithValidLoad.has(todayStr);
         if (localDate && localDate !== todayStr && dailyMetricsWritten > 0) {
           await computeDailyHealthScores(db, uid, localDate);
         }
-        if (dailyMetricsWritten > 0) {
+        if (dailyMetricsWritten > 0 && !todayIsNoHrOnly) {
           await computeDailyHealthScores(db, uid, todayStr);
         }
       } catch (_) {

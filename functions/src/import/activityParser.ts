@@ -975,8 +975,10 @@ export async function parseActivityAndSave(
     // Standardwerte nutzen
   }
 
-  const powerSeries = (parsed.streams?.power || []).map((v) => (typeof v === "number" && v >= 0 ? v : 0));
-  const hasPower = (parsed.streams?.power || []).some((v) => typeof v === "number" && v > 0);
+  // Pausen-Lücken (`null`) werden aus der Leistungsreihe ausgeklammert, statt als 0 W
+  // den Leistungsmittelwert/NP zu verfälschen; echte 0-W-Rollphasen bleiben erhalten.
+  const powerSeries = extractActivePowerSamples(parsed.streams?.power || []);
+  const hasPower = powerSeries.some((v) => v > 0);
   const hrSeries = (parsed.streams?.heartRate || []).map((v) => (typeof v === "number" && v > 0 ? v : 0));
   const hasHr = hrSeries.some((v) => v > 0);
   const speedSeries = (parsed.streams?.speed || []).map((v) => (typeof v === "number" && v >= 0 ? v : 0));
@@ -1148,6 +1150,21 @@ export async function parseFitAndSave(
   source: "GARMIN" | "FIT_UPLOAD" | "DEMO"
 ) {
   return parseActivityAndSave(uid, activityId, buffer, source, "activity.fit");
+}
+
+/**
+ * Filtert Pausen-Lücken (`null`) aus einem 1-Hz-Leistungsstream, sodass Standpausen
+ * nicht fälschlich als `0 W` in Durchschnittswerte/NP einfließen. Echte Rollphasen mit
+ * explizit aufgezeichneten `0 W` bleiben als gültige Messpunkte erhalten.
+ */
+export function extractActivePowerSamples(stream: (number | null)[]): number[] {
+  const out: number[] = [];
+  for (const v of stream) {
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+      out.push(v);
+    }
+  }
+  return out;
 }
 
 /**
