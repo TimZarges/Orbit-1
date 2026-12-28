@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ORBIT Offizielles Android Adaptive Launcher Icon (API 26+)
+  Hintergrund: Marken-Navy (#001F47)
+  Vordergrund: Textfreie Volt-Orbit-Bildmarke (#CDFB17) + weißer Satelliten-Punkt (66 %-Safe-Zone)
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
