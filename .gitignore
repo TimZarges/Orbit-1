@@ -89,6 +89,7 @@ functions/lib/
 
 # Local cache & reference files
 .firebase/
+.tmp/
 files/
 docs/research/screenshots/
 
