@@ -686,6 +686,126 @@ service cloud.firestore {
         !('trainerVerified' in data);
     }
 
+    /**
+     * Prüft, ob ein vom Client angegebener Storage-Pfad für Aktivitäts-Rohdateien
+     * (`rawFilePath`, `storagePath`, `fitFilePath`) strikt im eigenen Benutzer-Namespace liegt
+     * (`users/{uid}/(rawActivities|fit|uploads)/<dateiname>`) und keine Pfad-Traversal-Sequenzen (`..`)
+     * oder zusätzliche Unterverzeichnisse enthält. Verhindert Cross-Tenant-Dateizugriffe und
+     * unberechtigte Server-Trigger auf fremde Rohdaten.
+     */
+    function isValidUserActivityStoragePath(pathVal) {
+      return pathVal is string &&
+        pathVal.size() <= 512 &&
+        pathVal.matches('^users/' + request.auth.uid + '/(rawActivities|fit|uploads)/[^/]+$') &&
+        !pathVal.matches('.*\\.\\..*');
+    }
+
+    /**
+     * Validiert die vom Athleten bearbeitbaren Metadaten- und Bewertungsfelder eines
+     * Aktivitäts-Dokuments (`activities/{activityId}`). Wird sowohl bei `create` als auch
+     * bei `update` aufgerufen (Validator Function Pattern gegen Update-Bypass), um Typ-Sicherheit
+     * und DoS-Längen-/Größengrenzen durchgängig zu erzwingen.
+     */
+    function isValidActivityEditableFields(data) {
+      return
+        (!('title' in data) || checkOptionalStringSize(data.title, 0, 500)) &&
+        (!('notes' in data) || checkOptionalStringSize(data.notes, 0, 5000)) &&
+        (!('description' in data) || checkOptionalStringSize(data.description, 0, 5000)) &&
+        (!('rpe' in data) || data.rpe == null || (data.rpe is number && data.rpe >= 0 && data.rpe <= 10)) &&
+        (!('rpe2d' in data) || data.rpe2d == null || (data.rpe2d is map && data.rpe2d.keys().size() <= 10)) &&
+        (!('feeling' in data) || data.feeling == null ||
+          (data.feeling is number && data.feeling >= 0 && data.feeling <= 10) ||
+          checkStringSize(data.feeling, 0, 100)) &&
+        (!('wellbeing' in data) || data.wellbeing == null ||
+          (data.wellbeing is number && data.wellbeing >= 0 && data.wellbeing <= 10) ||
+          checkStringSize(data.wellbeing, 0, 100) ||
+          (data.wellbeing is map && data.wellbeing.keys().size() <= 15)) &&
+        (!('tags' in data) || data.tags == null || (data.tags is list && data.tags.size() <= 30)) &&
+        (!('sport' in data) || checkOptionalStringSize(data.sport, 0, 50)) &&
+        (!('subSport' in data) || checkOptionalStringSize(data.subSport, 0, 50)) &&
+        (!('plannedWorkoutId' in data) || checkOptionalStringSize(data.plannedWorkoutId, 0, 128)) &&
+        (!('matchStatus' in data) || checkOptionalStringSize(data.matchStatus, 0, 50)) &&
+        (!('updatedAt' in data) || data.updatedAt == null ||
+          data.updatedAt is timestamp ||
+          checkStringSize(data.updatedAt, 1, 40));
+    }
+
+    /**
+     * Validiert die clientseitige Anlage eines Aktivitäts-Dokuments (`activities/{activityId}`):
+     * - Erzwingt Eigentümerschaft (`athleteId == request.auth.uid`, sowie `userId == request.auth.uid` falls gesetzt).
+     * - Begrenzt sämtliche Felder per strikter Whitelist (`hasOnly`) auf legitime Upload-/Client-Felder.
+     * - Sperrt rein serverseitige Felder (`metrics`, `metricsVersion`, `coachId`, `streamsPath`, `dataQuality`)
+     *   explizit als Defense-in-Depth gegen Client-Fälschung von Kennzahlen und Verknüpfungen.
+     * - Prüft Storage-Pfade (`rawFilePath`, `storagePath`, `fitFilePath`) gegen Prefix-Spoofing und Path-Traversal.
+     */
+    function isValidActivityCreate(data) {
+      return
+        // Eigentümerschaft des Athleten als Pflichtfeld
+        'athleteId' in data &&
+        data.athleteId is string &&
+        data.athleteId == request.auth.uid &&
+        // Strikte Feld-Whitelist für legitime Client-Uploads (`activity_upload_provider.dart`)
+        data.keys().hasOnly([
+          'id', 'athleteId', 'userId', 'title', 'sport', 'subSport', 'type',
+          'startTimeUtc', 'localDate', 'utcOffsetMinutes', 'durationSec', 'distanceM',
+          'elevationGainM', 'source', 'externalId', 'summary', 'rawFilePath',
+          'storagePath', 'fitFilePath', 'hasStreams', 'processing', 'notes',
+          'description', 'rpe', 'rpe2d', 'feeling', 'wellbeing', 'tags',
+          'plannedWorkoutId', 'matchStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        // Explizites Verbot serverseitiger Felder (Defense-in-Depth gegen Kennzahlen-/Rollen-Manipulation)
+        !data.keys().hasAny(['metrics', 'metricsVersion', 'coachId', 'streamsPath', 'dataQuality']) &&
+        // Optionales `userId`-Feld darf niemals eine fremde UID enthalten
+        (!('userId' in data) || (data.userId is string && data.userId == request.auth.uid)) &&
+        // Strikte Prefix- und Path-Traversal-Prüfung für alle Rohdatei-Storage-Pfade
+        (!('rawFilePath' in data) || isValidUserActivityStoragePath(data.rawFilePath)) &&
+        (!('storagePath' in data) || isValidUserActivityStoragePath(data.storagePath)) &&
+        (!('fitFilePath' in data) || isValidUserActivityStoragePath(data.fitFilePath)) &&
+        // Typ- und Größenprüfungen der übrigen Upload-Metadaten (DoS-Schutz)
+        (!('id' in data) || checkOptionalStringSize(data.id, 1, 128)) &&
+        (!('type' in data) || checkOptionalStringSize(data.type, 1, 50)) &&
+        (!('startTimeUtc' in data) || data.startTimeUtc == null ||
+          data.startTimeUtc is timestamp ||
+          checkStringSize(data.startTimeUtc, 1, 40)) &&
+        (!('localDate' in data) || checkOptionalStringSize(data.localDate, 1, 20)) &&
+        (!('utcOffsetMinutes' in data) || data.utcOffsetMinutes == null ||
+          (data.utcOffsetMinutes is number && data.utcOffsetMinutes >= -840 && data.utcOffsetMinutes <= 840)) &&
+        (!('durationSec' in data) || data.durationSec == null || (data.durationSec is number && data.durationSec >= 0)) &&
+        (!('distanceM' in data) || data.distanceM == null || (data.distanceM is number && data.distanceM >= 0)) &&
+        (!('elevationGainM' in data) || data.elevationGainM == null || (data.elevationGainM is number && data.elevationGainM >= 0)) &&
+        (!('source' in data) || checkOptionalStringSize(data.source, 1, 50)) &&
+        (!('externalId' in data) || checkOptionalStringSize(data.externalId, 1, 200)) &&
+        (!('summary' in data) || data.summary == null || (data.summary is map && data.summary.keys().size() <= 40)) &&
+        (!('hasStreams' in data) || data.hasStreams == null || data.hasStreams is bool) &&
+        (!('processing' in data) || data.processing == null || (data.processing is map && data.processing.keys().size() <= 15)) &&
+        (!('createdAt' in data) || data.createdAt == null ||
+          data.createdAt is timestamp ||
+          checkStringSize(data.createdAt, 1, 40)) &&
+        // Gemeinsame Validierung aller bearbeitbaren Aktivitätsfelder
+        isValidActivityEditableFields(data);
+    }
+
+    /**
+     * Validiert die clientseitige Aktualisierung eines Aktivitäts-Dokuments (`activities/{activityId}`):
+     * - Nur der Eigentümer darf aktualisieren und `athleteId` bleibt unveränderlich.
+     * - Über `diff(resource.data).affectedKeys().hasOnly(...)` werden ausschließlich explizit
+     *   freigegebene Metadaten- und Bewertungsfelder änderbar gemacht; dadurch bleiben alle
+     *   serverseitigen und unveränderlichen Felder (`rawFilePath`, `streamsPath`, `metrics`,
+     *   `metricsVersion`, `coachId`, `athleteId`, `userId`, `storagePath`, `fitFilePath`,
+     *   `source`, `externalId`, `processing`, `createdAt`, `dataQuality`) strikt geschützt.
+     * - Ruft zusätzlich `isValidActivityEditableFields` auf (Schutz vor Update-Bypass).
+     */
+    function isValidActivityUpdate() {
+      return
+        resource.data.athleteId == request.auth.uid &&
+        request.resource.data.athleteId == resource.data.athleteId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'notes', 'description', 'rpe', 'rpe2d', 'feeling', 'wellbeing',
+          'tags', 'sport', 'subSport', 'plannedWorkoutId', 'matchStatus', 'updatedAt'
+        ]) &&
+        isValidActivityEditableFields(request.resource.data);
+    }
+
     // ===============================================================
     // Security Rules
     // ===============================================================
@@ -886,13 +1006,15 @@ service cloud.firestore {
 
     // Aktivitäten: Zugriff für den Athleten selbst sowie für autorisierte Coaches über coachLinks (auch bei älteren Aktivitäten ohne coachId-Feld).
     // Nach Widerruf der Verknüpfung (status == 'REVOKED') sperrt isCoachForActivities den Zugriff sofort.
+    // Client-Writes sind strikt auf den Eigentümer, whitelisted Felder sowie gescopte Storage-Pfade begrenzt;
+    // serverseitige Felder (`metrics`, `metricsVersion`, `coachId`, `streamsPath`, `dataQuality`) sind für Clients gesperrt.
     match /activities/{activityId} {
       allow read: if isAuthenticated() && (
         resource.data.athleteId == request.auth.uid ||
         isCoachForActivities(resource.data.athleteId)
       );
-      allow create: if isAuthenticated() && request.resource.data.athleteId == request.auth.uid; // Prototype
-      allow update: if isAuthenticated() && resource.data.athleteId == request.auth.uid && request.resource.data.athleteId == resource.data.athleteId; // Prototype, immutable athleteId
+      allow create: if isAuthenticated() && isValidActivityCreate(request.resource.data);
+      allow update: if isAuthenticated() && isValidActivityUpdate();
       allow delete: if isAuthenticated() && resource.data.athleteId == request.auth.uid;
 
       // Einheits-Kommentare an absolvierten Aktivitäten (`activities/{activityId}/comments/{commentId}`):

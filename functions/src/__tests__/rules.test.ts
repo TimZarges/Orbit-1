@@ -2084,6 +2084,81 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
         })
       );
     });
+
+    it("Block 1.2: sperrt fremden rawFilePath, Manipulation von metrics/coachId/streamsPath auf activities, erlaubt Titel-Update", async () => {
+      const aliceDb = testEnv.authenticatedContext("alice").firestore();
+
+      // Basis-Aktivität per Admin-SDK anlegen
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await ctx.firestore().collection("activities").doc("act_sec_1").set({
+          athleteId: "alice",
+          title: "Grundlagenlauf",
+          sport: "RUN",
+          rawFilePath: "users/alice/rawActivities/act_sec_1.fit",
+          streamsPath: "users/alice/streams/act_sec_1.json.gz",
+          metrics: { tss: 55 },
+        });
+      });
+
+      // Legitimes Titel-Update durch Eigentümerin -> erlaubt
+      await assertSucceeds(
+        aliceDb.collection("activities").doc("act_sec_1").update({
+          title: "Grundlagenlauf am Main",
+        })
+      );
+
+      // Negativ-Test 1: Manipulation von rawFilePath auf fremden Nutzer -> abgelehnt (IDOR-Schutz)
+      await assertFails(
+        aliceDb.collection("activities").doc("act_sec_1").update({
+          rawFilePath: "users/victim/rawActivities/secret.fit",
+        })
+      );
+
+      // Negativ-Test 2: Manipulation von streamsPath, metrics oder coachId -> abgelehnt
+      await assertFails(
+        aliceDb.collection("activities").doc("act_sec_1").update({
+          streamsPath: "users/victim/streams/secret.json.gz",
+        })
+      );
+      await assertFails(
+        aliceDb.collection("activities").doc("act_sec_1").update({
+          metrics: { tss: 999 },
+        })
+      );
+      await assertFails(
+        aliceDb.collection("activities").doc("act_sec_1").update({
+          coachId: "evilCoach",
+        })
+      );
+
+      // Negativ-Test 3: Create mit fremdem rawFilePath oder serverseitigem metrics-Feld -> abgelehnt
+      await assertFails(
+        aliceDb.collection("activities").doc("act_idor_create").set({
+          athleteId: "alice",
+          title: "Fake Upload",
+          sport: "BIKE",
+          rawFilePath: "users/victim/rawActivities/stolen.fit",
+        })
+      );
+      await assertFails(
+        aliceDb.collection("activities").doc("act_metrics_create").set({
+          athleteId: "alice",
+          title: "Fake Metrics",
+          sport: "BIKE",
+          metrics: { tss: 250 },
+        })
+      );
+
+      // Legitimes Create mit eigenem rawFilePath -> erlaubt
+      await assertSucceeds(
+        aliceDb.collection("activities").doc("act_valid_create").set({
+          athleteId: "alice",
+          title: "Sauberer Upload",
+          sport: "BIKE",
+          rawFilePath: "users/alice/rawActivities/act_valid_create.fit",
+        })
+      );
+    });
   });
 });
 

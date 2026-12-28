@@ -2,6 +2,10 @@ import { onObjectFinalized } from "firebase-functions/v2/storage";
 import * as admin from "firebase-admin";
 import * as logger from "firebase-functions/logger";
 import { parseActivityAndSave } from "./activityParser";
+import {
+  isActivityOwnershipValidForUpload,
+  isSafeDocumentId,
+} from "./storagePathGuard";
 
 export * from "./activityParser";
 export * from "./bulkImport";
@@ -30,6 +34,12 @@ export const processFitUpload = onObjectFinalized(
     const activityId = match[2];
     const extension = match[3].toLowerCase();
 
+    // Sicherheits-Check: UID und Aktivitäts-ID müssen frei von Pfadtrennern/Traversal sein
+    if (!isSafeDocumentId(uid) || !isSafeDocumentId(activityId)) {
+      logger.warn(`Blocked unsafe uid/activityId in storage trigger: ${filePath}`);
+      return;
+    }
+
     // Verhindere Endlosschleifen & Überschreiben, wenn parseActivityAndSave oder handleGarminActivityFile die Datei selbst archiviert hat
     if (
       event.data.metadata?.archivedByBackend === "true" ||
@@ -48,6 +58,18 @@ export const processFitUpload = onObjectFinalized(
     const activityRef = db.collection("activities").doc(activityId);
 
     try {
+      // Ownership-Check: Verhindert Activity-ID-Hijacking, falls das Dokument bereits einem anderen Athleten gehört
+      const existingSnap = await activityRef.get();
+      if (
+        existingSnap.exists &&
+        !isActivityOwnershipValidForUpload(existingSnap.data(), uid)
+      ) {
+        logger.warn(
+          `Blocked activity hijacking attempt: uid=${uid} tried to overwrite activityId=${activityId}`
+        );
+        return;
+      }
+
       await activityRef.set({
         athleteId: uid,
         processing: { state: "PROCESSING" },

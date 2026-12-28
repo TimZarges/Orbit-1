@@ -9,6 +9,10 @@
 
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
+import {
+  isSafeAthleteStoragePath,
+  isSafeDocumentId,
+} from "./storagePathGuard";
 
 /**
  * Löscht eine Aktivität des authentifizierten Athleten rückstandslos aus Firestore und Cloud Storage.
@@ -22,8 +26,8 @@ export const deleteActivity = onCall(
     }
 
     const { activityId, athleteId } = request.data || {};
-    if (!activityId || !athleteId) {
-      throw new HttpsError("invalid-argument", "Missing activityId or athleteId.");
+    if (!isSafeDocumentId(activityId) || !isSafeDocumentId(athleteId)) {
+      throw new HttpsError("invalid-argument", "Valid activityId and athleteId are required.");
     }
 
     if (uid !== athleteId) {
@@ -70,11 +74,12 @@ export const deleteActivity = onCall(
       `users/${athleteId}/rawActivities/${activityId}.gpx`,
       `users/${athleteId}/rawActivities/${activityId}.json`,
     ]);
-    if (typeof docData.rawFilePath === "string" && docData.rawFilePath.length > 0) {
-      storagePaths.add(docData.rawFilePath);
+    // Zusätzliche Pfade aus dem Dokument nur löschen, wenn sie strikt unter users/{athleteId}/ liegen (IDOR-Schutz)
+    if (isSafeAthleteStoragePath(docData.rawFilePath, athleteId)) {
+      storagePaths.add(String(docData.rawFilePath).trim());
     }
-    if (typeof docData.streamsPath === "string" && docData.streamsPath.length > 0) {
-      storagePaths.add(docData.streamsPath);
+    if (isSafeAthleteStoragePath(docData.streamsPath, athleteId)) {
+      storagePaths.add(String(docData.streamsPath).trim());
     }
 
     await Promise.allSettled(

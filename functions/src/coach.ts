@@ -7,6 +7,10 @@
 
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
+import {
+  isSafeAthleteStoragePath,
+  isSafeDocumentId,
+} from "./import/storagePathGuard";
 import * as crypto from "crypto";
 
 export * from "./coach/dashboard";
@@ -1306,8 +1310,8 @@ export const downloadActivityFit = onCall(async (request) => {
 
   const rawActivityId = request.data?.activityId;
   const activityId = typeof rawActivityId === "string" ? rawActivityId.trim() : "";
-  if (!activityId) {
-    throw new HttpsError("invalid-argument", "activityId is required.");
+  if (!isSafeDocumentId(activityId)) {
+    throw new HttpsError("invalid-argument", "Valid activityId is required.");
   }
 
   const db = admin.firestore();
@@ -1318,8 +1322,8 @@ export const downloadActivityFit = onCall(async (request) => {
 
   const actData = actSnap.data()!;
   const athleteId = typeof actData.athleteId === "string" ? actData.athleteId : "";
-  if (!athleteId) {
-    throw new HttpsError("failed-precondition", "Activity has no athleteId.");
+  if (!isSafeDocumentId(athleteId)) {
+    throw new HttpsError("failed-precondition", "Activity has no valid athleteId.");
   }
 
   // Strenge Autorisierungsprüfung: Entweder Athlet selbst oder aktiv freigegebener Coach
@@ -1335,10 +1339,14 @@ export const downloadActivityFit = onCall(async (request) => {
     }
   }
 
-  // Kandidaten-Pfade in Storage priorisiert prüfen (.fit / .fit.gz vor evtl. rawFilePath)
+  // Kandidaten-Pfade in Storage priorisiert prüfen — strikt auf users/{athleteId}/ begrenzt (IDOR-Schutz)
   const rawFilePath = typeof actData.rawFilePath === "string" ? actData.rawFilePath.trim() : "";
   const candidates: string[] = [];
-  if (rawFilePath && /\.(fit|tcx|gpx)(\.gz)?$/i.test(rawFilePath)) {
+  if (
+    rawFilePath &&
+    /\.(fit|tcx|gpx)(\.gz)?$/i.test(rawFilePath) &&
+    isSafeAthleteStoragePath(rawFilePath, athleteId)
+  ) {
     candidates.push(rawFilePath);
   }
   const canonicalPaths = [
