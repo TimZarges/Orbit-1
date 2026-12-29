@@ -1,3 +1,5 @@
+> **ARCHIVIERT — Stand 14.10.2026:** Alle 14 historischen Beta-Blocker aus diesem Inventar wurden bis ORBIT V2.0 (Phase A Hardening) vollständig behoben bzw. entfernt. Diese Datei dient ausschließlich der historischen Dokumentation.
+
 # TODO- und Platzhalter-Inventar (Beta-Planung)
 
 > **Stand:** 2026-10-14  
