@@ -103,4 +103,4 @@ jobs:
           npx -y firebase-tools@latest emulators:exec \
             --only firestore,storage \
             --project demo-orbit-ci \
-            "npx --prefix functions jest --runInBand src/__tests__/rules.test.ts src/__tests__/storageRules.test.ts src/__tests__/coachLink.test.ts src/__tests__/gdprArt17Art20Emulator.test.ts"
+            "cd functions && npx jest --runInBand src/__tests__/rules.test.ts src/__tests__/storageRules.test.ts src/__tests__/coachLink.test.ts src/__tests__/gdprArt17Art20Emulator.test.ts"
