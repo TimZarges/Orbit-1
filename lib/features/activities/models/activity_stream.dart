@@ -122,20 +122,36 @@ class ActivityStream {
   factory ActivityStream.fromJsonMap(Map<String, dynamic> json) {
     final version = (json['version'] as num?)?.toInt() ?? 1;
     final sampleRateSec = (json['sampleRateSec'] as num?)?.toInt() ?? 1;
-    final length = (json['length'] as num?)?.toInt() ?? 0;
+    final length = (json['length'] as num?)?.toInt() ??
+        (json['lengthSec'] as num?)?.toInt() ??
+        0;
 
-    final timeList = json['time'] as List<dynamic>? ?? [];
-    final hrList = json['heartRate'] as List<dynamic>?;
-    final powerList = json['power'] as List<dynamic>?;
+    final timeList = json['time'] as List<dynamic>? ?? const [];
+    final hrList = (json['heartRate'] ?? json['hr']) as List<dynamic>?;
+    final powerList = (json['power'] ?? json['watts']) as List<dynamic>?;
     final cadList = json['cadence'] as List<dynamic>?;
     final speedList = json['speed'] as List<dynamic>?;
     final altList = json['altitude'] as List<dynamic>?;
-    final latList = json['positionLat'] as List<dynamic>?;
-    final lngList = json['positionLng'] as List<dynamic>?;
+    final latList = (json['positionLat'] ?? json['lat']) as List<dynamic>?;
+    final lngList = (json['positionLng'] ?? json['positionLong'] ?? json['lng'])
+        as List<dynamic>?;
     final tempList = json['temperature'] as List<dynamic>?;
     final coreTempList = json['coreTemperature'] as List<dynamic>?;
 
-    final count = timeList.isNotEmpty ? timeList.length : length;
+    final maxSeriesLen = <int>[
+      timeList.length,
+      length,
+      hrList?.length ?? 0,
+      powerList?.length ?? 0,
+      speedList?.length ?? 0,
+      altList?.length ?? 0,
+      latList?.length ?? 0,
+      lngList?.length ?? 0,
+    ].fold<int>(0, (a, b) => a > b ? a : b);
+    final count = timeList.isNotEmpty ? timeList.length : maxSeriesLen;
+    final effectiveTimeList = timeList.isNotEmpty
+        ? timeList
+        : List<int>.generate(count, (idx) => idx * sampleRateSec);
     final points = <ActivityStreamPoint>[];
 
     double cumulativeDist = 0.0;
@@ -147,22 +163,22 @@ class ActivityStream {
         cumulativeDist += s * sampleRateSec;
       }
 
-      points.add(ActivityStreamPoint.fromArrays(
-        index: i,
-        time: timeList.isNotEmpty
-            ? timeList
-            : List.generate(count, (idx) => idx * sampleRateSec),
-        heartRate: hrList,
-        power: powerList,
-        cadence: cadList,
-        speed: speedList,
-        altitude: altList,
-        positionLat: latList,
-        positionLng: lngList,
-        temperature: tempList,
-        coreTemperature: coreTempList,
-        cumulativeDistance: cumulativeDist,
-      ),);
+      points.add(
+        ActivityStreamPoint.fromArrays(
+          index: i,
+          time: effectiveTimeList,
+          heartRate: hrList,
+          power: powerList,
+          cadence: cadList,
+          speed: speedList,
+          altitude: altList,
+          positionLat: latList,
+          positionLng: lngList,
+          temperature: tempList,
+          coreTemperature: coreTempList,
+          cumulativeDistance: cumulativeDist,
+        ),
+      );
     }
 
     return ActivityStream(
