@@ -2299,6 +2299,121 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       );
     });
   });
+
+  describe("V2.0.2 Registrierungs- & Consent-Flow (users/{uid} + consents)", () => {
+    it("erlaubt initiales Athlete-Create + unveränderliches Art.-9-Consent-Create, blockiert Coach-Self-Assign & Consent-Mutation", async () => {
+      const freshAthleteDb = testEnv.authenticatedContext("reg_athlete_1").firestore();
+      const freshCoachDb = testEnv.authenticatedContext("reg_coach_1").firestore();
+
+      // 1. Athlet darf initiales Basis-Dokument ohne privilegierte Felder anlegen
+      await assertSucceeds(
+        freshAthleteDb.collection("users").doc("reg_athlete_1").set({
+          uid: "reg_athlete_1",
+          email: "athlete.reg@orbit-test.local",
+          role: "ATHLETE",
+          onboardingCompleted: true,
+          profile: {
+            displayName: "Neue Athletin",
+            trainingContext: {
+              weeklyAvailability: {},
+              homeLocation: {
+                city: "Köln",
+                postalCode: "50667",
+                countryCode: "DE",
+              },
+            },
+          },
+          settings: {
+            language: "de",
+            experienceLevel: "beginner",
+          },
+        })
+      );
+
+      // 2. Client darf sich NICHT selbst direkt role: 'TRAINER' geben (muss über setInitialRole laufen)
+      await assertFails(
+        freshCoachDb.collection("users").doc("reg_coach_1").set({
+          uid: "reg_coach_1",
+          email: "coach.reg@orbit-test.local",
+          role: "TRAINER",
+        })
+      );
+
+      // 3. Unveränderliches Art.-9-Consent-Dokument per create erlaubt; update & delete verboten
+      const consentRef = freshAthleteDb
+        .collection("users")
+        .doc("reg_athlete_1")
+        .collection("consents")
+        .doc("registration_art9");
+
+      await assertSucceeds(
+        consentRef.set({
+          type: "GDPR_ART9_HEALTH_AND_TERMS",
+          version: "v2.0",
+          granted: true,
+          accepted: true,
+          consentGiven: true,
+          source: "REGISTRATION",
+        })
+      );
+      await assertFails(consentRef.update({ granted: false }));
+      await assertFails(consentRef.delete());
+    });
+
+    it("erlaubt nach serverseitigem setInitialRole Profil-/Settings-Updates ohne immutable Felder, blockiert role/uid/email-Manipulation", async () => {
+      // Simuliere serverseitiges setInitialRole für Coach
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await ctx.firestore().collection("users").doc("reg_coach_2").set({
+          uid: "reg_coach_2",
+          email: "coach2@orbit-test.local",
+          role: "TRAINER",
+          trainerVerified: false,
+          coachId: null,
+          onboardingCompleted: true,
+          profile: { displayName: "Coach Zwei" },
+          settings: { coachMode: "simpleDownload", language: "de" },
+        });
+      });
+
+      const coachDb = testEnv.authenticatedContext("reg_coach_2").firestore();
+
+      // Nachgelagertes Profil-/Settings-Update ohne immutable Felder ist erlaubt
+      await assertSucceeds(
+        coachDb.collection("users").doc("reg_coach_2").set(
+          {
+            onboardingCompleted: true,
+            profile: {
+              displayName: "Coach Zwei",
+              trainingContext: {
+                weeklyAvailability: {},
+                homeLocation: { postalCode: "80331", countryCode: "DE" },
+              },
+            },
+            settings: { coachMode: "fullAnalysis", language: "de" },
+          },
+          { merge: true }
+        )
+      );
+
+      // Überschreiben von role/email/uid durch den Client wird strikt blockiert
+      await assertFails(
+        coachDb.collection("users").doc("reg_coach_2").set(
+          {
+            role: "ATHLETE",
+          },
+          { merge: true }
+        )
+      );
+      await assertFails(
+        coachDb.collection("users").doc("reg_coach_2").set(
+          {
+            email: "hijack@orbit-test.local",
+          },
+          { merge: true }
+        )
+      );
+    });
+  });
 });
 
 

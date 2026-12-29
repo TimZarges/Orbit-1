@@ -67,9 +67,15 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
       final currentUser = authState.valueOrNull;
       final isVerifyEmail = state.matchedLocation == '/verify-email';
+      final isOnboardingPath = state.matchedLocation == '/onboarding' ||
+          state.matchedLocation == '/register';
 
-      // Harte E-Mail-Schranke nur durchsetzen, wenn nicht im Beta-Modus
-      if (currentUser != null && !AuthGuardService.canAccessApp(currentUser)) {
+      // Harte E-Mail-Schranke nur durchsetzen, wenn nicht im Beta-Modus und
+      // nicht mitten im aktiven Registrierungs-/Onboarding-Abschluss (verhindert
+      // Race-Condition direkt nach createUserWithEmailAndPassword vor setInitialRole).
+      if (currentUser != null &&
+          !AuthGuardService.canAccessApp(currentUser) &&
+          !isOnboardingPath) {
         return isVerifyEmail ? null : '/verify-email';
       }
 

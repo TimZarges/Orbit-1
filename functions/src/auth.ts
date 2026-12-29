@@ -71,21 +71,55 @@ export const setInitialRole = onCall(async (request) => {
     }
   }
 
+  const allowedExperienceLevels = new Set(["beginner", "advanced", "expert"]);
+  const rawExpLevel =
+    typeof settings?.experienceLevel === "string"
+      ? settings.experienceLevel.trim().toLowerCase()
+      : "";
+  const normalizedExperienceLevel = allowedExperienceLevels.has(rawExpLevel)
+    ? rawExpLevel
+    : "beginner";
+
+  const allowedCoachModes = new Set(["simpleDownload", "fullAnalysis"]);
+  const rawCoachMode =
+    typeof settings?.coachMode === "string" ? settings.coachMode.trim() : "";
+  const normalizedCoachMode = allowedCoachModes.has(rawCoachMode)
+    ? rawCoachMode
+    : "fullAnalysis";
+
+  const allowedThemeModes = new Set(["system", "light", "dark"]);
+  const rawThemeMode =
+    typeof settings?.themeMode === "string" ? settings.themeMode.trim() : "";
+  const normalizedThemeMode = allowedThemeModes.has(rawThemeMode)
+    ? rawThemeMode
+    : "system";
+
+  const normalizedCountryCode =
+    typeof settings?.countryCode === "string" &&
+    /^[A-Za-z]{2}$/.test(settings.countryCode.trim())
+      ? settings.countryCode.trim().toUpperCase()
+      : "DE";
+
   batch.set(userRef, {
     uid,
     ...(normalizedEmail ? { email: normalizedEmail } : {}),
     createdAt: now,
     role,
+    onboardingCompleted: true,
     trainerVerified: false,
     coachId: null,
+    ...(role === "TRAINER" ? { coachMode: normalizedCoachMode } : {}),
     profile: {
       ...profile,
       timezone: profile?.timezone || "Europe/Berlin",
     },
     settings: {
       units: settings?.units === "imperial" ? "imperial" : "metric",
-      language: settings?.language || "de",
-      themeMode: "system",
+      language: settings?.language === "en" ? "en" : "de",
+      countryCode: normalizedCountryCode,
+      themeMode: normalizedThemeMode,
+      experienceLevel: normalizedExperienceLevel,
+      ...(role === "TRAINER" ? { coachMode: normalizedCoachMode } : {}),
       notifications: {
         chat: true,
         newPlannedWorkout: true,
@@ -97,8 +131,30 @@ export const setInitialRole = onCall(async (request) => {
     consents: {
       healthData: consents?.healthData || null,
       privacyVersion: consents?.privacyVersion || "v1",
+      termsVersion: consents?.termsVersion || "v1",
     },
   }, { merge: true });
+
+  // Revisionssicheres, unveränderliches Art.-7-/Art.-9-DSGVO-Einwilligungsprotokoll anlegen
+  if (consents?.healthData) {
+    const consentDocRef = userRef
+      .collection("consents")
+      .doc(`registration_${Date.now()}`);
+    batch.set(consentDocRef, {
+      type: "GDPR_ART9_HEALTH_AND_TERMS",
+      version:
+        typeof consents?.healthData?.version === "string"
+          ? consents.healthData.version
+          : (typeof consents?.privacyVersion === "string"
+            ? consents.privacyVersion
+            : "v2.0"),
+      granted: true,
+      accepted: true,
+      consentGiven: true,
+      source: "REGISTRATION",
+      createdAt: now,
+    });
+  }
 
   if (thresholds && typeof thresholds === "object" && !thresholds.autoEstimate) {
     const thresholdDocRef = userRef.collection("thresholdHistory").doc("initial");
