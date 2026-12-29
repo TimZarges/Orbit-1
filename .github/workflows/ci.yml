@@ -102,5 +102,5 @@ jobs:
         run: |
           npx -y firebase-tools@latest emulators:exec \
             --only firestore,storage \
-            --project orbit-app-mvp \
-            "npm --prefix functions test -- --testPathPattern='rules.test.ts|storageRules.test.ts|coachLink.test.ts|gdprArt17Art20Emulator.test.ts'"
+            --project demo-orbit-ci \
+            "npx --prefix functions jest --runInBand src/__tests__/rules.test.ts src/__tests__/storageRules.test.ts src/__tests__/coachLink.test.ts src/__tests__/gdprArt17Art20Emulator.test.ts"
