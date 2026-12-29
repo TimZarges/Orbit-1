@@ -22,6 +22,7 @@ import {
 
 // Sicherstellen, dass firebase-admin mit dem Emulator verbunden ist
 process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8081";
+jest.setTimeout(30000);
 const PROJECT_ID = "orbit-rules-test";
 
 if (!admin.apps.length) {
