@@ -38,7 +38,8 @@ import '../widgets/workout_profile_chart.dart';
 
 /// Lädt optionale Schwellenwerte eines Ziel-Athleten für Live-Watt-/Pace-/Puls-Vorschauen.
 final _builderAthleteDocProvider =
-    FutureProvider.family<Map<String, dynamic>?, String>((ref, athleteId) async {
+    FutureProvider.family<Map<String, dynamic>?, String>(
+        (ref, athleteId) async {
   if (athleteId.isEmpty || Firebase.apps.isEmpty) return null;
   try {
     final doc = await FirebaseFirestore.instance
@@ -123,7 +124,9 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
           widget.initialStructure ?? widget.initialTemplate?.structure,
     );
     _titleController = TextEditingController(
-      text: widget.initialTemplate?.title ?? '',
+      text: widget.initialTemplate != null
+          ? widget.initialTemplate!.displayTitle
+          : '',
     );
     _descriptionController = TextEditingController(
       text: widget.initialTemplate?.description ?? '',
@@ -171,10 +174,10 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
         widget.maxHrOverride,
       );
     }
-    final Map<String, dynamic>? userDoc =
-        (widget.athleteId != null && widget.athleteId!.isNotEmpty)
-            ? ref.watch(_builderAthleteDocProvider(widget.athleteId!)).valueOrNull
-            : ref.watch(userDocumentProvider).valueOrNull;
+    final Map<String, dynamic>? userDoc = (widget.athleteId != null &&
+            widget.athleteId!.isNotEmpty)
+        ? ref.watch(_builderAthleteDocProvider(widget.athleteId!)).valueOrNull
+        : ref.watch(userDocumentProvider).valueOrNull;
     if (userDoc == null) return (AthleteThresholds.empty, null);
 
     final tMap = userDoc['thresholds'] is Map
@@ -984,10 +987,13 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
         widget.initialTemplate!.id.isNotEmpty &&
         !isSystemOverride;
     final initialTitle = _titleController.text.trim().isNotEmpty
-        ? _titleController.text.trim()
-        : (widget.initialTemplate?.title ?? '${state.sport} Einheit');
+        ? WorkoutTemplate.cleanDisplayTitle(_titleController.text.trim())
+        : (widget.initialTemplate?.displayTitle ?? '${state.sport} Einheit');
 
     final titleController = TextEditingController(text: initialTitle);
+    final codeController = TextEditingController(
+      text: widget.initialTemplate?.normalizedCode ?? '',
+    );
     final descController = TextEditingController(
       text: _descriptionController.text.trim().isNotEmpty
           ? _descriptionController.text.trim()
@@ -1002,49 +1008,84 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     try {
       confirmed = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(
-            isEditingExisting
-                ? (isEn ? 'Update template' : 'Vorlage aktualisieren')
-                : (isEn ? 'Save as template' : 'Als Vorlage speichern'),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                key: const Key('save_template_title_field'),
-                controller: titleController,
-                decoration: InputDecoration(
-                  labelText: isEn ? 'Template title' : 'Titel der Vorlage',
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final previewCode =
+                WorkoutTemplate.normalizeCode(codeController.text);
+            final previewTemplate = WorkoutTemplate(
+              id: widget.initialTemplate?.id ?? '',
+              code: previewCode,
+              ownerId: '',
+              sport: state.sport,
+              title: titleController.text.trim().isNotEmpty
+                  ? titleController.text.trim()
+                  : initialTitle,
+              structure: structure,
+            );
+            return AlertDialog(
+              title: Text(
+                isEditingExisting
+                    ? (isEn ? 'Update template' : 'Vorlage aktualisieren')
+                    : (isEn ? 'Save as template' : 'Als Vorlage speichern'),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      key: const Key('save_template_title_field'),
+                      controller: titleController,
+                      onChanged: (_) => setDialogState(() {}),
+                      decoration: InputDecoration(
+                        labelText:
+                            isEn ? 'Template title' : 'Titel der Vorlage',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('save_template_code_field'),
+                      controller: codeController,
+                      onChanged: (_) => setDialogState(() {}),
+                      decoration: InputDecoration(
+                        labelText: isEn
+                            ? 'Optional file code (e.g. R01, L11)'
+                            : 'Optionales Dateinamen-Kürzel (z. B. R01, L11)',
+                        helperText:
+                            '${isEn ? 'Filename' : 'Dateiname'}: ${previewTemplate.exportFilename()}',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('save_template_description_field'),
+                      controller: descController,
+                      decoration: InputDecoration(
+                        labelText: isEn
+                            ? 'Optional description'
+                            : 'Optionale Beschreibung',
+                      ),
+                      maxLines: 2,
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('save_template_description_field'),
-                controller: descController,
-                decoration: InputDecoration(
-                  labelText:
-                      isEn ? 'Optional description' : 'Optionale Beschreibung',
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: Text(isEn ? 'Cancel' : 'Abbrechen'),
                 ),
-                maxLines: 2,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(isEn ? 'Cancel' : 'Abbrechen'),
-            ),
-            ElevatedButton(
-              key: const Key('save_template_confirm_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: onAccent,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(isEn ? 'Save' : 'Speichern'),
-            ),
-          ],
+                ElevatedButton(
+                  key: const Key('save_template_confirm_button'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: onAccent,
+                  ),
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: Text(isEn ? 'Save' : 'Speichern'),
+                ),
+              ],
+            );
+          },
         ),
       );
 
@@ -1071,9 +1112,11 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
 
       final repo = WorkoutTemplateRepository();
       final now = DateTime.now();
-      final title = titleController.text.trim().isNotEmpty
-          ? titleController.text.trim()
+      final rawTitle = titleController.text.trim();
+      final title = rawTitle.isNotEmpty
+          ? WorkoutTemplate.cleanDisplayTitle(rawTitle)
           : (isEn ? 'Workout Template' : 'Trainingsvorlage');
+      final normalizedCode = WorkoutTemplate.normalizeCode(codeController.text);
       final desc = descController.text.trim();
       final nutrition = _currentNutrition();
       final durationSec = state.calculation.totalDurationSec > 0
@@ -1084,6 +1127,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
         final updated = widget.initialTemplate!.copyWith(
           sport: state.sport,
           title: title,
+          code: normalizedCode,
+          clearCode: normalizedCode == null,
           description: desc.isNotEmpty ? desc : null,
           structure: structure,
           nutrition: nutrition,
@@ -1095,7 +1140,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
       } else {
         final template = WorkoutTemplate(
           id: '',
-          code: isSystemOverride ? widget.initialTemplate!.code : null,
+          code: normalizedCode,
           ownerId: ownerId,
           visibility: 'SHARED_WITH_MY_ATHLETES',
           sport: state.sport,
@@ -1132,6 +1177,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
       );
     } finally {
       titleController.dispose();
+      codeController.dispose();
       descController.dispose();
     }
   }

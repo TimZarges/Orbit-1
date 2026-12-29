@@ -80,15 +80,52 @@ class WorkoutTemplate {
   /// Prüft, ob die Vorlage vom Trainer mit seinen Athleten geteilt ist.
   bool get isSharedWithAthletes => visibility == 'SHARED_WITH_MY_ATHLETES';
 
-  /// Liefert den Titel optional vorangestellt mit dem Kurzcode (z. B. `"R 14 · 8x1'30\" stehend"`).
-  /// Vermeidet doppelte Code-Ausgabe, wenn der Titel bereits dem Code entspricht (z. B. `"R 03"`).
-  String get displayTitleWithCode {
-    final c = code?.trim();
-    if (c == null || c.isEmpty) return title;
-    final normTitle = title.toUpperCase().replaceAll(' ', '');
-    final normCode = c.toUpperCase().replaceAll(' ', '');
-    if (normTitle == normCode || normTitle.startsWith(normCode)) return title;
-    return '$c · $title';
+  /// Liefert den bereinigten Anzeigenamen der Vorlage ohne `L01`–`R41`-Präfix.
+  String get displayTitle => cleanDisplayTitle(title);
+
+  /// Liefert den bereinigten Anzeigenamen für UI-Listen, Dialoge und SnackBars.
+  ///
+  /// Hinweis (V2.0.1): Das Kürzel (`L01`–`R41`) wird bewusst nicht mehr im
+  /// UI-Titel angezeigt, sondern exakt 1× im [exportFilename] geführt.
+  String get displayTitleWithCode => displayTitle;
+
+  /// Normalisiert das optionale Vorlagen-Kürzel kompakt ohne Leerzeichen
+  /// (z. B. `"R 01"` → `"R01"`, `"l 14"` → `"L14"`).
+  String? get normalizedCode => normalizeCode(code);
+
+  /// Normalisiert ein Kürzel (`"R 01"` → `"R01"`) oder gibt `null` zurück.
+  static String? normalizeCode(String? rawCode) {
+    final trimmed = rawCode?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final compact = trimmed.toUpperCase().replaceAll(RegExp(r'\s+'), '');
+    return compact.isEmpty ? null : compact;
+  }
+
+  /// Erzeugt einen sauberen, eindeutigen Export-Dateinamen, in dem das
+  /// Vorlagen-Kürzel (`L01`–`R41`) exakt **1×** klar erkennbar vorkommt
+  /// (ohne Doppelungen wie `R01_R01`).
+  String exportFilename({String extension = 'fit'}) {
+    final cleanExt = extension.trim().replaceFirst(RegExp(r'^\.+'), '');
+    final baseCleanTitle = cleanDisplayTitle(title);
+    // Umlaute & Sonderzeichen dateisystemsicher normalisieren
+    final slug = baseCleanTitle
+        .replaceAll('Ä', 'Ae')
+        .replaceAll('Ö', 'Oe')
+        .replaceAll('Ü', 'Ue')
+        .replaceAll('ä', 'ae')
+        .replaceAll('ö', 'oe')
+        .replaceAll('ü', 'ue')
+        .replaceAll('ß', 'ss')
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .replaceAll(RegExp(r'^_|_$'), '');
+    final codePrefix = normalizedCode;
+    final parts = <String>[
+      if (codePrefix != null) codePrefix,
+      if (slug.isNotEmpty) slug,
+    ];
+    final stem = parts.isNotEmpty ? parts.join('_') : 'ORBIT_Workout';
+    return cleanExt.isNotEmpty ? '$stem.$cleanExt' : stem;
   }
 
   /// Liefert die geschätzte Gesamtdauer in Sekunden (aus Feld oder sportartgerecht aus den Blöcken summiert).
@@ -130,7 +167,8 @@ class WorkoutTemplate {
               final v = block.intensity as PctVvo2maxIntensity;
               final avgPct = ((v.low + v.high) / 2.0).clamp(45.0, 140.0);
               // Referenz vVO2max ~ 3:45/km (225s/km bei 100%); 50% -> ~5:30/km, 90% -> ~4:10/km
-              final estSecPerKm = (225.0 * (100.0 / avgPct)).clamp(150.0, 420.0);
+              final estSecPerKm =
+                  (225.0 * (100.0 / avgPct)).clamp(150.0, 420.0);
               total += ((distM / 1000.0) * estSecPerKm).round();
             } else {
               // Standard Lauf-Vorschau: 4:45 min/km (= 285 s / km)
