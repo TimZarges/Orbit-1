@@ -63,12 +63,14 @@ jobs:
         run: npm ci
       - name: Build functions
         run: npm run build
+      - name: Typecheck scripts
+        run: npx tsc -p tsconfig.scripts.json --noEmit
       - name: Lint functions
         run: npm run lint
       - name: Run unit tests
         run: |
           set +e
-          npx jest --testPathIgnorePatterns="rules.test.ts|coachLink.test.ts" --runInBand > /tmp/jest.log 2>&1
+          npx jest --testPathIgnorePatterns="rules.test.ts|coachLink.test.ts|storageRules.test.ts|gdprArt17Art20Emulator.test.ts" --runInBand > /tmp/jest.log 2>&1
           CODE=$?
           cat /tmp/jest.log
           if [ $CODE -ne 0 ]; then
@@ -77,3 +79,28 @@ jobs:
             done
             exit $CODE
           fi
+
+  emulator-rules-test:
+    runs-on: ubuntu-latest
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: ./functions/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Install functions dependencies
+        working-directory: ./functions
+        run: npm ci
+      - name: Run Firestore, Storage & GDPR emulator tests
+        run: |
+          npx -y firebase-tools@latest emulators:exec \
+            --only firestore,storage \
+            --project orbit-app-mvp \
+            "npm --prefix functions test -- --testPathPattern='rules.test.ts|storageRules.test.ts|coachLink.test.ts|gdprArt17Art20Emulator.test.ts'"
