@@ -144,9 +144,47 @@ class OrbitProfessionalTheme {
       dialogTheme: const DialogThemeData(
         backgroundColor: lightCardSurface,
         surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: lightTextPrimary,
+        ),
+        contentTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 14,
+          color: lightTextPrimary,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppSpacing.radiusCard)),
           side: BorderSide(color: lightSubtleBorder, width: 1),
+        ),
+      ),
+      chipTheme: const ChipThemeData(
+        labelStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: lightTextPrimary,
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        contentTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 14,
+          color: lightCardSurface,
+        ),
+      ),
+      tabBarTheme: const TabBarThemeData(
+        labelStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -184,7 +222,11 @@ class OrbitProfessionalTheme {
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyInter,
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -194,7 +236,11 @@ class OrbitProfessionalTheme {
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyInter,
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -203,20 +249,35 @@ class OrbitProfessionalTheme {
           side: const BorderSide(color: lightSubtleBorder, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyInter,
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.navyLight,
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyInter,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: lightCardSurface,
-        labelStyle: const TextStyle(color: lightTextSecondary),
+        labelStyle: const TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          color: lightTextSecondary,
+        ),
+        hintStyle: const TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          color: lightTextSecondary,
+        ),
         floatingLabelStyle: const TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
           color: AppColors.navy,
           fontWeight: FontWeight.w600,
         ),
@@ -321,9 +382,47 @@ class OrbitProfessionalTheme {
       dialogTheme: const DialogThemeData(
         backgroundColor: darkElevatedSurface,
         surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: darkTextPrimary,
+        ),
+        contentTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 14,
+          color: darkTextPrimary,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppSpacing.radiusCard)),
           side: BorderSide(color: darkSubtleBorder, width: 1),
+        ),
+      ),
+      chipTheme: const ChipThemeData(
+        labelStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: darkTextPrimary,
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        contentTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 14,
+          color: darkTextPrimary,
+        ),
+      ),
+      tabBarTheme: const TabBarThemeData(
+        labelStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -361,7 +460,11 @@ class OrbitProfessionalTheme {
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyInter,
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -371,7 +474,11 @@ class OrbitProfessionalTheme {
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyInter,
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -380,20 +487,35 @@ class OrbitProfessionalTheme {
           side: const BorderSide(color: AppColors.volt, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyInter,
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.volt,
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyInter,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: darkSubtleSurface,
-        labelStyle: const TextStyle(color: darkTextSecondary),
+        labelStyle: const TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          color: darkTextSecondary,
+        ),
+        hintStyle: const TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
+          color: darkTextSecondary,
+        ),
         floatingLabelStyle: const TextStyle(
+          fontFamily: AppTypography.fontFamilyInter,
           color: AppColors.volt,
           fontWeight: FontWeight.w600,
         ),

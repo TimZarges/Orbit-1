@@ -24,7 +24,6 @@ dependencies:
   fl_chart: ^0.66.0
   firebase_core: ^4.7.0
   firebase_auth: ^6.7.0
-  google_sign_in: ^7.2.0
   cloud_firestore: ^6.10.0
   cloud_functions: ^6.5.0
   firebase_app_check: ^0.4.8
