@@ -5,18 +5,16 @@
 
 ---
 
-## Schritt 1: Alle 18 Legal-TODO-Zeilen (`TODO(LEGAL_BEFORE_DEPLOY)`) ersetzen & verifizieren
+## Schritt 1: Impressum & Datenschutz — Closed-Test-Stand vs. GmbH-Launch
 
-Trage die finalen GmbH- und Anbieterdaten (§ 5 DDG / Art. 13 DSGVO) in allen 3 Quelldateien ein:
-- `public/imprint.html` (10 Zeilen: DE `139, 141, 144–146`, EN `181, 183, 186–188`)
-- `public/privacy.html` (2 Zeilen: DE `151`, EN `212`)
-- `lib/core/config/contact_config.dart` (6 Zeilen: `25, 32, 36, 40, 44, 48`)
+- **Für den geschlossenen Testkreis & Garmin-OAuth-2.0-Live-Test (ERLEDIGT):** Alle `TODO(LEGAL_BEFORE_DEPLOY)`-Platzhalter wurden bereinigt; als Verantwortlicher steht **Tim Zarges** (Deutschland / EU) in `public/imprint.html`, `public/privacy.html` und `lib/core/config/contact_config.dart`.
+- **Zurückgestellt bis zur GmbH-Gründung (vor öffentlichem kommerziellem Launch nachpflegen):**
+  - Rechtsform (`GmbH`), ladungsfähige Geschäftsadresse (Straße, Hausnummer, PLZ, Ort), ggf. Telefonnummer, Handelsregister (Registergericht + HRB) sowie USt-IdNr. (§ 27a UStG) in `public/imprint.html`, `public/privacy.html` und `lib/core/config/contact_config.dart` ergänzen.
 
-Danach Web-Build aktualisieren und **0 Treffer** beweisen:
+Verifikation (erwartetes Ergebnis: `0` Treffer):
 ```bash
 ./scripts/build_web_hosting.sh
 grep -rn "TODO(LEGAL_BEFORE_DEPLOY)" public/ lib/ functions/src/
-# Erwartetes Ergebnis: 0 Treffer (Exit-Code 1)
 ```
 
 ---

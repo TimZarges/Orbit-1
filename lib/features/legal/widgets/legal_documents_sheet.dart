@@ -293,9 +293,7 @@ class _LegalDocumentsSheetState extends State<LegalDocumentsSheet> {
         title: isEn
             ? 'Brand, Provider & Representative (§ 5 DDG)'
             : 'Marke, Anbieter & Vertretungsberechtigter (§ 5 DDG)',
-        body: isEn
-            ? '${ContactConfig.brandName}\nProvider: ${ContactConfig.legalEntityName}\nRepresentative: ${ContactConfig.representativeName}\nAddress: ${ContactConfig.streetAddress}, ${ContactConfig.postalCodeAndCity}\nSupport Email: ${ContactConfig.supportEmail}\nPrivacy Email: ${ContactConfig.privacyEmail}\n2nd Fast Electronic Contact: ${ContactConfig.secondElectronicContact}\nCommercial Register: ${ContactConfig.commercialRegister}\nVAT ID: ${ContactConfig.vatId}\nDirect Web Contact: ${ContactConfig.websiteUrl}#contact\nWebsite: ${ContactConfig.websiteUrl}'
-            : '${ContactConfig.brandName}\nAnbieter: ${ContactConfig.legalEntityName}\nVertretungsberechtigter (§ 5 DDG / § 18 Abs. 2 MStV): ${ContactConfig.representativeName}\nLadungsfähige Anschrift: ${ContactConfig.streetAddress}, ${ContactConfig.postalCodeAndCity}\nE-Mail Support: ${ContactConfig.supportEmail}\nE-Mail Datenschutz: ${ContactConfig.privacyEmail}\nZweiter elektronischer Schnellkontakt / Telefon: ${ContactConfig.secondElectronicContact}\nHandelsregister: ${ContactConfig.commercialRegister}\nUSt-IdNr.: ${ContactConfig.vatId}\nDirektkontakt-Webformular: ${ContactConfig.websiteUrl}#contact\nWebseite: ${ContactConfig.websiteUrl}',
+        body: _buildImprintBody(isEn: isEn),
         primaryText: primaryText,
         secondaryText: secondaryText,
       ),
@@ -358,6 +356,45 @@ class _LegalDocumentsSheetState extends State<LegalDocumentsSheet> {
         ),
       ),
     ];
+  }
+
+  /// Baut den kompakten Impressum-Text ohne leere Platzhalter-Zeilen auf.
+  ///
+  /// Was: Formatiert Anbieter-, Kontakt- und optionale Registerangaben aus
+  /// [ContactConfig] in Deutsch oder Englisch.
+  /// Warum: Hält die Anzeige für den geschlossenen Testkreis sauber und blendet
+  /// optionale GmbH-/Registerfelder automatisch ein, sobald sie hinterlegt sind.
+  String _buildImprintBody({required bool isEn}) {
+    final addressParts = <String>[
+      if (ContactConfig.streetAddress.isNotEmpty) ContactConfig.streetAddress,
+      if (ContactConfig.postalCodeAndCity.isNotEmpty)
+        ContactConfig.postalCodeAndCity,
+    ];
+    final lines = <String>[
+      ContactConfig.brandName,
+      if (isEn) ...[
+        'Provider & Responsible Person (§ 5 DDG / § 18 (2) MStV): ${ContactConfig.representativeName}',
+        if (addressParts.isNotEmpty) 'Location: ${addressParts.join(', ')}',
+        'Support Email: ${ContactConfig.supportEmail}',
+        'Privacy Email: ${ContactConfig.privacyEmail}',
+        'Direct Web Contact: ${ContactConfig.secondElectronicContact}',
+        if (ContactConfig.commercialRegister.isNotEmpty)
+          'Commercial Register: ${ContactConfig.commercialRegister}',
+        if (ContactConfig.vatId.isNotEmpty) 'VAT ID: ${ContactConfig.vatId}',
+        'Website: ${ContactConfig.websiteUrl}',
+      ] else ...[
+        'Anbieter & Verantwortlicher (§ 5 DDG / § 18 Abs. 2 MStV): ${ContactConfig.representativeName}',
+        if (addressParts.isNotEmpty) 'Standort: ${addressParts.join(', ')}',
+        'E-Mail Support: ${ContactConfig.supportEmail}',
+        'E-Mail Datenschutz: ${ContactConfig.privacyEmail}',
+        'Direktkontakt-Webformular: ${ContactConfig.secondElectronicContact}',
+        if (ContactConfig.commercialRegister.isNotEmpty)
+          'Handelsregister: ${ContactConfig.commercialRegister}',
+        if (ContactConfig.vatId.isNotEmpty) 'USt-IdNr.: ${ContactConfig.vatId}',
+        'Webseite: ${ContactConfig.websiteUrl}',
+      ],
+    ];
+    return lines.join('\n');
   }
 }
 

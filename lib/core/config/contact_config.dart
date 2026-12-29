@@ -20,32 +20,28 @@ class ContactConfig {
   /// Offizielle Betreiberbezeichnung (Firma / Rechtsform gemäß § 5 Abs. 1 Nr. 1 DDG).
   static const String operatorName = 'ORBIT Endurance Technologies';
 
-  /// Rechtsform / vollständige Firmenbezeichnung für § 5 DDG (vor Go-Live finalisieren).
+  /// Rechtsform / Betreiberangabe für § 5 DDG (GmbH-Daten folgen nach Gründung).
   static const String legalEntityName =
-      'ORBIT Endurance Technologies (TODO(LEGAL_BEFORE_DEPLOY): Rechtsform / GmbH eintragen)';
+      'Tim Zarges (ORBIT Performance / ORBIT Training)';
 
   /// Verantwortliche / vertretungsberechtigte Person gemäß § 5 DDG und § 18 Abs. 2 MStV.
   static const String representativeName = 'Tim Zarges';
 
-  /// Ladungsfähige Straßenanschrift gemäß § 5 Abs. 1 Nr. 1 DDG (vor Go-Live eintragen).
-  static const String streetAddress =
-      'TODO(LEGAL_BEFORE_DEPLOY): Ladungsfähige Straße & Hausnummer';
+  /// Optionale Straßenanschrift (wird nach GmbH-Gründung vor öffentlichem Launch ergänzt).
+  static const String streetAddress = '';
 
-  /// Postleitzahl und Ort gemäß § 5 Abs. 1 Nr. 1 DDG (vor Go-Live eintragen).
-  static const String postalCodeAndCity =
-      'TODO(LEGAL_BEFORE_DEPLOY): PLZ & Ort, Deutschland';
+  /// Standort / Land gemäß § 5 DDG (PLZ & Ort folgen nach GmbH-Gründung).
+  static const String postalCodeAndCity = 'Deutschland (EU)';
 
-  /// Zweiter schneller elektronischer Kontaktweg / Telefon gemäß § 5 Abs. 1 Nr. 2 DDG.
+  /// Zweiter schneller elektronischer Kontaktweg gemäß § 5 Abs. 1 Nr. 2 DDG.
   static const String secondElectronicContact =
-      'TODO(LEGAL_BEFORE_DEPLOY): Telefonnummer oder 2. direkter Schnellkontakt';
+      'https://orbit-app-mvp.web.app/#contact';
 
-  /// Handelsregister-Angaben gemäß § 5 Abs. 1 Nr. 4 DDG (falls zutreffend).
-  static const String commercialRegister =
-      'TODO(LEGAL_BEFORE_DEPLOY): Registergericht & HRB-Nummer (falls vorhanden)';
+  /// Handelsregister-Angaben gemäß § 5 Abs. 1 Nr. 4 DDG (folgen nach GmbH-Gründung).
+  static const String commercialRegister = '';
 
-  /// Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG (falls vorhanden).
-  static const String vatId =
-      'TODO(LEGAL_BEFORE_DEPLOY): USt-IdNr. gemäß § 27a UStG (falls vorhanden)';
+  /// Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG (folgt nach GmbH-Gründung).
+  static const String vatId = '';
 
   /// Standort / EU-Jurisdiktion.
   static const String locationLabelDe = 'Deutschland (EU)';
