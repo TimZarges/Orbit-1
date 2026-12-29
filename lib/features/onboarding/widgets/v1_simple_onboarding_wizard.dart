@@ -1237,7 +1237,10 @@ class _V1SimpleOnboardingWizardState
         },
       };
 
-      // Rolle + Profil in Cloud Function setInitialRole (europe-west3) setzen
+      // Rolle, Profil, Einstellungen & unveränderliches Art.-9-Consent-Dokument
+      // autoritativ über Cloud Function setInitialRole (europe-west3) anlegen.
+      // Wichtig: Kein stilles Verschlucken von Fehlern und kein Client-Write auf
+      // geschützte/immutable Felder (`role`, `uid`, `email`) gegen `firestore.rules`.
       try {
         await FirebaseFunctions.instanceFor(region: 'europe-west3')
             .httpsCallable('setInitialRole')
@@ -1253,33 +1256,35 @@ class _V1SimpleOnboardingWizardState
           'consents': {
             'healthData': {
               'at': DateTime.now().toUtc().toIso8601String(),
-              'version': 'v1',
+              'version': 'v2.0',
             },
-            'privacyVersion': 'v1',
+            'privacyVersion': 'v2.0',
+            'termsVersion': 'v2.0',
           },
         });
-      } catch (_) {}
-
-      // Direkte Firestore-Persistenz für sofortige UI-Verfügbarkeit
-      if (uid != null) {
-        final normalizedEmail =
-            (activeAuthUser?.email ?? _emailCtrl.text).trim().toLowerCase();
-        await FirebaseFirestore.instance.collection('users').doc(uid).set(
-          {
-            'uid': uid,
-            if (normalizedEmail.isNotEmpty) 'email': normalizedEmail,
-            'role': result.role,
-            'onboardingCompleted': true,
-            'profile': profilePayload,
-            'settings': {
-              'language': settings.languageCode,
-              'countryCode': result.countryCode,
-              'themeMode': settings.themeMode.name,
+      } on FirebaseFunctionsException catch (e) {
+        // Falls Rolle bereits in einem früheren Versuch angelegt wurde, nur
+        // erlaubte Profil-/Settings-Felder ohne immutable Felder nachführen.
+        if (e.code != 'already-exists') {
+          rethrow;
+        }
+        if (uid != null) {
+          await FirebaseFirestore.instance.collection('users').doc(uid).set(
+            {
+              'onboardingCompleted': true,
+              'profile': profilePayload,
+              'settings': {
+                'language': settings.languageCode,
+                'countryCode': result.countryCode,
+                'themeMode': settings.themeMode.name,
+              },
             },
-          },
-          SetOptions(merge: true),
-        );
+            SetOptions(merge: true),
+          );
+        }
+      }
 
+      if (uid != null) {
         // Optionales Profilbild dauerhaft in Cloud Storage, Firestore & Auth speichern
         if (_pendingAvatarBytes != null) {
           await ref.read(profileAvatarServiceProvider).uploadAndPersistAvatar(

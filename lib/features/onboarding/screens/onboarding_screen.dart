@@ -370,10 +370,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
         final uid = FirebaseAuth.instance.currentUser?.uid;
 
-        // Cloud Function setInitialRole aufrufen (Frankfurt europe-west3)
+        // Cloud Function setInitialRole aufrufen (Frankfurt europe-west3) — kein stilles catch!
+        final functions =
+            FirebaseFunctions.instanceFor(region: 'europe-west3');
         try {
-          final functions =
-              FirebaseFunctions.instanceFor(region: 'europe-west3');
           await functions.httpsCallable('setInitialRole').call({
             'role': submission.role,
             'profile': {
@@ -399,6 +399,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               'units': submission.units,
               'language': 'de',
               'experienceLevel': submission.experienceLevel.toLowerCase(),
+              if (submission.coachMode != null)
+                'coachMode': submission.coachMode,
             },
             'thresholds': {
               'autoEstimate': submission.autoEstimateThresholds,
@@ -414,44 +416,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             'consents': {
               'healthData': {
                 'at': DateTime.now().toUtc().toIso8601String(),
-                'version': 'v1',
+                'version': 'v2.0',
               },
-              'privacyVersion': 'v1',
+              'privacyVersion': 'v2.0',
+              'termsVersion': 'v2.0',
             },
           });
-        } catch (_) {}
+        } on FirebaseFunctionsException catch (e) {
+          if (e.code != 'already-exists') {
+            rethrow;
+          }
+        }
 
-        // Zusätzlicher Merge-Write in Firestore users/{uid} für sofortige Verfügbarkeit
+        // Nachgelagerte optionale Profilfelder ohne immutable Felder (`role`/`uid`/`email`)
         if (uid != null) {
-          await FirebaseFirestore.instance.collection('users').doc(uid).set({
-            'role': submission.role,
-            if (submission.role == 'TRAINER') ...{
-              if (submission.clubName != null &&
-                  submission.clubName!.isNotEmpty)
-                'clubName': submission.clubName,
-              if (submission.coachCompanyName != null &&
-                  submission.coachCompanyName!.isNotEmpty)
-                'companyName': submission.coachCompanyName,
-              if (submission.coachMode != null)
-                'coachMode': submission.coachMode,
-              'coachPhilosophy': _coachPhilosophy,
-              'coachCapacity': _coachCapacity,
-              if (_coachLicenseController.text.trim().isNotEmpty)
-                'coachLicense': _coachLicenseController.text.trim(),
-            },
-            'profile': {
-              'displayName': submission.displayName,
-              'firstName': firstName,
-              'lastName': lastName,
-              if (submission.birthYear != null)
-                'birthYear': submission.birthYear,
-              if (submission.weightKg != null) 'weightKg': submission.weightKg,
-              if (submission.heightCm != null) 'heightCm': submission.heightCm,
-              if (submission.photoBase64 != null)
-                'photoUrl': submission.photoBase64,
-              'sports': submission.sports,
-              'sportTypes': submission.sports,
-              'experienceLevel': submission.experienceLevel,
+          await FirebaseFirestore.instance.collection('users').doc(uid).set(
+            {
+              'onboardingCompleted': true,
               if (submission.role == 'TRAINER') ...{
                 if (submission.clubName != null &&
                     submission.clubName!.isNotEmpty)
@@ -466,19 +447,52 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 if (_coachLicenseController.text.trim().isNotEmpty)
                   'coachLicense': _coachLicenseController.text.trim(),
               },
+              'profile': {
+                'displayName': submission.displayName,
+                'firstName': firstName,
+                'lastName': lastName,
+                if (submission.birthYear != null)
+                  'birthYear': submission.birthYear,
+                if (submission.weightKg != null)
+                  'weightKg': submission.weightKg,
+                if (submission.heightCm != null)
+                  'heightCm': submission.heightCm,
+                if (submission.photoBase64 != null)
+                  'photoUrl': submission.photoBase64,
+                'sports': submission.sports,
+                'sportTypes': submission.sports,
+                'experienceLevel': submission.experienceLevel,
+                if (submission.role == 'TRAINER') ...{
+                  if (submission.clubName != null &&
+                      submission.clubName!.isNotEmpty)
+                    'clubName': submission.clubName,
+                  if (submission.coachCompanyName != null &&
+                      submission.coachCompanyName!.isNotEmpty)
+                    'companyName': submission.coachCompanyName,
+                  if (submission.coachMode != null)
+                    'coachMode': submission.coachMode,
+                  'coachPhilosophy': _coachPhilosophy,
+                  'coachCapacity': _coachCapacity,
+                  if (_coachLicenseController.text.trim().isNotEmpty)
+                    'coachLicense': _coachLicenseController.text.trim(),
+                },
+              },
+              'thresholds': {
+                'autoEstimate': submission.autoEstimateThresholds,
+                if (submission.restingHrBpm != null)
+                  'restingHrBpm': submission.restingHrBpm,
+                if (submission.maxHrBpm != null)
+                  'maxHrBpm': submission.maxHrBpm,
+                if (submission.ftpW != null) 'ftpW': submission.ftpW,
+                if (submission.runThresholdPaceSecPerKm != null)
+                  'runThresholdPaceSecPerKm':
+                      submission.runThresholdPaceSecPerKm,
+                if (submission.swimCssSecPer100m != null)
+                  'swimCssSecPer100m': submission.swimCssSecPer100m,
+              },
             },
-            'thresholds': {
-              'autoEstimate': submission.autoEstimateThresholds,
-              if (submission.restingHrBpm != null)
-                'restingHrBpm': submission.restingHrBpm,
-              if (submission.maxHrBpm != null) 'maxHrBpm': submission.maxHrBpm,
-              if (submission.ftpW != null) 'ftpW': submission.ftpW,
-              if (submission.runThresholdPaceSecPerKm != null)
-                'runThresholdPaceSecPerKm': submission.runThresholdPaceSecPerKm,
-              if (submission.swimCssSecPer100m != null)
-                'swimCssSecPer100m': submission.swimCssSecPer100m,
-            },
-          }, SetOptions(merge: true),).catchError((_) {});
+            SetOptions(merge: true),
+          );
         }
 
         // Trainer-Einladungscode einlösen falls vorhanden
