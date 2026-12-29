@@ -100,7 +100,16 @@ jobs:
         run: npm ci
       - name: Run Firestore, Storage & GDPR emulator tests
         run: |
+          set +e
           npx -y firebase-tools@latest emulators:exec \
             --only firestore,storage \
             --project demo-orbit-ci \
-            "cd functions && npx jest --runInBand src/__tests__/rules.test.ts src/__tests__/storageRules.test.ts src/__tests__/coachLink.test.ts src/__tests__/gdprArt17Art20Emulator.test.ts"
+            "cd functions && npx jest --runInBand src/__tests__/rules.test.ts src/__tests__/storageRules.test.ts src/__tests__/coachLink.test.ts src/__tests__/gdprArt17Art20Emulator.test.ts" > /tmp/emulator.log 2>&1
+          CODE=$?
+          cat /tmp/emulator.log
+          if [ $CODE -ne 0 ]; then
+            grep -E "FAIL|●|Error:|Error |Expected:|Received:|Exceeded timeout|ECONNREFUSED|Could not|failed" /tmp/emulator.log | tail -n 20 | while IFS= read -r line; do
+              echo "::error title=EMULATOR_TEST::${line}"
+            done
+            exit $CODE
+          fi
