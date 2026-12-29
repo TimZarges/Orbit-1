@@ -28,6 +28,15 @@ Arbeite strikt nach `AGENTS.md`, `.agents/skills/orbit-advisory-board/SKILL.md` 
 | 05C | `PHASE_05C_WEBSEITE_UND_HELP_P0.md` | `public/index.html` (Option A+), `.webp`-Hero, `help.html` | `phase-a5c-web-done` | [x] |
 | 06 | `PHASE_06_V2_1_POST_LAUNCH.md` | Erst nach V2.0.0-Launch: UI P1, FCM, Newsletter, Cleanup, Metriken & Verfügbarkeit V2 (6.1–6.6) | Feature-Branches | [ ] |
 
+## Meilenstein — März 2027: Production Gate & Marketing-Start
+
+Verbindliche Reihenfolge nach dem V2.0.0-Closed-Test-Deploy (`docs/execution/GO_LIVE_V2_CHECKLIST.md`):
+
+1. **Langzeittest & ausgewählte V2.1-Updates (Jan–Feb 2027):** Realer Dauerbetrieb im Testkreis und priorisierte V2.1-Tracks aus `PHASE_06_V2_1_POST_LAUNCH.md`.
+2. **18 `TODO(LEGAL_BEFORE_DEPLOY)`-Stellen final ausfüllen & Hosting deployen (spätestens Anfang März 2027):** Finale GmbH-/Anbieterdaten in `public/imprint.html`, `public/privacy.html` und `lib/core/config/contact_config.dart` eintragen und Hosting deployen.
+3. **2. Test-Account & Garmin Production Approval:** Zweiten Test-Account durch OAuth-2.0-Flow + Sync + Disconnect schicken, **Garmin Production Approval** beantragen und nach Freigabe neue Production Client ID / Secret im GCP Secret Manager tauschen.
+4. **Marketing-Start & *Pioneer Club*-Rollout:** Direkt nach erteiltem Garmin Production Approval starten.
+
 ## Pflicht-Format für jeden Phasen-Abschlussbericht
 
 Gib am Ende **jeder** Phase exakt diese 5 Abschnitte aus und **stoppe danach**:

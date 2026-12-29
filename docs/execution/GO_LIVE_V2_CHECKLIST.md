@@ -75,3 +75,14 @@ Mit einem realen Testkonto in der Live-Umgebung durchlaufen und Logs/Screenshots
 2. **Aktivitäts-PING:** Kurze Test-Aktivität synchronisieren → Cloud-Functions-Log prüfen (`200 OK`, keine Query-Tokens im Log, Aktivität sauber in `activities/{id}` und in der UI gerendert).
 3. **Deregistrierung:** Verbindung über ORBIT („Garmin trennen“) oder Garmin Connect trennen → `Deregistrations`-Webhook-Log prüfen (`200 OK`, Token & Mapping sauber bereinigt).
 4. **Garmin Production Approval einreichen:** Nachweise (OAuth 2.0 Flow, aktiver PING/PULL, Deregistrierung) im Garmin Developer Portal zur Produktionsfreigabe einreichen.
+
+---
+
+## Meilenstein — März 2027: Production Gate & Marketing-Start
+
+Verbindliche Reihenfolge vom geschlossenen V2.0.0-Testbetrieb (`orbit-app-mvp`, Evaluation App) bis zum öffentlichen Marktstart:
+
+1. **Langzeittest & ausgewählte V2.1-Updates (Jan–Feb 2027):** Stabiler Praxisbetrieb im eigenen Testkreis, Auswertung von Feedback und gezielte Umsetzung ausgewählter Phase-6-Tracks (`PHASE_06_V2_1_POST_LAUNCH.md`).
+2. **18 `TODO(LEGAL_BEFORE_DEPLOY)`-Stellen final ausfüllen & Hosting deployen (spätestens Anfang März 2027):** Finale GmbH-/Anbieterdaten (Rechtsform, ladungsfähige Anschrift, 2. elektronischer Schnellkontakt, Handelsregister/HRB, USt-IdNr.) in `public/imprint.html`, `public/privacy.html` und `lib/core/config/contact_config.dart` vollständig eintragen, Web-Build neu erstellen und Firebase Hosting deployen.
+3. **2. Test-Account & Garmin Production Approval:** Zweites Testkonto vollständig durch den OAuth-2.0-PKCE-Flow + Aktivitäts-Sync (PING/PULL) + Disconnect (`Deregistrations`) schicken und **Garmin Production Approval** beantragen; nach erteilter Freigabe die neue Production Client ID (`GARMIN_CONSUMER_KEY`) und das neue Production Client Secret (`GARMIN_CONSUMER_SECRET`) im GCP Secret Manager aktualisieren und Functions neu deployen.
+4. **Marketing-Start & *Pioneer Club*-Rollout:** Öffentlicher Marketing-Start und strukturierter *ORBIT Pioneer Club*-Rollout direkt nach erteiltem Garmin Production Approval.
