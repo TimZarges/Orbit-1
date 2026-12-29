@@ -521,4 +521,110 @@ describe("Block 1.1 — Garmin Webhook SSRF-, Redirect- & Auth-Härtung", () => 
     expect(result.healthProcessed).toBe(2);
     expect(deleteSpy).toHaveBeenCalled();
   });
+
+  test("moveIQActivities liefern HTTP 200 OK, legen 0 Aktivitäten an und stören echte Aktivitäten nicht", async () => {
+    const infoSpy = jest.spyOn(console, "info").mockImplementation(() => undefined);
+    const webhookAddSpy = jest.fn().mockResolvedValue({ id: "evt_1" });
+    const activitySetSpy = jest.fn().mockResolvedValue(undefined);
+
+    jest.spyOn(admin, "storage").mockReturnValue({
+      bucket: jest.fn(() => ({
+        file: jest.fn(() => ({
+          exists: jest.fn().mockResolvedValue([false]),
+          save: jest.fn().mockResolvedValue(undefined),
+        })),
+      })),
+    } as any);
+
+    jest.spyOn(admin, "firestore").mockReturnValue({
+      collection: jest.fn((colName: string) => {
+        if (colName === "webhookEvents") {
+          return { add: webhookAddSpy };
+        }
+        if (colName === "garminUsers") {
+          return {
+            doc: jest.fn(() => ({
+              get: jest.fn().mockResolvedValue({
+                exists: true,
+                data: () => ({ uid: "orbit_u_moveiq" }),
+              }),
+            })),
+          };
+        }
+        if (colName === "activities") {
+          return {
+            where: jest.fn().mockReturnThis(),
+            limit: jest.fn().mockReturnThis(),
+            get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+            doc: jest.fn(() => ({
+              id: "garmin_real_1",
+              get: jest.fn().mockResolvedValue({ exists: false, data: () => ({}) }),
+              set: activitySetSpy,
+            })),
+          };
+        }
+        return {
+          doc: jest.fn(() => ({
+            get: jest.fn().mockResolvedValue({ exists: false, data: () => ({}) }),
+            collection: jest.fn(() => ({
+              doc: jest.fn(() => ({
+                set: jest.fn().mockResolvedValue(undefined),
+              })),
+            })),
+          })),
+        };
+      }),
+    } as any);
+
+    // 1. Reiner Move-IQ-Webhook -> 200 OK, 0 Firestore-Writes in webhookEvents/activities
+    const resOnlyMoveIq = createMockRes();
+    await handleGarminWebhookRequest(
+      {
+        method: "POST",
+        ip: "198.51.100.55",
+        query: { secret: "moveiq-secret" },
+        body: {
+          moveIQActivities: [
+            {
+              userId: "garmin_u_moveiq",
+              summaryId: "moveiq_passive_1",
+              activityType: "WALKING",
+              durationInSeconds: 900,
+            },
+          ],
+        },
+      },
+      resOnlyMoveIq,
+      { webhookSecret: "moveiq-secret" }
+    );
+    expect(resOnlyMoveIq.statusCode).toBe(200);
+    expect(webhookAddSpy).not.toHaveBeenCalled();
+    expect(activitySetSpy).not.toHaveBeenCalled();
+    expect(infoSpy).toHaveBeenCalledWith(expect.stringContaining("ignored_moveiq_events"));
+
+    // 2. Gemischter Payload (moveIQActivities + echte activities) -> Move-IQ ignoriert, echte Aktivität gespeichert
+    const mixedResult = await processGarminWebhookPayload({
+      moveIQActivities: [
+        {
+          userId: "garmin_u_moveiq",
+          summaryId: "moveiq_passive_2",
+          activityType: "CYCLING",
+          durationInSeconds: 600,
+        },
+      ],
+      activities: [
+        {
+          userId: "garmin_u_moveiq",
+          summaryId: "real_act_1",
+          activityType: "RUNNING",
+          startTimeInSeconds: 1735100000,
+          durationInSeconds: 2400,
+          distanceInMeters: 8000,
+        },
+      ],
+    });
+    expect(mixedResult.activitiesProcessed).toBe(1);
+    expect(activitySetSpy).toHaveBeenCalledTimes(1);
+    infoSpy.mockRestore();
+  });
 });

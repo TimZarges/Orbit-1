@@ -738,6 +738,27 @@ export async function handleGarminWebhookRequest(
     return;
   }
 
+  // Passive Move-IQ-Events (Alltagsbewegung ohne aktiven Trainingsstart) niemals importieren:
+  // Enthält der Webhook ausschließlich `moveIQActivities`, direkt mit 200 OK quittieren (kein Retry-Loop, 0 Firestore-Writes).
+  const moveIqList = Array.isArray((payload as Record<string, unknown>).moveIQActivities)
+    ? ((payload as Record<string, unknown>).moveIQActivities as unknown[])
+    : [];
+  const otherPayloadKeys = Object.keys(payload as Record<string, unknown>).filter(
+    (k) => k !== "moveIQActivities" && Array.isArray((payload as Record<string, unknown>)[k]) &&
+      ((payload as Record<string, unknown>)[k] as unknown[]).length > 0
+  );
+  if (moveIqList.length > 0 && otherPayloadKeys.length === 0) {
+    console.info(
+      JSON.stringify({
+        event: "ignored_moveiq_events",
+        count: moveIqList.length,
+        stage: "webhook_ingest",
+      })
+    );
+    res.status(200).send("OK");
+    return;
+  }
+
   try {
     // Roh-Payload inkl. TTL-Feld `expiresAt` (30 Tage) in Firestore ablegen für asynchrone Bearbeitung (Antwortzeit <= 3s).
     // Einmalige Aktivierung der Firestore-TTL-Policy vor Go-Live:
@@ -849,12 +870,22 @@ export async function processGarminWebhookPayload(
     }
   }
 
-  // 2. Aktivitäten-Summaries & Details verarbeiten (Push & Ping/callbackURL)
+  // 1c. Passive Move-IQ-Events explizit ignorieren (keine echten Trainings, kein Retry-Loop)
+  if (Array.isArray(payload.moveIQActivities) && payload.moveIQActivities.length > 0) {
+    console.info(
+      JSON.stringify({
+        event: "ignored_moveiq_events",
+        count: payload.moveIQActivities.length,
+        stage: "webhook_worker",
+      })
+    );
+  }
+
+  // 2. Aktivitäten-Summaries & Details verarbeiten (Push & Ping/callbackURL; strikt ohne moveIQActivities)
   const rawActivities = [
     ...(Array.isArray(payload.activities) ? payload.activities : []),
     ...(Array.isArray(payload.activityDetails) ? payload.activityDetails : []),
     ...(Array.isArray(payload.manuallyUpdatedActivities) ? payload.manuallyUpdatedActivities : []),
-    ...(Array.isArray(payload.moveIQActivities) ? payload.moveIQActivities : []),
   ];
 
   if (rawActivities.length > 0) {
@@ -1132,6 +1163,18 @@ export async function handleGarminActivity(act: any) {
 
   const garminUserId = summarySource?.userId;
   if (!garminUserId) return;
+
+  // Defensiver Schutz: Passive Move-IQ-Einträge niemals als Trainingsaktivität speichern
+  if (summarySource?.isMoveIQ === true || summarySource?.moveIQ === true) {
+    console.info(
+      JSON.stringify({
+        event: "ignored_moveiq_events",
+        count: 1,
+        stage: "activity_guard",
+      })
+    );
+    return;
+  }
 
   const uid = await getUidForGarminUser(garminUserId);
   if (!uid) {
