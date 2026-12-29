@@ -107,7 +107,7 @@ void main() {
       expect(find.byIcon(Icons.directions_run), findsOneWidget);
     });
 
-    testWidgets('Onboarding Rolle Athlete vs Coach schaltet Felder um',
+    testWidgets('Onboarding Rolle Athlete vs Coach schaltet Ansichts-Level um',
         (tester) async {
       ReleaseConfig.overrideForTesting(v2: true);
       addTearDown(ReleaseConfig.resetTestingOverrides);
@@ -120,30 +120,42 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Standardrolle ist ATHLETE -> Geburtsjahr, Gewicht, Größe sichtbar
-      expect(
-          find.byKey(const Key('onboarding_birth_year_field')), findsOneWidget,);
-      expect(find.byKey(const Key('onboarding_weight_field')), findsOneWidget);
-      expect(find.byKey(const Key('onboarding_height_field')), findsOneWidget);
-      expect(
-          find.byKey(const Key('onboarding_coach_club_field')), findsNothing,);
-
-      // Auf Coach umschalten
-      await tester.tap(find.byKey(const Key('onboarding_role_trainer')));
+      // Schritt 1 (Konto & Rechtliches) ausfüllen und weiter zu Schritt 2
+      await tester.enterText(
+        find.byKey(const Key('v2_reg_email_field')),
+        'switch.test@orbit-test.local',
+      );
+      await tester.enterText(
+        find.byKey(const Key('v2_reg_password_field')),
+        'OrbitTest2027!',
+      );
+      await tester.enterText(
+        find.byKey(const Key('v2_reg_confirm_password_field')),
+        'OrbitTest2027!',
+      );
+      final consent = find.byKey(const Key('v2_reg_consent_checkbox'));
+      await tester.ensureVisible(consent);
+      await tester.tap(consent);
+      await tester.pump();
+      final nextBtn = find.byKey(const Key('v2_reg_next_button'));
+      await tester.ensureVisible(nextBtn);
+      await tester.tap(nextBtn);
       await tester.pumpAndSettle();
 
-      // Nun Coach-spezifische Felder sichtbar, Athleten-Körpermaße verborgen
-      expect(
-          find.byKey(const Key('onboarding_coach_club_field')), findsOneWidget,);
-      expect(find.byKey(const Key('onboarding_coach_company_field')),
-          findsOneWidget,);
-      expect(find.byKey(const Key('onboarding_coach_mode_simple')),
-          findsOneWidget,);
-      expect(
-          find.byKey(const Key('onboarding_birth_year_field')), findsNothing,);
+      // Standardrolle ist ATHLETE -> Athleten-Ansichtslevel sichtbar, Coach-Modi verborgen
+      expect(find.byKey(const Key('v2_reg_level_beginner')), findsOneWidget);
+      expect(find.byKey(const Key('v2_reg_level_advanced')), findsOneWidget);
+      expect(find.byKey(const Key('v2_reg_level_expert')), findsOneWidget);
+      expect(find.byKey(const Key('v2_reg_coach_mode_basic')), findsNothing);
 
-      // Sportart-Chips: Keine Checkmarks & TriathlonCombinedIcon gerendert
-      expect(find.byType(TriathlonCombinedIcon), findsOneWidget);
+      // Auf Coach umschalten
+      await tester.tap(find.byKey(const Key('v2_reg_role_coach')));
+      await tester.pumpAndSettle();
+
+      // Nun Coach-Ansichtsmodi sichtbar, Athleten-Level verborgen
+      expect(find.byKey(const Key('v2_reg_coach_mode_basic')), findsOneWidget);
+      expect(find.byKey(const Key('v2_reg_coach_mode_full')), findsOneWidget);
+      expect(find.byKey(const Key('v2_reg_level_beginner')), findsNothing);
     });
   });
 }

@@ -21,6 +21,7 @@ import '../../coach_link/providers/coach_link_provider.dart';
 import '../../integrations/providers/garmin_provider.dart';
 import '../widgets/triathlon_combined_icon.dart';
 import '../widgets/v1_simple_onboarding_wizard.dart';
+import '../widgets/v2_registration_onboarding_wizard.dart';
 import '../../auth/widgets/password_criteria_checklist.dart';
 
 /// Datenstruktur für den abgeschlossenen 4-Schritte-Onboarding-Assistenten.
@@ -215,7 +216,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         final hasCreds = isAuth ||
             (email.isNotEmpty &&
                 PasswordCriteriaChecklist.isPasswordValid(
-                    password, confirmPassword,));
+                  password,
+                  confirmPassword,
+                ));
         return _gdprHealthConsent && hasCreds && !_isSubmitting;
       default:
         return false;
@@ -244,7 +247,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         final hasCreds = isAuth ||
             (email.isNotEmpty &&
                 PasswordCriteriaChecklist.isPasswordValid(
-                    password, confirmPassword,));
+                  password,
+                  confirmPassword,
+                ));
         return hasCreds;
       default:
         return false;
@@ -259,7 +264,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           const SnackBar(
             backgroundColor: Color(0xFFEF4444),
             content: Text(
-                'Bitte bestätige zuerst die Datenschutz- und Gesundheitsdaten-Einwilligung.',),
+              'Bitte bestätige zuerst die Datenschutz- und Gesundheitsdaten-Einwilligung.',
+            ),
           ),
         );
         return;
@@ -371,8 +377,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         final uid = FirebaseAuth.instance.currentUser?.uid;
 
         // Cloud Function setInitialRole aufrufen (Frankfurt europe-west3) — kein stilles catch!
-        final functions =
-            FirebaseFunctions.instanceFor(region: 'europe-west3');
+        final functions = FirebaseFunctions.instanceFor(region: 'europe-west3');
         try {
           await functions.httpsCallable('setInitialRole').call({
             'role': submission.role,
@@ -564,7 +569,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final isV2Enabled = ref.watch(
       releaseConfigProvider.select((cfg) => cfg.isV2Enabled),
     );
-    if (!isV2Enabled && widget.onCompleteOverride == null) {
+    if (widget.onCompleteOverride == null) {
+      // V2.0.2+: Schlanker, Option-A+-konformer 3-Schritte-Registrierungs-Wizard
+      if (isV2Enabled) {
+        return const V2RegistrationOnboardingWizard();
+      }
+      // V1.0.0-Standardbetrieb
       return const V1SimpleOnboardingWizard();
     }
 
@@ -719,8 +729,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   backgroundColor: AppColors.volt,
                   child: IconButton(
                     padding: EdgeInsets.zero,
-                    icon: const Icon(Icons.camera_alt,
-                        size: 16, color: AppColors.navy,),
+                    icon: const Icon(
+                      Icons.camera_alt,
+                      size: 16,
+                      color: AppColors.navy,
+                    ),
                     onPressed: _pickImage,
                   ),
                 ),
@@ -732,8 +745,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         Center(
           child: TextButton.icon(
             onPressed: _pickImage,
-            icon: const Icon(Icons.add_photo_alternate_outlined,
-                size: 16, color: AppColors.volt,),
+            icon: const Icon(
+              Icons.add_photo_alternate_outlined,
+              size: 16,
+              color: AppColors.volt,
+            ),
             label: const Text(
               'Profilbild hinzufügen (optional)',
               style: TextStyle(color: AppColors.volt, fontSize: 13),
@@ -918,8 +934,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               labelStyle: const TextStyle(color: Colors.white70),
               hintText: 'z. B. Performance Coaching Schmidt',
               hintStyle: const TextStyle(color: Colors.white38),
-              prefixIcon: const Icon(Icons.business_center_outlined,
-                  color: AppColors.volt,),
+              prefixIcon: const Icon(
+                Icons.business_center_outlined,
+                color: AppColors.volt,
+              ),
               filled: true,
               fillColor: const Color(0xFF002A5C),
               enabledBorder: OutlineInputBorder(
@@ -946,8 +964,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               Expanded(
                 child: ChoiceChip(
                   key: const Key('onboarding_coach_mode_simple'),
-                  label: const Text('Download & Analyse',
-                      textAlign: TextAlign.center,),
+                  label: const Text(
+                    'Download & Analyse',
+                    textAlign: TextAlign.center,
+                  ),
                   selected: _coachMode == 'SIMPLE_DOWNLOAD',
                   showCheckmark: false,
                   selectedColor: AppColors.volt,
@@ -968,8 +988,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               Expanded(
                 child: ChoiceChip(
                   key: const Key('onboarding_coach_mode_full'),
-                  label: const Text('Vollständiges Coaching',
-                      textAlign: TextAlign.center,),
+                  label: const Text(
+                    'Vollständiges Coaching',
+                    textAlign: TextAlign.center,
+                  ),
                   selected: _coachMode == 'FULL_ANALYSIS',
                   showCheckmark: false,
                   selectedColor: AppColors.volt,
@@ -1122,13 +1144,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 items: const [
                   DropdownMenuItem(
                     value: 'metric',
-                    child: Text('Metrisch (km, kg, °C)',
-                        style: TextStyle(color: AppColors.white),),
+                    child: Text(
+                      'Metrisch (km, kg, °C)',
+                      style: TextStyle(color: AppColors.white),
+                    ),
                   ),
                   DropdownMenuItem(
                     value: 'imperial',
-                    child: Text('Imperial (mi, lbs, °F)',
-                        style: TextStyle(color: AppColors.white),),
+                    child: Text(
+                      'Imperial (mi, lbs, °F)',
+                      style: TextStyle(color: AppColors.white),
+                    ),
                   ),
                 ],
                 onChanged: (val) {
@@ -1173,8 +1199,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.workspace_premium_outlined,
-                        color: AppColors.volt, size: 28,),
+                    Icon(
+                      Icons.workspace_premium_outlined,
+                      color: AppColors.volt,
+                      size: 28,
+                    ),
                     SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -1443,13 +1472,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   items: const [
                     DropdownMenuItem(
                       value: 'metric',
-                      child: Text('Metrisch (km, kg, °C)',
-                          style: TextStyle(color: AppColors.white),),
+                      child: Text(
+                        'Metrisch (km, kg, °C)',
+                        style: TextStyle(color: AppColors.white),
+                      ),
                     ),
                     DropdownMenuItem(
                       value: 'imperial',
-                      child: Text('Imperial (mi, lbs, °F)',
-                          style: TextStyle(color: AppColors.white),),
+                      child: Text(
+                        'Imperial (mi, lbs, °F)',
+                        style: TextStyle(color: AppColors.white),
+                      ),
                     ),
                   ],
                   onChanged: (val) {
@@ -1706,9 +1739,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       title: const Text(
                         'Letzte 90 Tage direkt nach dem Verbinden importieren',
                         style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.white,),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.white,
+                        ),
                       ),
                       onChanged: (v) =>
                           setState(() => _garminBackfill90Days = v ?? true),
@@ -1720,9 +1754,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         backgroundColor: AppColors.volt,
                         foregroundColor: AppColors.navy,
                         padding: const EdgeInsets.symmetric(
-                            vertical: 12, horizontal: 16,),
+                          vertical: 12,
+                          horizontal: 16,
+                        ),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       onPressed: () async {
                         try {
@@ -1737,7 +1774,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               const SnackBar(
                                 backgroundColor: Color(0xFF003D82),
                                 content: Text(
-                                    'Garmin Connect ist vorgemerkt und wird direkt nach Kontoerstellung verknüpft!',),
+                                  'Garmin Connect ist vorgemerkt und wird direkt nach Kontoerstellung verknüpft!',
+                                ),
                               ),
                             );
                           }
@@ -1782,9 +1820,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           backgroundColor: AppColors.volt,
                           foregroundColor: AppColors.navy,
                           padding: const EdgeInsets.symmetric(
-                              vertical: 12, horizontal: 16,),
+                            vertical: 12,
+                            horizontal: 16,
+                          ),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                         onPressed: () async {
                           final files = await FilePicker.pickFiles(
@@ -1834,7 +1875,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               SnackBar(
                                 backgroundColor: const Color(0xFF10B981),
                                 content: Text(
-                                    '${validFiles.length} Datei(en) erfolgreich ausgewählt!',),
+                                  '${validFiles.length} Datei(en) erfolgreich ausgewählt!',
+                                ),
                               ),
                             );
                           }
@@ -1855,9 +1897,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           children: _stagedFiles
                               .map(
                                 (f) => Chip(
-                                  label: Text(f.name,
-                                      style: const TextStyle(
-                                          fontSize: 11.5, color: Colors.white,),),
+                                  label: Text(
+                                    f.name,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                   backgroundColor: const Color(0xFF003D82),
                                   padding: EdgeInsets.zero,
                                 ),
@@ -2058,7 +2104,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   textCapitalization: TextCapitalization.characters,
                   maxLength: 6,
                   style: const TextStyle(
-                      color: AppColors.white, fontWeight: FontWeight.bold,),
+                    color: AppColors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                   decoration: InputDecoration(
                     labelText: '6-stelliger Code (z. B. 4A8F2C)',
                     labelStyle: const TextStyle(color: Colors.white70),
@@ -2098,8 +2146,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.verified_user_outlined,
-                      color: AppColors.volt,),
+                  const Icon(
+                    Icons.verified_user_outlined,
+                    color: AppColors.volt,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -2133,9 +2183,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 title: const Text(
                   'Ich willige in die geschützte Verarbeitung meiner Trainings- und Gesundheitsdaten zur Analyse ein.',
                   style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: AppColors.white,),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: AppColors.white,
+                  ),
                 ),
                 onChanged: (val) {
                   setState(() {
@@ -2150,8 +2201,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    const Icon(Icons.warning_amber_rounded,
-                        color: AppColors.coral, size: 16,),
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: AppColors.coral,
+                      size: 16,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -2209,7 +2263,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: AppColors.navy,),
+                        strokeWidth: 2,
+                        color: AppColors.navy,
+                      ),
                     )
                   : Text(
                       isLastStep ? 'Konto erstellen & ORBIT starten' : 'Weiter',
