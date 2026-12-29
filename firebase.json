@@ -143,9 +143,11 @@
       "port": 5001
     },
     "firestore": {
+      "host": "127.0.0.1",
       "port": 8081
     },
     "storage": {
+      "host": "127.0.0.1",
       "port": 9199
     },
     "hosting": {

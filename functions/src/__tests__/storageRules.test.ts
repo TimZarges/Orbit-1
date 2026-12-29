@@ -29,11 +29,11 @@ describe("Block 1.4 — Cloud Storage Security Rules (Avatar-Leseschutz)", () =>
       "utf8"
     );
 
-    // Cross-Service-Regeln (`firestore.exists` in `storage.rules`) lösen im lokalen Emulator
-    // gegen das aktive Emulator-Projekt (`orbit-app-mvp`) auf. Wir verwenden isolierte Test-IDs
-    // und löschen am Ende gezielt nur unsere eigenen Test-Dokumente (kein globaler clearFirestore).
+    // Cross-Service-Regeln (`firestore.exists` in `storage.rules`) lösen im Emulator
+    // gegen die aktive Emulator-Projekt-ID auf (`GCLOUD_PROJECT` im CI bzw. `orbit-app-mvp` lokal).
+    const projectId = process.env.GCLOUD_PROJECT || "orbit-app-mvp";
     testEnv = await initializeTestEnvironment({
-      projectId: "orbit-app-mvp",
+      projectId,
       firestore: {
         rules: firestoreRules,
         host: "127.0.0.1",
