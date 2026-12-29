@@ -55,10 +55,12 @@
     html[lang="de"] .lang-en { display: none !important; }
     html[lang="en"] .lang-de { display: none !important; }
 
-    /* Option-A+ Theme-Logo-Wechsel */
-    .logo-dark { display: none; }
-    [data-theme="dark"] .logo-light { display: none; }
-    [data-theme="dark"] .logo-dark { display: block; }
+    /* Option-A+ Theme-Logo- & Hero-Screenshot-Wechsel */
+    .logo-dark, .theme-dark-only { display: none; }
+    [data-theme="dark"] .logo-light,
+    [data-theme="dark"] .theme-light-only { display: none; }
+    [data-theme="dark"] .logo-dark,
+    [data-theme="dark"] .theme-dark-only { display: block; }
 
     /* Header */
     .site-header {
@@ -547,36 +549,72 @@
           <div class="hero-stage-bar">
             <span class="hero-stage-tag">
               <span class="hero-stage-dot" aria-hidden="true"></span>
-              <span class="lang-de">ORBIT V2.0 · Echtes Desktop-Workout-Studio &amp; Mobile 1-Hz-Detailansicht</span>
-              <span class="lang-en">ORBIT V2.0 · Real Desktop Workout Studio &amp; Mobile 1-Hz Activity Detail</span>
+              <span class="theme-light-only">
+                <span class="lang-de">ORBIT V2.0 (Light) · Kalender-Board &amp; Heute-Ansicht</span>
+                <span class="lang-en">ORBIT V2.0 (Light) · Calendar Board &amp; Today View</span>
+              </span>
+              <span class="theme-dark-only">
+                <span class="lang-de">ORBIT V2.0 (Dark) · Workout-Studio &amp; 1-Hz-Detailansicht</span>
+                <span class="lang-en">ORBIT V2.0 (Dark) · Workout Studio &amp; 1-Hz Activity Detail</span>
+              </span>
             </span>
             <span>Web (Desktop) + Android (Mobile)</span>
           </div>
           <div class="device-duo">
             <figure class="device-frame">
               <img
-                src="/assets/hero-desktop-workout-studio.webp"
-                alt="ORBIT Desktop Workout Studio im Dark Mode mit proportionaler Z1-Z7-Balkengrafik und Block-Inspektor"
+                class="theme-light-only"
+                src="/assets/hero-desktop-light.webp"
+                alt="ORBIT Desktop Kalender-Board im Light Mode mit Wochenplanung, Aufenthaltsorten und Trainings-Datenbank"
+                width="1280"
+                height="800"
+                loading="eager"
+                decoding="async">
+              <img
+                class="theme-dark-only"
+                src="/assets/hero-desktop-dark.webp"
+                alt="ORBIT Desktop Workout-Studio im Dark Mode mit Z1-Z7-Balkengrafik und Trainings-Datenbank"
                 width="1280"
                 height="800"
                 loading="eager"
                 decoding="async">
               <figcaption class="device-caption">
-                <span class="lang-de">Coach Desktop Studio — Z1–Z7, % FTP, % vVO2max &amp; % HFmax</span>
-                <span class="lang-en">Coach Desktop Studio — Z1–Z7, % FTP, % vVO2max &amp; % HRmax</span>
+                <span class="theme-light-only">
+                  <span class="lang-de">Desktop Kalender-Board — Wochenplanung, Orte &amp; Vorlagen</span>
+                  <span class="lang-en">Desktop Calendar Board — Weekly Plan, Locations &amp; Templates</span>
+                </span>
+                <span class="theme-dark-only">
+                  <span class="lang-de">Coach Desktop Studio — Z1–Z7, % FTP, % vVO2max &amp; % HFmax</span>
+                  <span class="lang-en">Coach Desktop Studio — Z1–Z7, % FTP, % vVO2max &amp; % HRmax</span>
+                </span>
               </figcaption>
             </figure>
             <figure class="device-frame mobile-frame">
               <img
-                src="/assets/hero-mobile-activity-cockpit.webp"
-                alt="ORBIT Mobile Aktivitäts-Detailansicht mit 1-Hz-Verlaufsdiagramm und GPX-Spur"
+                class="theme-light-only"
+                src="/assets/hero-mobile-light.webp"
+                alt="ORBIT Mobile Heute-Ansicht im Light Mode mit geplantem Intervall-Profil und freigestellter GPX-Spur"
                 width="420"
-                height="933"
+                height="909"
+                loading="eager"
+                decoding="async">
+              <img
+                class="theme-dark-only"
+                src="/assets/hero-mobile-dark.webp"
+                alt="ORBIT Mobile 1-Hz-Trainingsdetails im Dark Mode mit TRIMPexp, Herzfrequenzzonen und Datenqualität"
+                width="420"
+                height="909"
                 loading="eager"
                 decoding="async">
               <figcaption class="device-caption">
-                <span class="lang-de">Athlet Mobile — 1-Hz-Cockpit &amp; GPX</span>
-                <span class="lang-en">Athlete Mobile — 1-Hz Cockpit &amp; GPX</span>
+                <span class="theme-light-only">
+                  <span class="lang-de">Athlet Mobile — Heute &amp; GPX-Vorschau</span>
+                  <span class="lang-en">Athlete Mobile — Today &amp; GPX Preview</span>
+                </span>
+                <span class="theme-dark-only">
+                  <span class="lang-de">Athlet Mobile — 1-Hz-Cockpit &amp; Zonen</span>
+                  <span class="lang-en">Athlete Mobile — 1-Hz Cockpit &amp; Zones</span>
+                </span>
               </figcaption>
             </figure>
           </div>
