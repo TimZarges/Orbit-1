@@ -13,8 +13,9 @@ import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../calendar/models/planned_workout.dart';
 import '../../calendar/repositories/planned_workout_repository.dart';
+import '../models/workout_builder_models.dart';
 import '../models/workout_nutrition.dart';
-import '../models/workout_structure.dart';
+import '../models/workout_template.dart';
 
 /// Kompaktes Modell eines wählbaren verbundenen Athleten im Coach-Planungsdialog.
 class SchedulableAthleteOption {
@@ -162,10 +163,14 @@ class V2ScheduleWorkoutDialog extends StatefulWidget {
       _V2ScheduleWorkoutDialogState();
 }
 
-/// Zustandsklasse für Athletenauswahl, Datum und Speichervorgang inkl. `dispose()`.
+/// Zustandsklasse für Athletenauswahl, Datum, Copy-on-Schedule-Instanz-Overrides
+/// (Titel, Intervall-Wiederholungen, Block-/Gesamtdauer, Notiz) inkl. `dispose()`.
 class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
   late DateTime _selectedDate;
+  late final TextEditingController _titleController;
   late final TextEditingController _noteController;
+  late List<WorkoutBlock> _instanceBlocks;
+  late int _instanceDurationSec;
   List<SchedulableAthleteOption> _athletes = const [];
   String? _selectedAthleteId;
   bool _isLoadingAthletes = true;
@@ -179,14 +184,91 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
             widget.initialLocalDate!.isNotEmpty)
         ? (DateTime.tryParse(widget.initialLocalDate!) ?? DateTime.now())
         : DateTime.now();
+    _titleController = TextEditingController(
+      text: WorkoutTemplate.cleanDisplayTitle(widget.title),
+    );
     _noteController = TextEditingController(text: widget.description ?? '');
+    // Tiefe, unveränderlich entkoppelte Kopie der Struktur für genau diese geplante Instanz
+    final clonedStructure =
+        WorkoutStructure.fromJson(widget.structure.toJson());
+    _instanceBlocks = List<WorkoutBlock>.from(clonedStructure.blocks);
+    final estimated = WorkoutTemplate.estimateBlocksDurationSec(
+      _instanceBlocks,
+      sport: widget.sport,
+    );
+    _instanceDurationSec = widget.plannedDurationSec > 0
+        ? widget.plannedDurationSec
+        : (estimated > 0 ? estimated : 1800);
     _loadAthletes();
   }
 
   @override
   void dispose() {
+    _titleController.dispose();
     _noteController.dispose();
     super.dispose();
+  }
+
+  /// Passt die Wiederholungszahl eines `RepeatBlock` an Index [blockIndex]
+  /// ausschließlich für diese geplante Instanz an (Vorlage bleibt unverändert).
+  void _adjustRepeatCount(int blockIndex, int delta) {
+    if (blockIndex < 0 || blockIndex >= _instanceBlocks.length) return;
+    final current = _instanceBlocks[blockIndex];
+    if (current is! RepeatBlock) return;
+    final nextCount = (current.count + delta).clamp(1, 50);
+    if (nextCount == current.count) return;
+    setState(() {
+      _instanceBlocks = List<WorkoutBlock>.from(_instanceBlocks);
+      _instanceBlocks[blockIndex] = RepeatBlock(
+        count: nextCount,
+        blocks: current.blocks,
+      );
+      final recomputed = WorkoutTemplate.estimateBlocksDurationSec(
+        _instanceBlocks,
+        sport: widget.sport,
+      );
+      if (recomputed > 0) {
+        _instanceDurationSec = recomputed;
+      }
+    });
+  }
+
+  /// Passt die Hauptblock- bzw. Gesamtdauer dieser geplanten Instanz in
+  /// 5-Minuten-Schritten (`deltaMin`) an, ohne das Original-Template zu verändern.
+  void _adjustInstanceDurationMinutes(int deltaMin) {
+    final deltaSec = deltaMin * 60;
+    setState(() {
+      // Bevorzugt den ersten zeitbasierten Haupt-/Work-StepBlock anpassen
+      final mainIdx = _instanceBlocks.indexWhere(
+        (b) =>
+            b is StepBlock &&
+            b.target.durationSec != null &&
+            (b.role == WorkoutRole.main || b.role == WorkoutRole.work),
+      );
+      if (mainIdx >= 0) {
+        final step = _instanceBlocks[mainIdx] as StepBlock;
+        final curSec = step.target.durationSec ?? 600;
+        final nextSec = (curSec + deltaSec).clamp(300, 36000);
+        _instanceBlocks = List<WorkoutBlock>.from(_instanceBlocks);
+        _instanceBlocks[mainIdx] = StepBlock(
+          role: step.role,
+          target: WorkoutTarget.duration(nextSec),
+          intensity: step.intensity,
+          cadence: step.cadence,
+          note: step.note,
+        );
+        final recomputed = WorkoutTemplate.estimateBlocksDurationSec(
+          _instanceBlocks,
+          sport: widget.sport,
+        );
+        if (recomputed > 0) {
+          _instanceDurationSec = recomputed;
+          return;
+        }
+      }
+      _instanceDurationSec =
+          (_instanceDurationSec + deltaSec).clamp(300, 36000);
+    });
   }
 
   /// Lädt die aktiv verbundenen Athleten des Coaches (oder den eigenen Account als Fallback).
@@ -311,6 +393,11 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
       final isCoachPlanning = effectiveCreator != _selectedAthleteId;
       final isoDate = _formatIsoDate(_selectedDate);
       final noteText = _noteController.text.trim();
+      final customTitle = _titleController.text.trim();
+      final instanceStructure = WorkoutStructure(
+        sport: widget.structure.sport,
+        blocks: _instanceBlocks,
+      );
 
       final planned = PlannedWorkout(
         id: '',
@@ -319,12 +406,14 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
         createdBy: effectiveCreator,
         localDate: isoDate,
         sport: widget.sport.toUpperCase(),
-        title: widget.title,
+        title: customTitle.isNotEmpty
+            ? customTitle
+            : WorkoutTemplate.cleanDisplayTitle(widget.title),
         description: noteText.isNotEmpty ? noteText : null,
         plannedDurationSec:
-            widget.plannedDurationSec > 0 ? widget.plannedDurationSec : 1800,
+            _instanceDurationSec > 0 ? _instanceDurationSec : 1800,
         plannedLoad: widget.plannedLoad,
-        structure: widget.structure.toJson(),
+        structure: instanceStructure.toJson(),
         nutrition: widget.nutrition,
         status: 'PLANNED',
         templateId: widget.templateId,
@@ -381,8 +470,8 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
           isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Padding(
+        constraints: const BoxConstraints(maxWidth: 500),
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -410,10 +499,140 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                '${widget.title} · ${widget.sport} · ${(widget.plannedDurationSec / 60).round()} min',
+                '${_titleController.text.trim()} · ${widget.sport} · ${(_instanceDurationSec / 60).round()} min',
                 style: AppTypography.bodySmall.copyWith(color: secondaryText),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+
+              // Copy-on-Schedule Quick-Edit (Titel, Intervall-Wiederholungen & Gesamtdauer)
+              Container(
+                key: const Key('v2_schedule_copy_overrides_card'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      isEn
+                          ? 'Customize this scheduled instance (template stays unchanged)'
+                          : 'Instanz individuell anpassen (Vorlage bleibt unverändert)',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      key: const Key('v2_schedule_title_field'),
+                      controller: _titleController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: isEn ? 'Session title' : 'Einheits-Titel',
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    // Gesamtdauer-Stepper (±5 min)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          isEn ? 'Duration' : 'Gesamtdauer',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: primaryText,
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: const Key('v2_schedule_duration_minus_btn'),
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.remove_circle_outline),
+                              onPressed: () =>
+                                  _adjustInstanceDurationMinutes(-5),
+                            ),
+                            Text(
+                              '${(_instanceDurationSec / 60).round()} min',
+                              key: const Key('v2_schedule_duration_value'),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: primaryText,
+                              ),
+                            ),
+                            IconButton(
+                              key: const Key('v2_schedule_duration_plus_btn'),
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.add_circle_outline),
+                              onPressed: () =>
+                                  _adjustInstanceDurationMinutes(5),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    // Intervall-Wiederholungen pro RepeatBlock
+                    for (int i = 0; i < _instanceBlocks.length; i++)
+                      if (_instanceBlocks[i] is RepeatBlock) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                isEn
+                                    ? 'Interval repeats (Block ${i + 1})'
+                                    : 'Intervall-Wiederholungen (Block ${i + 1})',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: primaryText,
+                                ),
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  key: Key(
+                                    'v2_schedule_repeat_minus_$i',
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                  onPressed: () => _adjustRepeatCount(i, -1),
+                                ),
+                                Text(
+                                  '${(_instanceBlocks[i] as RepeatBlock).count}×',
+                                  key: Key('v2_schedule_repeat_value_$i'),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: primaryText,
+                                  ),
+                                ),
+                                IconButton(
+                                  key: Key('v2_schedule_repeat_plus_$i'),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.add_circle_outline),
+                                  onPressed: () => _adjustRepeatCount(i, 1),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
 
               // Athletenauswahl
               if (_isLoadingAthletes)
