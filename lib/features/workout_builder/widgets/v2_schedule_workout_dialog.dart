@@ -180,10 +180,10 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
   @override
   void initState() {
     super.initState();
-    _selectedDate = (widget.initialLocalDate != null &&
-            widget.initialLocalDate!.isNotEmpty)
-        ? (DateTime.tryParse(widget.initialLocalDate!) ?? DateTime.now())
-        : DateTime.now();
+    _selectedDate =
+        (widget.initialLocalDate != null && widget.initialLocalDate!.isNotEmpty)
+            ? (DateTime.tryParse(widget.initialLocalDate!) ?? DateTime.now())
+            : DateTime.now();
     _titleController = TextEditingController(
       text: WorkoutTemplate.cleanDisplayTitle(widget.title),
     );
@@ -211,26 +211,201 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
 
   /// Passt die Wiederholungszahl eines `RepeatBlock` an Index [blockIndex]
   /// ausschließlich für diese geplante Instanz an (Vorlage bleibt unverändert).
+  ///
+  /// Bei verschachtelten `RepeatBlock`s (`Serien × Intervalle`) passt diese
+  /// Methode die innere Intervall-Wiederholung an; bei flachen `RepeatBlock`s
+  /// direkt deren `count`.
   void _adjustRepeatCount(int blockIndex, int delta) {
     if (blockIndex < 0 || blockIndex >= _instanceBlocks.length) return;
     final current = _instanceBlocks[blockIndex];
     if (current is! RepeatBlock) return;
-    final nextCount = (current.count + delta).clamp(1, 50);
-    if (nextCount == current.count) return;
+    final nestedIdx = current.blocks.indexWhere((b) => b is RepeatBlock);
     setState(() {
       _instanceBlocks = List<WorkoutBlock>.from(_instanceBlocks);
-      _instanceBlocks[blockIndex] = RepeatBlock(
-        count: nextCount,
-        blocks: current.blocks,
-      );
-      final recomputed = WorkoutTemplate.estimateBlocksDurationSec(
-        _instanceBlocks,
-        sport: widget.sport,
-      );
-      if (recomputed > 0) {
-        _instanceDurationSec = recomputed;
+      if (nestedIdx >= 0) {
+        final inner = current.blocks[nestedIdx] as RepeatBlock;
+        final nextInner = (inner.count + delta).clamp(1, 50);
+        if (nextInner == inner.count) return;
+        final updatedInnerBlocks = List<WorkoutBlock>.from(current.blocks);
+        updatedInnerBlocks[nestedIdx] = RepeatBlock(
+          count: nextInner,
+          blocks: inner.blocks,
+        );
+        _instanceBlocks[blockIndex] = RepeatBlock(
+          count: current.count,
+          blocks: updatedInnerBlocks,
+        );
+      } else {
+        final nextCount = (current.count + delta).clamp(1, 50);
+        if (nextCount == current.count) return;
+        _instanceBlocks[blockIndex] = RepeatBlock(
+          count: nextCount,
+          blocks: current.blocks,
+        );
       }
+      _recomputeInstanceDuration();
     });
+  }
+
+  /// Passt die Serien-Häufigkeit (Sets) für einen `RepeatBlock` an Index
+  /// [blockIndex] an, ohne die zugrunde liegende Vorlage zu verändern.
+  ///
+  /// Bei einem flachen `RepeatBlock` erzeugt eine Erhöhung auf `> 1` eine
+  /// äußere Serien-Schleife (`RepeatBlock(count: sets, blocks: [inner])`);
+  /// eine Reduktion auf `1` entpackt wieder auf die einfache Intervall-Schleife.
+  void _adjustSetCount(int blockIndex, int delta) {
+    if (blockIndex < 0 || blockIndex >= _instanceBlocks.length) return;
+    final current = _instanceBlocks[blockIndex];
+    if (current is! RepeatBlock) return;
+    final nestedIdx = current.blocks.indexWhere((b) => b is RepeatBlock);
+    final currentSets = nestedIdx >= 0 ? current.count : 1;
+    final nextSets = (currentSets + delta).clamp(1, 20);
+    if (nextSets == currentSets) return;
+    setState(() {
+      _instanceBlocks = List<WorkoutBlock>.from(_instanceBlocks);
+      if (nestedIdx >= 0) {
+        if (nextSets == 1) {
+          // Zurück auf 1 Serie → inneren RepeatBlock direkt übernehmen
+          _instanceBlocks[blockIndex] = current.blocks[nestedIdx];
+        } else {
+          _instanceBlocks[blockIndex] = RepeatBlock(
+            count: nextSets,
+            blocks: current.blocks,
+          );
+        }
+      } else {
+        // Von 1 Serie auf >1 Serien → äußeren Serien-RepeatBlock anlegen
+        _instanceBlocks[blockIndex] = RepeatBlock(
+          count: nextSets,
+          blocks: [current],
+        );
+      }
+      _recomputeInstanceDuration();
+    });
+  }
+
+  /// Passt die Dauer eines einzelnen zeitbasierten `StepBlock` (entweder auf
+  /// oberster Ebene oder innerhalb eines `RepeatBlock`) an.
+  void _adjustStepBlockDuration(
+    int blockIndex,
+    int deltaSec, {
+    int? innerStepIndex,
+  }) {
+    if (blockIndex < 0 || blockIndex >= _instanceBlocks.length) return;
+    final current = _instanceBlocks[blockIndex];
+    setState(() {
+      _instanceBlocks = List<WorkoutBlock>.from(_instanceBlocks);
+      if (innerStepIndex == null && current is StepBlock) {
+        final curSec = current.target.durationSec;
+        if (curSec == null) return;
+        final nextSec = (curSec + deltaSec).clamp(30, 36000);
+        _instanceBlocks[blockIndex] = StepBlock(
+          role: current.role,
+          target: WorkoutTarget.duration(nextSec),
+          intensity: current.intensity,
+          cadence: current.cadence,
+          note: current.note,
+        );
+      } else if (innerStepIndex != null && current is RepeatBlock) {
+        _instanceBlocks[blockIndex] = _updateRepeatInnerStepDuration(
+          current,
+          innerStepIndex,
+          deltaSec,
+        );
+      }
+      _recomputeInstanceDuration();
+    });
+  }
+
+  /// Aktualisiert rekursiv die Dauer eines `StepBlock` innerhalb eines
+  /// (ggf. verschachtelten Serien-) `RepeatBlock`.
+  RepeatBlock _updateRepeatInnerStepDuration(
+    RepeatBlock repeat,
+    int innerStepIndex,
+    int deltaSec,
+  ) {
+    final nestedIdx = repeat.blocks.indexWhere((b) => b is RepeatBlock);
+    if (nestedIdx >= 0) {
+      final updatedOuter = List<WorkoutBlock>.from(repeat.blocks);
+      updatedOuter[nestedIdx] = _updateRepeatInnerStepDuration(
+        repeat.blocks[nestedIdx] as RepeatBlock,
+        innerStepIndex,
+        deltaSec,
+      );
+      return RepeatBlock(count: repeat.count, blocks: updatedOuter);
+    }
+    if (innerStepIndex < 0 || innerStepIndex >= repeat.blocks.length) {
+      return repeat;
+    }
+    final targetBlock = repeat.blocks[innerStepIndex];
+    if (targetBlock is! StepBlock || targetBlock.target.durationSec == null) {
+      return repeat;
+    }
+    final nextSec =
+        (targetBlock.target.durationSec! + deltaSec).clamp(30, 7200);
+    final updatedInner = List<WorkoutBlock>.from(repeat.blocks);
+    updatedInner[innerStepIndex] = StepBlock(
+      role: targetBlock.role,
+      target: WorkoutTarget.duration(nextSec),
+      intensity: targetBlock.intensity,
+      cadence: targetBlock.cadence,
+      note: targetBlock.note,
+    );
+    return RepeatBlock(count: repeat.count, blocks: updatedInner);
+  }
+
+  /// Berechnet `_instanceDurationSec` aus den aktuellen Instanz-Blöcken neu.
+  void _recomputeInstanceDuration() {
+    final recomputed = WorkoutTemplate.estimateBlocksDurationSec(
+      _instanceBlocks,
+      sport: widget.sport,
+    );
+    if (recomputed > 0) {
+      _instanceDurationSec = recomputed;
+    }
+  }
+
+  /// Liefert die effektiven Serien (`sets`), Intervall-Wiederholungen (`repeats`)
+  /// und inneren Blöcke eines `RepeatBlock` (flach oder verschachtelt).
+  ({int sets, int repeats, List<WorkoutBlock> innerBlocks}) _inspectRepeat(
+    RepeatBlock block,
+  ) {
+    final nestedIdx = block.blocks.indexWhere((b) => b is RepeatBlock);
+    if (nestedIdx >= 0) {
+      final inner = block.blocks[nestedIdx] as RepeatBlock;
+      return (
+        sets: block.count,
+        repeats: inner.count,
+        innerBlocks: inner.blocks
+      );
+    }
+    return (sets: 1, repeats: block.count, innerBlocks: block.blocks);
+  }
+
+  /// Formatiert eine Block-Dauer in Sekunden kompakt als `mm:ss` oder `X min`.
+  String _formatBlockSec(int sec) {
+    if (sec >= 60 && sec % 60 == 0) {
+      return '${sec ~/ 60} min';
+    }
+    final m = sec ~/ 60;
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  /// Gibt das lokalisierte Label für eine [WorkoutRole] zurück.
+  String _roleLabel(WorkoutRole role, {required bool isEn}) {
+    switch (role) {
+      case WorkoutRole.warmup:
+        return isEn ? 'Warm-up' : 'Aufwärmen';
+      case WorkoutRole.work:
+        return isEn ? 'Work interval' : 'Belastung';
+      case WorkoutRole.rest:
+        return isEn ? 'Recovery' : 'Erholung';
+      case WorkoutRole.main:
+        return isEn ? 'Main block' : 'Hauptblock';
+      case WorkoutRole.cooldown:
+        return isEn ? 'Cool-down' : 'Auslaufen / -fahren';
+    }
   }
 
   /// Passt die Hauptblock- bzw. Gesamtdauer dieser geplanten Instanz in
@@ -307,9 +482,8 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
               options.add(
                 SchedulableAthleteOption(
                   athleteId: athId,
-                  displayName: (athName != null && athName.isNotEmpty)
-                      ? athName
-                      : athId,
+                  displayName:
+                      (athName != null && athName.isNotEmpty) ? athName : athId,
                 ),
               );
             }
@@ -373,7 +547,9 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
 
   /// Erstellt die eigenständige Kopie der geplanten Einheit in Firestore.
   Future<void> _handleSchedule() async {
-    if (_selectedAthleteId == null || _selectedAthleteId!.isEmpty || _isSaving) {
+    if (_selectedAthleteId == null ||
+        _selectedAthleteId!.isEmpty ||
+        _isSaving) {
       return;
     }
     setState(() {
@@ -466,11 +642,12 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
 
     return Dialog(
       key: const Key('v2_schedule_workout_dialog'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       backgroundColor:
           isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 500),
+        constraints: const BoxConstraints(maxWidth: 520),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -541,12 +718,14 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          isEn ? 'Duration' : 'Gesamtdauer',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: primaryText,
+                        Expanded(
+                          child: Text(
+                            isEn ? 'Total duration' : 'Gesamtdauer',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: primaryText,
+                            ),
                           ),
                         ),
                         Row(
@@ -579,22 +758,224 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
                         ),
                       ],
                     ),
-                    // Intervall-Wiederholungen pro RepeatBlock
+                    // Serien-, Intervall- & Block-Dauer-Anpassungen pro Baustein
                     for (int i = 0; i < _instanceBlocks.length; i++)
                       if (_instanceBlocks[i] is RepeatBlock) ...[
-                        const SizedBox(height: 6),
+                        Builder(
+                          builder: (_) {
+                            final info = _inspectRepeat(
+                              _instanceBlocks[i] as RepeatBlock,
+                            );
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SizedBox(height: 6),
+                                // Serien-Häufigkeit (Sets)
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        isEn
+                                            ? 'Sets / Series (Block ${i + 1})'
+                                            : 'Serien / Sets (Block ${i + 1})',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: primaryText,
+                                        ),
+                                      ),
+                                    ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          key: Key('v2_schedule_sets_minus_$i'),
+                                          visualDensity: VisualDensity.compact,
+                                          icon: const Icon(
+                                            Icons.remove_circle_outline,
+                                          ),
+                                          onPressed: () =>
+                                              _adjustSetCount(i, -1),
+                                        ),
+                                        Text(
+                                          '${info.sets}×',
+                                          key: Key('v2_schedule_sets_value_$i'),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: primaryText,
+                                          ),
+                                        ),
+                                        IconButton(
+                                          key: Key('v2_schedule_sets_plus_$i'),
+                                          visualDensity: VisualDensity.compact,
+                                          icon: const Icon(
+                                            Icons.add_circle_outline,
+                                          ),
+                                          onPressed: () =>
+                                              _adjustSetCount(i, 1),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                // Intervall-Wiederholungen
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        isEn
+                                            ? 'Interval repeats (Block ${i + 1})'
+                                            : 'Intervall-Wiederholungen (Block ${i + 1})',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: primaryText,
+                                        ),
+                                      ),
+                                    ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          key: Key(
+                                            'v2_schedule_repeat_minus_$i',
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                          icon: const Icon(
+                                            Icons.remove_circle_outline,
+                                          ),
+                                          onPressed: () =>
+                                              _adjustRepeatCount(i, -1),
+                                        ),
+                                        Text(
+                                          '${info.repeats}×',
+                                          key: Key(
+                                            'v2_schedule_repeat_value_$i',
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: primaryText,
+                                          ),
+                                        ),
+                                        IconButton(
+                                          key: Key(
+                                            'v2_schedule_repeat_plus_$i',
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                          icon: const Icon(
+                                            Icons.add_circle_outline,
+                                          ),
+                                          onPressed: () =>
+                                              _adjustRepeatCount(i, 1),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                // Einzelne zeitbasierte Intervall-/Erholungs-Dauern
+                                for (int j = 0;
+                                    j < info.innerBlocks.length;
+                                    j++)
+                                  if (info.innerBlocks[j] is StepBlock &&
+                                      (info.innerBlocks[j] as StepBlock)
+                                              .target
+                                              .durationSec !=
+                                          null)
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '  ↳ ${_roleLabel((info.innerBlocks[j] as StepBlock).role, isEn: isEn)}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: secondaryText,
+                                            ),
+                                          ),
+                                        ),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              key: Key(
+                                                'v2_schedule_inner_dur_minus_${i}_$j',
+                                              ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.remove_circle_outline,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  _adjustStepBlockDuration(
+                                                i,
+                                                -30,
+                                                innerStepIndex: j,
+                                              ),
+                                            ),
+                                            Text(
+                                              _formatBlockSec(
+                                                (info.innerBlocks[j]
+                                                        as StepBlock)
+                                                    .target
+                                                    .durationSec!,
+                                              ),
+                                              key: Key(
+                                                'v2_schedule_inner_dur_value_${i}_$j',
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: primaryText,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              key: Key(
+                                                'v2_schedule_inner_dur_plus_${i}_$j',
+                                              ),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.add_circle_outline,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  _adjustStepBlockDuration(
+                                                i,
+                                                30,
+                                                innerStepIndex: j,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                              ],
+                            );
+                          },
+                        ),
+                      ] else if (_instanceBlocks[i] is StepBlock &&
+                          (_instanceBlocks[i] as StepBlock)
+                                  .target
+                                  .durationSec !=
+                              null) ...[
+                        const SizedBox(height: 4),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
                               child: Text(
-                                isEn
-                                    ? 'Interval repeats (Block ${i + 1})'
-                                    : 'Intervall-Wiederholungen (Block ${i + 1})',
+                                '${_roleLabel((_instanceBlocks[i] as StepBlock).role, isEn: isEn)} (Block ${i + 1})',
                                 style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: primaryText,
+                                  fontSize: 12,
+                                  color: secondaryText,
                                 ),
                               ),
                             ),
@@ -602,27 +983,37 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  key: Key(
-                                    'v2_schedule_repeat_minus_$i',
-                                  ),
+                                  key: Key('v2_schedule_step_dur_minus_$i'),
                                   visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.remove_circle_outline),
-                                  onPressed: () => _adjustRepeatCount(i, -1),
+                                  icon: const Icon(
+                                    Icons.remove_circle_outline,
+                                    size: 18,
+                                  ),
+                                  onPressed: () =>
+                                      _adjustStepBlockDuration(i, -60),
                                 ),
                                 Text(
-                                  '${(_instanceBlocks[i] as RepeatBlock).count}×',
-                                  key: Key('v2_schedule_repeat_value_$i'),
+                                  _formatBlockSec(
+                                    (_instanceBlocks[i] as StepBlock)
+                                        .target
+                                        .durationSec!,
+                                  ),
+                                  key: Key('v2_schedule_step_dur_value_$i'),
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                     color: primaryText,
                                   ),
                                 ),
                                 IconButton(
-                                  key: Key('v2_schedule_repeat_plus_$i'),
+                                  key: Key('v2_schedule_step_dur_plus_$i'),
                                   visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.add_circle_outline),
-                                  onPressed: () => _adjustRepeatCount(i, 1),
+                                  icon: const Icon(
+                                    Icons.add_circle_outline,
+                                    size: 18,
+                                  ),
+                                  onPressed: () =>
+                                      _adjustStepBlockDuration(i, 60),
                                 ),
                               ],
                             ),
@@ -658,6 +1049,7 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
               else
                 DropdownButtonFormField<String>(
                   key: const Key('v2_schedule_athlete_dropdown'),
+                  isExpanded: true,
                   initialValue: _selectedAthleteId,
                   decoration: InputDecoration(
                     labelText: isEn ? 'Target Athlete' : 'Ziel-Athlet',
@@ -666,7 +1058,11 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
                       .map(
                         (a) => DropdownMenuItem<String>(
                           value: a.athleteId,
-                          child: Text(a.displayName),
+                          child: Text(
+                            a.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       )
                       .toList(),
@@ -708,8 +1104,11 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
                           color: primaryText,
                         ),
                       ),
-                      Icon(Icons.edit_calendar_outlined,
-                          size: 18, color: accent,),
+                      Icon(
+                        Icons.edit_calendar_outlined,
+                        size: 18,
+                        color: accent,
+                      ),
                     ],
                   ),
                 ),
@@ -765,21 +1164,21 @@ class _V2ScheduleWorkoutDialogState extends State<V2ScheduleWorkoutDialog> {
               ],
               const SizedBox(height: 18),
 
-              // Aktionsbuttons
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              // Aktionsbuttons (Wrap verhindert Overflow auf schmalen 390px-Displays)
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(isEn ? 'Cancel' : 'Abbrechen'),
                   ),
-                  const SizedBox(width: 8),
                   ElevatedButton.icon(
                     key: const Key('v2_schedule_confirm_button'),
-                    onPressed:
-                        (_selectedAthleteId == null || _isSaving)
-                            ? null
-                            : _handleSchedule,
+                    onPressed: (_selectedAthleteId == null || _isSaving)
+                        ? null
+                        : _handleSchedule,
                     icon: _isSaving
                         ? SizedBox(
                             width: 14,
