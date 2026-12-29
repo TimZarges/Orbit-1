@@ -45,8 +45,23 @@ class V2TrainingContextCard extends StatefulWidget {
 }
 
 class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
+  static const List<String> _supportedCountries = [
+    'DE',
+    'AT',
+    'CH',
+    'ES',
+    'IT',
+    'FR',
+    'NL',
+    'BE',
+    'LU',
+    'GB',
+    'US',
+  ];
+
   late AthleteTrainingContext _ctx;
   late final TextEditingController _homeCityController;
+  late final TextEditingController _homePostalCodeController;
   late final TextEditingController _altCityController;
   late final TextEditingController _equipmentNotesController;
   bool _isLocating = false;
@@ -56,6 +71,8 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
     super.initState();
     _ctx = widget.initialContext;
     _homeCityController = TextEditingController(text: _ctx.homeLocation.city);
+    _homePostalCodeController =
+        TextEditingController(text: _ctx.homeLocation.postalCode);
     _altCityController =
         TextEditingController(text: _ctx.alternativeLocation.city);
     _equipmentNotesController =
@@ -71,6 +88,9 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
       if (_homeCityController.text != _ctx.homeLocation.city) {
         _homeCityController.text = _ctx.homeLocation.city;
       }
+      if (_homePostalCodeController.text != _ctx.homeLocation.postalCode) {
+        _homePostalCodeController.text = _ctx.homeLocation.postalCode;
+      }
       if (_altCityController.text != _ctx.alternativeLocation.city) {
         _altCityController.text = _ctx.alternativeLocation.city;
       }
@@ -83,6 +103,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
   @override
   void dispose() {
     _homeCityController.dispose();
+    _homePostalCodeController.dispose();
     _altCityController.dispose();
     _equipmentNotesController.dispose();
     super.dispose();
@@ -170,7 +191,8 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
       final content = utf8.decode(bytes, allowMalformed: true);
       final result = CalendarIcsService.parseBusySlotsFromIcs(content);
 
-      final updatedAvail = Map<int, DayAvailability>.from(_ctx.weeklyAvailability);
+      final updatedAvail =
+          Map<int, DayAvailability>.from(_ctx.weeklyAvailability);
       for (int d = 1; d <= 7; d++) {
         final busy = result.busyWindowsByWeekday[d] ?? const <String>[];
         updatedAvail[d] = _ctx.availabilityForWeekday(d).copyWith(
@@ -231,22 +253,13 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
     String selectedCountryCode = TrainingLocationInfo.normalizeCountryCode(
       existing?.countryCode,
     );
-    const countryChoices = [
-      'DE',
-      'AT',
-      'CH',
-      'ES',
-      'IT',
-      'FR',
-      'NL',
-      'BE',
-      'LU',
-      'GB',
-      'US',
-    ];
+    StayLocationContext? selectedContextTag = existing?.contextTag;
+    final contextCustomCtrl =
+        TextEditingController(text: existing?.contextCustomText ?? '');
     final noteCtrl = TextEditingController(text: existing?.note ?? '');
-    String fromIso =
-        existing?.fromDateIso.isNotEmpty == true ? existing!.fromDateIso : toIso(now);
+    String fromIso = existing?.fromDateIso.isNotEmpty == true
+        ? existing!.fromDateIso
+        : toIso(now);
     String toIsoVal = existing?.toDateIso.isNotEmpty == true
         ? existing!.toDateIso
         : toIso(now.add(const Duration(days: 4)));
@@ -269,7 +282,9 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
               title: Text(
                 existing == null
                     ? (isEn ? 'Add Away Location' : 'Aufenthaltsort hinzufügen')
-                    : (isEn ? 'Edit Away Location' : 'Aufenthaltsort bearbeiten'),
+                    : (isEn
+                        ? 'Edit Away Location'
+                        : 'Aufenthaltsort bearbeiten'),
               ),
               content: SizedBox(
                 width: 440,
@@ -282,14 +297,15 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                         key: const Key('away_location_city_field'),
                         controller: cityCtrl,
                         decoration: InputDecoration(
-                          labelText: isEn
-                              ? 'Location / Name'
-                              : 'Ort / Bezeichnung',
+                          labelText:
+                              isEn ? 'Location / Name' : 'Ort / Bezeichnung',
                           hintText: isEn
                               ? 'e.g. Mallorca Training Camp'
                               : 'z. B. Mallorca Trainingslager',
-                          prefixIcon:
-                              const Icon(Icons.flight_takeoff_outlined, size: 18),
+                          prefixIcon: const Icon(
+                            Icons.flight_takeoff_outlined,
+                            size: 18,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -312,7 +328,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                             flex: 2,
                             child: DropdownButtonFormField<String>(
                               key: const Key('away_location_country_dropdown'),
-                              initialValue: countryChoices
+                              initialValue: _supportedCountries
                                       .contains(selectedCountryCode)
                                   ? selectedCountryCode
                                   : 'DE',
@@ -320,7 +336,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                                 labelText: isEn ? 'Country' : 'Land',
                                 isDense: true,
                               ),
-                              items: countryChoices
+                              items: _supportedCountries
                                   .map(
                                     (code) => DropdownMenuItem<String>(
                                       value: code,
@@ -340,9 +356,68 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                         ],
                       ),
                       const SizedBox(height: 12),
+                      // Freiwilliger Anlass (Trainingslager, Urlaub, Dienstreise, Sonstiges)
+                      Text(
+                        isEn
+                            ? 'Context / Occasion (optional)'
+                            : 'Anlass / Kontext (freiwillig)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: secondaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: StayLocationContext.values.map((tag) {
+                          final sel = selectedContextTag == tag;
+                          return ChoiceChip(
+                            key: Key('away_location_context_chip_${tag.code}'),
+                            label: Text(
+                              tag.label(isEn: isEn),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: sel ? onAccent : primaryText,
+                              ),
+                            ),
+                            selected: sel,
+                            selectedColor: accent,
+                            backgroundColor: subtleBg,
+                            showCheckmark: false,
+                            onSelected: (v) {
+                              setDialogState(() {
+                                selectedContextTag = v ? tag : null;
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                      if (selectedContextTag == StayLocationContext.other) ...[
+                        const SizedBox(height: 8),
+                        TextField(
+                          key: const Key('away_location_context_custom_field'),
+                          controller: contextCustomCtrl,
+                          decoration: InputDecoration(
+                            labelText: isEn
+                                ? 'Custom occasion (optional)'
+                                : 'Eigener Anlass (optional)',
+                            hintText: isEn
+                                ? 'e.g. Family visit'
+                                : 'z. B. Familienbesuch',
+                            isDense: true,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
                       OutlinedButton.icon(
                         key: const Key('away_location_date_range_button'),
-                        icon: Icon(Icons.date_range_outlined, size: 18, color: accent),
+                        icon: Icon(
+                          Icons.date_range_outlined,
+                          size: 18,
+                          color: accent,
+                        ),
                         label: Text(
                           '${fmtDdMmYy(fromIso)} – ${fmtDdMmYy(toIsoVal)}',
                           style: TextStyle(
@@ -418,7 +493,8 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                         controller: noteCtrl,
                         maxLines: 2,
                         decoration: InputDecoration(
-                          labelText: isEn ? 'Note (optional)' : 'Notiz (optional)',
+                          labelText:
+                              isEn ? 'Note (optional)' : 'Notiz (optional)',
                           hintText: isEn
                               ? 'e.g. Rental road bike, no pool'
                               : 'z. B. Mietrad vor Ort, kein Hallenbad',
@@ -449,6 +525,11 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                         city: city,
                         postalCode: postalCodeCtrl.text.trim(),
                         countryCode: selectedCountryCode,
+                        contextTag: selectedContextTag,
+                        contextCustomText:
+                            selectedContextTag == StayLocationContext.other
+                                ? contextCustomCtrl.text.trim()
+                                : '',
                         fromDateIso: fromIso,
                         toDateIso: toIsoVal,
                         facilities: List<TrainingFacility>.from(
@@ -479,6 +560,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
     } finally {
       cityCtrl.dispose();
       postalCodeCtrl.dispose();
+      contextCustomCtrl.dispose();
       noteCtrl.dispose();
     }
   }
@@ -504,7 +586,8 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
     final dayNames = isEn
         ? const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
         : const ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-    final totalHours = (_ctx.totalWeeklyAvailableMinutes / 60).toStringAsFixed(1);
+    final totalHours =
+        (_ctx.totalWeeklyAvailableMinutes / 60).toStringAsFixed(1);
 
     return Container(
       key: const Key('v2_training_context_card'),
@@ -535,8 +618,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: isDark ? 0.2 : 0.1),
                   borderRadius: BorderRadius.circular(10),
@@ -563,7 +645,9 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
           const SizedBox(height: 16),
           // 1. STANDORT & ALTERNATIVER ORT
           Text(
-            isEn ? 'Location & Training Camp / Travel' : 'Wohnort & Alternativer Ort',
+            isEn
+                ? 'Location & Training Camp / Travel'
+                : 'Wohnort & Alternativer Ort',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.bold,
@@ -580,7 +664,9 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                   readOnly: widget.readOnly,
                   style: TextStyle(fontSize: 13, color: primaryText),
                   decoration: InputDecoration(
-                    labelText: isEn ? 'Home location (city)' : 'Wohnort (Stadt / Region)',
+                    labelText: isEn
+                        ? 'Home location (city)'
+                        : 'Wohnort (Stadt / Region)',
                     hintText: isEn ? 'e.g. Munich' : 'z. B. München',
                     prefixIcon: const Icon(Icons.home_outlined, size: 18),
                     isDense: true,
@@ -609,6 +695,67 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                   label: Text(isEn ? 'Locate' : 'Orten'),
                 ),
               ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          // Strukturierte PLZ + ISO-Land für den Haupt-Wohnort (V2.0.1)
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  key: const Key('training_context_home_postal_code_field'),
+                  controller: _homePostalCodeController,
+                  readOnly: widget.readOnly,
+                  style: TextStyle(fontSize: 13, color: primaryText),
+                  decoration: InputDecoration(
+                    labelText: isEn ? 'Home postal code' : 'Wohnort PLZ',
+                    hintText: '80331',
+                    isDense: true,
+                  ),
+                  onChanged: (val) => _emit(
+                    _ctx.copyWith(
+                      homeLocation: _ctx.homeLocation.copyWith(postalCode: val),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: DropdownButtonFormField<String>(
+                  key: const Key('training_context_home_country_dropdown'),
+                  initialValue: _supportedCountries
+                          .contains(_ctx.homeLocation.countryCode)
+                      ? _ctx.homeLocation.countryCode
+                      : 'DE',
+                  decoration: InputDecoration(
+                    labelText: isEn ? 'Country' : 'Land',
+                    isDense: true,
+                  ),
+                  items: _supportedCountries
+                      .map(
+                        (code) => DropdownMenuItem<String>(
+                          value: code,
+                          child: Text(code),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: widget.readOnly
+                      ? null
+                      : (val) {
+                          if (val != null) {
+                            _emit(
+                              _ctx.copyWith(
+                                homeLocation: _ctx.homeLocation.copyWith(
+                                  countryCode: val,
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -665,20 +812,47 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.flight_takeoff_outlined, size: 16, color: accent),
+                    Icon(
+                      Icons.flight_takeoff_outlined,
+                      size: 16,
+                      color: accent,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            away.city,
+                            away.displayLabel(),
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: primaryText,
                             ),
                           ),
+                          if (away.contextDisplayLabel(isEn: isEn) != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: borderColor),
+                                ),
+                                child: Text(
+                                  away.contextDisplayLabel(isEn: isEn)!,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (away.formattedDateRange().isNotEmpty)
                             Text(
                               away.formattedDateRange(),
@@ -737,12 +911,12 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                     if (!widget.readOnly) ...[
                       IconButton(
                         key: Key('away_location_edit_${away.id}'),
-                        icon: Icon(Icons.edit_outlined, size: 17, color: accent),
+                        icon:
+                            Icon(Icons.edit_outlined, size: 17, color: accent),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         tooltip: isEn ? 'Edit' : 'Bearbeiten',
-                        onPressed: () =>
-                            _addOrEditAwayLocation(existing: away),
+                        onPressed: () => _addOrEditAwayLocation(existing: away),
                       ),
                       const SizedBox(width: 6),
                       IconButton(
@@ -803,7 +977,8 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                 onSelected: widget.readOnly
                     ? null
                     : (val) {
-                        final next = List<TrainingFacility>.from(_ctx.facilities);
+                        final next =
+                            List<TrainingFacility>.from(_ctx.facilities);
                         if (val && !next.contains(facility)) {
                           next.add(facility);
                         } else {
@@ -858,7 +1033,8 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                 OutlinedButton.icon(
                   key: const Key('training_context_import_ics_button'),
                   onPressed: _importIcsBusySlots,
-                  icon: Icon(Icons.upload_file_outlined, size: 16, color: accent),
+                  icon:
+                      Icon(Icons.upload_file_outlined, size: 16, color: accent),
                   label: Text(
                     isEn
                         ? 'Import Google/Apple (.ics)'
@@ -902,9 +1078,8 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
     required bool isEn,
   }) {
     const minuteOptions = [30, 45, 60, 90, 120, 150, 180, 240, 300];
-    final currentMin = minuteOptions.contains(day.maxMinutes)
-        ? day.maxMinutes
-        : 90;
+    final currentMin =
+        minuteOptions.contains(day.maxMinutes) ? day.maxMinutes : 90;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
@@ -950,7 +1125,9 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
               if (!day.available)
                 Expanded(
                   child: Text(
-                    isEn ? 'Rest day / unavailable' : 'Ruhetag / nicht verfügbar',
+                    isEn
+                        ? 'Rest day / unavailable'
+                        : 'Ruhetag / nicht verfügbar',
                     style: TextStyle(fontSize: 12, color: secondaryText),
                   ),
                 )

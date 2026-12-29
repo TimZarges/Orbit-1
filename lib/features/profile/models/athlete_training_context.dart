@@ -57,7 +57,12 @@ enum TrainingFacility {
   ),
 
   /// Rennrad / Zeitfahrrad draußen.
-  roadBike('ROAD_BIKE', 'Rennrad / TT', 'Road / TT Bike', Icons.directions_bike),
+  roadBike(
+    'ROAD_BIKE',
+    'Rennrad / TT',
+    'Road / TT Bike',
+    Icons.directions_bike,
+  ),
 
   /// Gravelbike oder Mountainbike.
   gravelMtb('GRAVEL_MTB', 'Gravel / MTB', 'Gravel / MTB', Icons.terrain),
@@ -348,14 +353,59 @@ class TrainingLocationInfo {
   }
 }
 
+/// Freiwilliger Anlass / Kontext eines alternativen Aufenthaltsorts (V2.0.1).
+enum StayLocationContext {
+  /// Trainingslager.
+  trainingCamp('TRAINING_CAMP'),
+
+  /// Urlaub.
+  vacation('VACATION'),
+
+  /// Dienstreise.
+  businessTrip('BUSINESS_TRIP'),
+
+  /// Sonstiges (optional mit eigenem Freitext).
+  other('OTHER');
+
+  /// Stabiler Firestore-Code.
+  final String code;
+
+  const StayLocationContext(this.code);
+
+  /// Lokalisiertes Anzeige-Label (DE/EN).
+  String label({required bool isEn}) {
+    switch (this) {
+      case StayLocationContext.trainingCamp:
+        return isEn ? 'Training camp' : 'Trainingslager';
+      case StayLocationContext.vacation:
+        return isEn ? 'Vacation' : 'Urlaub';
+      case StayLocationContext.businessTrip:
+        return isEn ? 'Business trip' : 'Dienstreise';
+      case StayLocationContext.other:
+        return isEn ? 'Other' : 'Sonstiges';
+    }
+  }
+
+  /// Parst einen gespeicherten Code fehlertolerant.
+  static StayLocationContext? fromCode(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final upper = raw.trim().toUpperCase();
+    for (final v in StayLocationContext.values) {
+      if (v.code == upper) return v;
+    }
+    return null;
+  }
+}
+
 /// Einzelner zusätzlicher Aufenthaltsort (z. B. Trainingslager oder Dienstreise)
 /// mit strukturierter Postleitzahl (`postalCode`), ISO-3166-1 alpha-2 Land (`countryCode`),
-/// Zeitraum (`dd.mm.yy`), optional abweichenden Trainingsmöglichkeiten und Notiz.
+/// freiwilligem Anlass (`contextTag`/`contextCustomText`), Zeitraum (`dd.mm.yy`),
+/// optional abweichenden Trainingsmöglichkeiten und Notiz.
 class AwayLocationEntry {
   /// Eindeutige lokale/Firestore-ID des Eintrags.
   final String id;
 
-  /// Ort oder Bezeichnung (z. B. „Mallorca Trainingslager“ oder „München Dienstreise“).
+  /// Ort oder Bezeichnung (z. B. „Mallorca“ oder „München“).
   final String city;
 
   /// Strukturierte Postleitzahl (optional, abwärtskompatibel zu Freitext-Alt-Daten).
@@ -363,6 +413,12 @@ class AwayLocationEntry {
 
   /// ISO-3166-1 alpha-2 Ländercode (z. B. `DE`, `AT`, `CH`, `ES`; Standard `DE`).
   final String countryCode;
+
+  /// Freiwilliger Anlass-Tag (Trainingslager, Urlaub, Dienstreise, Sonstiges).
+  final StayLocationContext? contextTag;
+
+  /// Optionaler Freitext-Anlass (z. B. bei [StayLocationContext.other]).
+  final String contextCustomText;
 
   /// Startdatum des Aufenthalts (`yyyy-MM-dd`).
   final String fromDateIso;
@@ -388,6 +444,8 @@ class AwayLocationEntry {
     required this.city,
     this.postalCode = '',
     this.countryCode = 'DE',
+    this.contextTag,
+    this.contextCustomText = '',
     required this.fromDateIso,
     required this.toDateIso,
     this.facilities = const [],
@@ -395,6 +453,18 @@ class AwayLocationEntry {
     this.lat,
     this.lng,
   });
+
+  /// Liefert den lokalisierten freiwilligen Anlass (oder `null`, falls nicht gesetzt).
+  String? contextDisplayLabel({required bool isEn}) {
+    final custom = contextCustomText.trim();
+    if (contextTag == StayLocationContext.other && custom.isNotEmpty) {
+      return custom;
+    }
+    if (contextTag != null) {
+      return contextTag!.label(isEn: isEn);
+    }
+    return custom.isNotEmpty ? custom : null;
+  }
 
   /// Formatiert den Aufenthaltsort inkl. optionaler PLZ & ISO-Ländercode.
   String displayLabel() {
@@ -449,6 +519,9 @@ class AwayLocationEntry {
     String? city,
     String? postalCode,
     String? countryCode,
+    StayLocationContext? contextTag,
+    bool clearContextTag = false,
+    String? contextCustomText,
     String? fromDateIso,
     String? toDateIso,
     List<TrainingFacility>? facilities,
@@ -466,6 +539,8 @@ class AwayLocationEntry {
               fallback: this.countryCode,
             )
           : this.countryCode,
+      contextTag: clearContextTag ? null : (contextTag ?? this.contextTag),
+      contextCustomText: contextCustomText ?? this.contextCustomText,
       fromDateIso: fromDateIso ?? this.fromDateIso,
       toDateIso: toDateIso ?? this.toDateIso,
       facilities: facilities ?? this.facilities,
@@ -482,6 +557,9 @@ class AwayLocationEntry {
       'city': city.trim(),
       if (postalCode.trim().isNotEmpty) 'postalCode': postalCode.trim(),
       'countryCode': TrainingLocationInfo.normalizeCountryCode(countryCode),
+      if (contextTag != null) 'contextTag': contextTag!.code,
+      if (contextCustomText.trim().isNotEmpty)
+        'contextCustomText': contextCustomText.trim(),
       'fromDateIso': fromDateIso,
       'toDateIso': toDateIso,
       if (facilities.isNotEmpty)
@@ -493,7 +571,7 @@ class AwayLocationEntry {
   }
 
   /// Deserialisiert einen Aufenthaltsort fehlertolerant und abwärtskompatibel aus Firestore
-  /// (Freitext-Alt-Daten ohne `postalCode` / `countryCode` crashen niemals).
+  /// (Freitext-Alt-Daten ohne `postalCode` / `countryCode` / `contextTag` crashen niemals).
   factory AwayLocationEntry.fromMap(Map<String, dynamic> map) {
     final rawFacilities = map['facilities'] as List<dynamic>? ?? const [];
     final parsedFacilities = <TrainingFacility>[];
@@ -511,6 +589,8 @@ class AwayLocationEntry {
       countryCode: TrainingLocationInfo.normalizeCountryCode(
         map['countryCode'] as String?,
       ),
+      contextTag: StayLocationContext.fromCode(map['contextTag'] as String?),
+      contextCustomText: (map['contextCustomText'] as String?) ?? '',
       fromDateIso: (map['fromDateIso'] as String?) ?? '',
       toDateIso: (map['toDateIso'] as String?) ?? '',
       facilities: parsedFacilities,
