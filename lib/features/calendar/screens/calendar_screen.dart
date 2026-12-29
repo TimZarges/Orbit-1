@@ -11,6 +11,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/config/feature_flags.dart';
 import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
@@ -307,8 +308,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
               ),
             ),
-          // Kalender-Export als .ics (Google / Apple / Outlook Kalender)
-          if (isV2Enabled)
+          // Kalender-Export als .ics (hinter Feature-Flag für V3/V4 ausgeblendet)
+          if (isV2Enabled && FeatureFlags.enableCalendarTransfer)
             IconButton(
               key: const Key('calendar_export_ics_button'),
               icon: const Icon(Icons.download_outlined),

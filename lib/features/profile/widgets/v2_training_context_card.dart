@@ -10,6 +10,7 @@ library;
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../../core/config/feature_flags.dart';
 import '../../../core/design/app_colors.dart';
 import '../../calendar/services/calendar_ics_service.dart';
 import '../models/athlete_training_context.dart';
@@ -785,7 +786,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                   color: primaryText,
                 ),
               ),
-              if (!widget.readOnly)
+              if (!widget.readOnly && FeatureFlags.enableCalendarTransfer)
                 OutlinedButton.icon(
                   key: const Key('training_context_import_ics_button'),
                   onPressed: _importIcsBusySlots,
