@@ -212,6 +212,12 @@ class TrainingLocationInfo {
   /// Ortsname / Region (z. B. „München“ oder „Mallorca“).
   final String city;
 
+  /// Optionale Postleitzahl (z. B. `"50667"`).
+  final String postalCode;
+
+  /// ISO-3166-1 alpha-2 Ländercode (z. B. `"DE"`, `"AT"`, `"CH"`, Standard `"DE"`).
+  final String countryCode;
+
   /// Optionale geografische Breite (nur nach explizitem Ortungs-Opt-in).
   final double? lat;
 
@@ -227,22 +233,46 @@ class TrainingLocationInfo {
   /// Erstellt eine [TrainingLocationInfo].
   const TrainingLocationInfo({
     this.city = '',
+    this.postalCode = '',
+    this.countryCode = 'DE',
     this.lat,
     this.lng,
     this.fromDateIso,
     this.toDateIso,
   });
 
-  /// Gibt `true` zurück, wenn entweder Ortsname oder Koordinaten vorhanden sind.
-  bool get hasValue => city.trim().isNotEmpty || (lat != null && lng != null);
+  /// Normalisiert einen ISO-3166-1 alpha-2 Ländercode (z. B. `"de"` → `"DE"`).
+  static String normalizeCountryCode(String? raw, {String fallback = 'DE'}) {
+    final cleaned = (raw ?? '').trim().toUpperCase();
+    if (RegExp(r'^[A-Z]{2}$').hasMatch(cleaned)) {
+      return cleaned;
+    }
+    return fallback;
+  }
 
-  /// Formatiert den Ort kompakt inkl. optionaler Koordinaten-Kurzform.
+  /// Gibt `true` zurück, wenn Ortsname, PLZ oder Koordinaten vorhanden sind.
+  bool get hasValue =>
+      city.trim().isNotEmpty ||
+      postalCode.trim().isNotEmpty ||
+      (lat != null && lng != null);
+
+  /// Formatiert den Ort kompakt inkl. optionaler PLZ, Land und Datum.
   String displayLabel({bool includeDates = false}) {
-    final base = city.trim().isNotEmpty
-        ? city.trim()
+    final cleanCity = city.trim();
+    final cleanPlz = postalCode.trim();
+    final cleanCountry = countryCode.trim().toUpperCase();
+    final parts = <String>[
+      if (cleanPlz.isNotEmpty) cleanPlz,
+      if (cleanCity.isNotEmpty) cleanCity,
+    ];
+    String base = parts.isNotEmpty
+        ? parts.join(' ')
         : (lat != null && lng != null
             ? '${lat!.toStringAsFixed(2)}° N, ${lng!.toStringAsFixed(2)}° E'
             : '');
+    if (base.isNotEmpty && cleanPlz.isNotEmpty && cleanCountry.isNotEmpty) {
+      base = '$base ($cleanCountry)';
+    }
     if (!includeDates || base.isEmpty) return base;
     if (fromDateIso != null &&
         fromDateIso!.isNotEmpty &&
@@ -266,6 +296,8 @@ class TrainingLocationInfo {
   /// Erstellt eine Kopie mit gezielt aktualisierten Feldern.
   TrainingLocationInfo copyWith({
     String? city,
+    String? postalCode,
+    String? countryCode,
     double? lat,
     double? lng,
     bool clearCoordinates = false,
@@ -274,6 +306,10 @@ class TrainingLocationInfo {
   }) {
     return TrainingLocationInfo(
       city: city ?? this.city,
+      postalCode: postalCode ?? this.postalCode,
+      countryCode: countryCode != null
+          ? normalizeCountryCode(countryCode, fallback: this.countryCode)
+          : this.countryCode,
       lat: clearCoordinates ? null : (lat ?? this.lat),
       lng: clearCoordinates ? null : (lng ?? this.lng),
       fromDateIso: fromDateIso ?? this.fromDateIso,
@@ -285,6 +321,9 @@ class TrainingLocationInfo {
   Map<String, dynamic> toMap() {
     return {
       if (city.trim().isNotEmpty) 'city': city.trim(),
+      if (postalCode.trim().isNotEmpty) 'postalCode': postalCode.trim(),
+      if (countryCode.trim().isNotEmpty)
+        'countryCode': normalizeCountryCode(countryCode),
       if (lat != null) 'lat': lat,
       if (lng != null) 'lng': lng,
       if (fromDateIso != null && fromDateIso!.isNotEmpty)
@@ -293,11 +332,14 @@ class TrainingLocationInfo {
     };
   }
 
-  /// Deserialisiert eine Ortsangabe aus Firestore.
+  /// Deserialisiert eine Ortsangabe abwärtskompatibel aus Firestore
+  /// (bestehende Freitext-Einträge ohne `postalCode`/`countryCode` bleiben lesbar).
   factory TrainingLocationInfo.fromMap(Map<String, dynamic>? map) {
     if (map == null) return const TrainingLocationInfo();
     return TrainingLocationInfo(
       city: (map['city'] as String?) ?? '',
+      postalCode: (map['postalCode'] as String?) ?? '',
+      countryCode: normalizeCountryCode(map['countryCode'] as String?),
       lat: (map['lat'] as num?)?.toDouble(),
       lng: (map['lng'] as num?)?.toDouble(),
       fromDateIso: map['fromDateIso'] as String?,
@@ -307,13 +349,20 @@ class TrainingLocationInfo {
 }
 
 /// Einzelner zusätzlicher Aufenthaltsort (z. B. Trainingslager oder Dienstreise)
-/// mit Zeitraum (`dd.mm.yy`), optional abweichenden Trainingsmöglichkeiten und Notiz.
+/// mit strukturierter Postleitzahl (`postalCode`), ISO-3166-1 alpha-2 Land (`countryCode`),
+/// Zeitraum (`dd.mm.yy`), optional abweichenden Trainingsmöglichkeiten und Notiz.
 class AwayLocationEntry {
   /// Eindeutige lokale/Firestore-ID des Eintrags.
   final String id;
 
   /// Ort oder Bezeichnung (z. B. „Mallorca Trainingslager“ oder „München Dienstreise“).
   final String city;
+
+  /// Strukturierte Postleitzahl (optional, abwärtskompatibel zu Freitext-Alt-Daten).
+  final String postalCode;
+
+  /// ISO-3166-1 alpha-2 Ländercode (z. B. `DE`, `AT`, `CH`, `ES`; Standard `DE`).
+  final String countryCode;
 
   /// Startdatum des Aufenthalts (`yyyy-MM-dd`).
   final String fromDateIso;
@@ -337,6 +386,8 @@ class AwayLocationEntry {
   const AwayLocationEntry({
     required this.id,
     required this.city,
+    this.postalCode = '',
+    this.countryCode = 'DE',
     required this.fromDateIso,
     required this.toDateIso,
     this.facilities = const [],
@@ -345,9 +396,22 @@ class AwayLocationEntry {
     this.lng,
   });
 
+  /// Formatiert den Aufenthaltsort inkl. optionaler PLZ & ISO-Ländercode.
+  String displayLabel() {
+    final cleanCity = city.trim();
+    final cleanPlz = postalCode.trim();
+    final cleanCountry = countryCode.trim().toUpperCase();
+    if (cleanPlz.isNotEmpty) {
+      return cleanCity.isNotEmpty
+          ? '$cleanPlz $cleanCity ($cleanCountry)'
+          : '$cleanPlz ($cleanCountry)';
+    }
+    return cleanCity;
+  }
+
   /// Prüft, ob [day] innerhalb von `[fromDateIso, toDateIso]` liegt.
   bool containsDay(DateTime day) {
-    if (city.trim().isEmpty) return false;
+    if (city.trim().isEmpty && postalCode.trim().isEmpty) return false;
     final target = DateTime(day.year, day.month, day.day);
     final startRaw = DateTime.tryParse(fromDateIso);
     final endRaw = DateTime.tryParse(toDateIso);
@@ -383,6 +447,8 @@ class AwayLocationEntry {
   AwayLocationEntry copyWith({
     String? id,
     String? city,
+    String? postalCode,
+    String? countryCode,
     String? fromDateIso,
     String? toDateIso,
     List<TrainingFacility>? facilities,
@@ -393,6 +459,13 @@ class AwayLocationEntry {
     return AwayLocationEntry(
       id: id ?? this.id,
       city: city ?? this.city,
+      postalCode: postalCode ?? this.postalCode,
+      countryCode: countryCode != null
+          ? TrainingLocationInfo.normalizeCountryCode(
+              countryCode,
+              fallback: this.countryCode,
+            )
+          : this.countryCode,
       fromDateIso: fromDateIso ?? this.fromDateIso,
       toDateIso: toDateIso ?? this.toDateIso,
       facilities: facilities ?? this.facilities,
@@ -407,6 +480,8 @@ class AwayLocationEntry {
     return {
       'id': id,
       'city': city.trim(),
+      if (postalCode.trim().isNotEmpty) 'postalCode': postalCode.trim(),
+      'countryCode': TrainingLocationInfo.normalizeCountryCode(countryCode),
       'fromDateIso': fromDateIso,
       'toDateIso': toDateIso,
       if (facilities.isNotEmpty)
@@ -417,7 +492,8 @@ class AwayLocationEntry {
     };
   }
 
-  /// Deserialisiert einen Aufenthaltsort fehlertolerant aus Firestore.
+  /// Deserialisiert einen Aufenthaltsort fehlertolerant und abwärtskompatibel aus Firestore
+  /// (Freitext-Alt-Daten ohne `postalCode` / `countryCode` crashen niemals).
   factory AwayLocationEntry.fromMap(Map<String, dynamic> map) {
     final rawFacilities = map['facilities'] as List<dynamic>? ?? const [];
     final parsedFacilities = <TrainingFacility>[];
@@ -431,6 +507,10 @@ class AwayLocationEntry {
       id: (map['id'] as String?) ??
           'away_${DateTime.now().millisecondsSinceEpoch}',
       city: (map['city'] as String?) ?? '',
+      postalCode: (map['postalCode'] as String?) ?? '',
+      countryCode: TrainingLocationInfo.normalizeCountryCode(
+        map['countryCode'] as String?,
+      ),
       fromDateIso: (map['fromDateIso'] as String?) ?? '',
       toDateIso: (map['toDateIso'] as String?) ?? '',
       facilities: parsedFacilities,

@@ -226,6 +226,24 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
     }
 
     final cityCtrl = TextEditingController(text: existing?.city ?? '');
+    final postalCodeCtrl =
+        TextEditingController(text: existing?.postalCode ?? '');
+    String selectedCountryCode = TrainingLocationInfo.normalizeCountryCode(
+      existing?.countryCode,
+    );
+    const countryChoices = [
+      'DE',
+      'AT',
+      'CH',
+      'ES',
+      'IT',
+      'FR',
+      'NL',
+      'BE',
+      'LU',
+      'GB',
+      'US',
+    ];
     final noteCtrl = TextEditingController(text: existing?.note ?? '');
     String fromIso =
         existing?.fromDateIso.isNotEmpty == true ? existing!.fromDateIso : toIso(now);
@@ -273,6 +291,53 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                           prefixIcon:
                               const Icon(Icons.flight_takeoff_outlined, size: 18),
                         ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              key: const Key('away_location_postal_code_field'),
+                              controller: postalCodeCtrl,
+                              decoration: InputDecoration(
+                                labelText: isEn ? 'Postal Code' : 'PLZ',
+                                hintText: '50667',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: DropdownButtonFormField<String>(
+                              key: const Key('away_location_country_dropdown'),
+                              initialValue: countryChoices
+                                      .contains(selectedCountryCode)
+                                  ? selectedCountryCode
+                                  : 'DE',
+                              decoration: InputDecoration(
+                                labelText: isEn ? 'Country' : 'Land',
+                                isDense: true,
+                              ),
+                              items: countryChoices
+                                  .map(
+                                    (code) => DropdownMenuItem<String>(
+                                      value: code,
+                                      child: Text(code),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setDialogState(
+                                    () => selectedCountryCode = val,
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
@@ -382,6 +447,8 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
                         id: existing?.id ??
                             'away_${DateTime.now().millisecondsSinceEpoch}',
                         city: city,
+                        postalCode: postalCodeCtrl.text.trim(),
+                        countryCode: selectedCountryCode,
                         fromDateIso: fromIso,
                         toDateIso: toIsoVal,
                         facilities: List<TrainingFacility>.from(
@@ -411,6 +478,7 @@ class _V2TrainingContextCardState extends State<V2TrainingContextCard> {
       _emit(_ctx.copyWith(awayLocations: nextList));
     } finally {
       cityCtrl.dispose();
+      postalCodeCtrl.dispose();
       noteCtrl.dispose();
     }
   }
