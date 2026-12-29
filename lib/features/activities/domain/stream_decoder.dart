@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
+import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import '../models/activity_stream.dart';
 
@@ -81,18 +81,20 @@ class StreamDecoder {
         lng = 8.6821 + cos(angle) * 0.12 + (random.nextDouble() * 0.0001);
       }
 
-      points.add(ActivityStreamPoint(
-        timeSec: t,
-        power: hasPower ? currentPower : null,
-        hr: hasHr ? currentHr : null,
-        cadence: currentCadence,
-        speedMps: currentSpeed,
-        altitudeM: alt,
-        lat: hasGps ? lat : null,
-        lng: hasGps ? lng : null,
-        tempC: 18.5 + (sin(t / 3600.0) * 3.0),
-        distanceM: cumulativeDist,
-      ),);
+      points.add(
+        ActivityStreamPoint(
+          timeSec: t,
+          power: hasPower ? currentPower : null,
+          hr: hasHr ? currentHr : null,
+          cadence: currentCadence,
+          speedMps: currentSpeed,
+          altitudeM: alt,
+          lat: hasGps ? lat : null,
+          lng: hasGps ? lng : null,
+          tempC: 18.5 + (sin(t / 3600.0) * 3.0),
+          distanceM: cumulativeDist,
+        ),
+      );
     }
 
     return ActivityStream(
@@ -104,20 +106,22 @@ class StreamDecoder {
   }
 }
 
-/// Isolate-Funktion zur Dekodierung von JSON / GZIP
+/// Plattformunabhängige Dekodierung von GZIP-komprimierten oder rohen
+/// JSON-Telemetrie-Streams (Web, Android, iOS & Desktop ohne `dart:io`).
 ActivityStream _decodeBytesIsolate(List<int> bytes) {
   try {
     List<int> uncompressed = bytes;
-    // GZIP Magic Bytes prüfen (0x1F, 0x8B)
+    // GZIP Magic Bytes prüfen (0x1F, 0x8B) und rein in Dart entpacken,
+    // da `dart:io` `gzip.decode` in Flutter Web `UnsupportedError` wirft.
     if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
-      uncompressed = gzip.decode(bytes);
+      uncompressed = const GZipDecoder().decodeBytes(bytes);
     }
 
     final jsonString = utf8.decode(uncompressed);
     final map = json.decode(jsonString) as Map<String, dynamic>;
     return ActivityStream.fromJsonMap(map);
   } catch (e) {
-    // Fallback: leerer Stream
+    debugPrint('[StreamDecoder] Fehler beim Dekodieren des 1-Hz-Streams: $e');
     return const ActivityStream(lengthSec: 0, points: []);
   }
 }

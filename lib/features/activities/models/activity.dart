@@ -276,8 +276,11 @@ class ActivityLapData {
     this.isAutoInterval = false,
   });
 
-  factory ActivityLapData.fromMap(Map<String, dynamic> map,
-      {int index = 1, bool isAuto = false,}) {
+  factory ActivityLapData.fromMap(
+    Map<String, dynamic> map, {
+    int index = 1,
+    bool isAuto = false,
+  }) {
     final dur = (map['durationSec'] as num?)?.toInt() ?? 0;
     final dist = (map['distanceM'] as num?)?.toDouble() ?? 0.0;
     final w = (map['avgWatts'] as num?)?.toDouble() ??
@@ -341,12 +344,15 @@ class Activity {
   final String sport;
   final String title;
   final double durationSec;
+
   /// Reine Bewegungszeit in Sekunden (FIT: `totalTimerTime`).
   final double? movingTimeSec;
+
   /// Verstrichene Gesamtzeit inkl. Pausen in Sekunden (FIT: `totalElapsedTime`).
   final double? elapsedTimeSec;
   final double distanceM;
   final ActivitySummary? summary;
+
   /// Datenqualitäts- und Quellenbewertung (V2.0.0 Phase 2.1).
   final ActivityDataQuality? dataQuality;
   final ActivityMetrics? metrics;
@@ -359,6 +365,9 @@ class Activity {
 
   /// Optionaler Cloud-Storage-Pfad zur unveränderten Originaldatei (z. B. .fit, .tcx).
   final String? rawFilePath;
+
+  /// Optionaler Cloud-Storage-Pfad zum 1-Hz-Telemetrie-Stream (`users/{uid}/streams/{id}.json.gz`).
+  final String? streamsPath;
 
   /// Optionale 2D-RPE-Bewertung des Athleten (Anstrengung vs. Gefühl, Phase 2.4).
   final ActivityRpe2d? rpe2d;
@@ -390,6 +399,7 @@ class Activity {
     this.plannedWorkoutId,
     this.matchStatus,
     this.rawFilePath,
+    this.streamsPath,
     this.rpe2d,
     this.gpxPreviewPoints,
   });
@@ -465,15 +475,17 @@ class Activity {
       autoIntervals: autoIntervals,
       processing: data['processing'] != null
           ? ActivityProcessing.fromMap(
-              data['processing'] as Map<String, dynamic>,)
+              data['processing'] as Map<String, dynamic>,
+            )
           : null,
       segments: (data['segments'] as List<dynamic>?)
           ?.map((e) => ActivitySegment.fromMap(e as Map<String, dynamic>))
           .toList(),
       plannedWorkoutId: data['plannedWorkoutId'] as String?,
       matchStatus: data['matchStatus'] as String?,
-      rawFilePath: (data['rawFilePath'] as String?) ??
-          (data['storagePath'] as String?),
+      rawFilePath:
+          (data['rawFilePath'] as String?) ?? (data['storagePath'] as String?),
+      streamsPath: data['streamsPath'] as String?,
       rpe2d: data['rpe2d'] is Map
           ? ActivityRpe2d.fromMap(
               Map<String, dynamic>.from(data['rpe2d'] as Map),

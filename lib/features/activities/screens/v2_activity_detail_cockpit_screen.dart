@@ -270,10 +270,13 @@ class _V2ActivityDetailCockpitScreenState
       }
     }
 
-    // 2. Echten GZIP-1-Hz-Stream aus Cloud Storage laden
+    // 2. Echten GZIP-1-Hz-Stream aus Cloud Storage laden (bevorzugt `activity.streamsPath`)
     if (athleteId.isNotEmpty && activityId.isNotEmpty) {
       try {
-        final streamPath = 'users/$athleteId/streams/$activityId.json.gz';
+        final explicitPath = widget.activity.streamsPath?.trim();
+        final streamPath = (explicitPath != null && explicitPath.isNotEmpty)
+            ? explicitPath
+            : 'users/$athleteId/streams/$activityId.json.gz';
         final bytes = await FirebaseStorage.instance
             .ref(streamPath)
             .getData(15 * 1024 * 1024);
@@ -644,8 +647,8 @@ class _V2ActivityDetailCockpitScreenState
         (trimpResult.hasHrDropoutWarning ||
             widget.activity.dataQuality?.hasHrDropoutWarning == true);
 
-    final ViewLevelConfig viewConfig =
-        widget.viewLevelConfigOverride ?? ref.watch(activeViewLevelConfigProvider);
+    final ViewLevelConfig viewConfig = widget.viewLevelConfigOverride ??
+        ref.watch(activeViewLevelConfigProvider);
     final rawPath = widget.activity.rawFilePath?.trim() ?? '';
     final hasDownloadableRawFile =
         rawPath.isNotEmpty && !rawPath.toLowerCase().endsWith('.json');
@@ -887,10 +890,11 @@ class _V2ActivityDetailCockpitScreenState
                           const SizedBox(height: 14),
                         ],
 
-                        // 5. GPX-Spur (strikt Logo-Volt #CDFB17 mit synchronem 1-Hz-Scrubbing)
+                        // 5. GPX-Spur (strikt Logo-Volt #CDFB17 mit synchronem 1-Hz-Scrubbing;
+                        // Fallback auf Firestore-`gpxPreviewPoints`, falls Storage-Stream ohne GPS)
                         if (viewConfig.showGpxPreview) ...[
                           V2GpxTrackCard(
-                            points: stream.points,
+                            points: _resolveGpxTrackPoints(stream),
                             distanceM: widget.activity.distanceM,
                             languageCode: lang,
                             scrubbedPoint: _scrubbedPoint,
@@ -980,6 +984,23 @@ class _V2ActivityDetailCockpitScreenState
               ),
             ),
     );
+  }
+
+  /// Liefert die GPS-Punkte für [V2GpxTrackCard]: bevorzugt den vollständigen
+  /// 1-Hz-Stream und fällt bei fehlendem/verzögertem Storage-Stream sauber auf
+  /// die in Firestore gespeicherten `gpxPreviewPoints` zurück.
+  List<ActivityStreamPoint> _resolveGpxTrackPoints(ActivityStream stream) {
+    if (stream.hasGps) return stream.points;
+    final preview = widget.activity.gpxPreviewPoints;
+    if (preview == null || preview.length < 2) return stream.points;
+    return [
+      for (int i = 0; i < preview.length; i++)
+        ActivityStreamPoint(
+          timeSec: i,
+          lat: preview[i].lat,
+          lng: preview[i].lng,
+        ),
+    ];
   }
 
   /// Extrahiert eine kompakte GPX-Vorschau (max. 48 Punkte) aus dem 1-Hz-Stream.
