@@ -14,6 +14,10 @@ import 'package:orbit/features/activities/models/activity.dart';
 import 'package:orbit/features/activities/models/activity_stream.dart';
 import 'package:orbit/features/activities/screens/v2_activity_detail_cockpit_screen.dart';
 import 'package:orbit/features/coach_link/models/coach_global_mode.dart';
+import 'package:orbit/features/coach_link/providers/coach_global_mode_provider.dart';
+import 'package:orbit/features/home/domain/home_card_resolver.dart';
+import 'package:orbit/features/home/models/race_goal.dart';
+import 'package:orbit/features/settings/providers/settings_provider.dart';
 
 /// Erzeugt eine realistische Test-Aktivität mit Laps und `.FIT`-Rohdateipfad.
 Activity _buildTestActivity({String? rawFilePath = 'users/ath_1/rawActivities/act_1.fit'}) {
@@ -154,6 +158,62 @@ void main() {
       expect(cfg.showPmcDetailAndMmp, isFalse);
       expect(cfg.showFormulaBreakdowns, isFalse);
       expect(cfg.showLapBlocks, isFalse);
+    });
+
+    test('Single Source of Truth: settings.coachMode synchronisiert coachGlobalModeProvider bidirektional ohne Widerspruch', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(container.read(coachGlobalModeProvider), CoachGlobalMode.fullAnalysis);
+
+      container
+          .read(settingsControllerProvider.notifier)
+          .setCoachMode(CoachGlobalMode.simpleDownload);
+      expect(
+        container.read(settingsControllerProvider).coachMode,
+        CoachGlobalMode.simpleDownload,
+      );
+      expect(
+        container.read(coachGlobalModeProvider),
+        CoachGlobalMode.simpleDownload,
+      );
+
+      container
+          .read(settingsControllerProvider.notifier)
+          .setCoachMode(CoachGlobalMode.fullAnalysis);
+      expect(
+        container.read(coachGlobalModeProvider),
+        CoachGlobalMode.fullAnalysis,
+      );
+    });
+
+    test('Renn-Countdown: ohne Rennen kein Platzhalter, mit aktivem Rennen sichtbar', () {
+      const resolver = HomeCardResolver();
+      final withoutRace = resolver.resolveVisibleCards(
+        const HomeCardContext(
+          isBrandNewUser: false,
+          hasRecentActivity: true,
+        ),
+      );
+      expect(withoutRace.contains(HomeCardType.raceCountdown), isFalse);
+
+      final futureDate = DateTime.now().add(const Duration(days: 30));
+      final dateStr =
+          '${futureDate.year.toString().padLeft(4, '0')}-${futureDate.month.toString().padLeft(2, '0')}-${futureDate.day.toString().padLeft(2, '0')}';
+      final withRace = resolver.resolveVisibleCards(
+        HomeCardContext(
+          isBrandNewUser: false,
+          hasRecentActivity: true,
+          raceGoal: RaceGoal(
+            id: 'r1',
+            title: 'Frankfurt Marathon',
+            date: dateStr,
+            sport: 'RUN',
+            priority: 'A',
+          ),
+        ),
+      );
+      expect(withRace.contains(HomeCardType.raceCountdown), isTrue);
     });
   });
 

@@ -1,11 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../settings/providers/settings_provider.dart';
 import '../models/coach_global_mode.dart';
 
-/// Zentraler StateProvider für den globalen Ansichtsmodus des Coaches.
+/// Zentraler Provider für den globalen Ansichtsmodus des Coaches (Single Source of Truth).
 ///
-/// Gilt app-weit für alle Athleten und Ansichten des Trainers:
-/// - [CoachGlobalMode.simpleDownload]: Schlanke Übersicht mit direktem Datei-Download
-/// - [CoachGlobalMode.fullAnalysis]: Volles Cockpit mit allen Leistungs- und Gesundheitsdaten
+/// Leitet sich reaktiv aus `settingsControllerProvider.select((s) => s.coachMode)` ab,
+/// sodass Änderungen im Profil, im Trainer-Dashboard und aus Firestore immer 100 %
+/// synchron über dieselbe Quelle laufen und sich niemals gegenseitig überschreiben.
 final coachGlobalModeProvider = StateProvider<CoachGlobalMode>((ref) {
-  return CoachGlobalMode.fullAnalysis;
+  return ref.watch(settingsControllerProvider.select((s) => s.coachMode));
 });

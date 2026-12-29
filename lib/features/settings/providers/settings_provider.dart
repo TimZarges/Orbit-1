@@ -13,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/metrics/term_resolver.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
 import '../../coach_link/models/coach_global_mode.dart';
-import '../../coach_link/providers/coach_global_mode_provider.dart';
 import '../models/app_settings.dart';
 
 /// Controller für die globalen App-Einstellungen ([AppSettings]).
@@ -107,9 +106,6 @@ class SettingsController extends Notifier<AppSettings> {
               ? MapTileStyle.fromCode(styleRaw)
               : state.preferredMapStyle,
         );
-        if (parsedCoachMode != null) {
-          ref.read(coachGlobalModeProvider.notifier).state = parsedCoachMode;
-        }
       }
     } catch (_) {
       // Offline- oder Test-Umgebungen ohne Firebase still tolerieren
@@ -173,13 +169,12 @@ class SettingsController extends Notifier<AppSettings> {
   }
 
   /// Ändert den globalen Coach-Ansichtsmodus ([CoachGlobalMode.simpleDownload] vs.
-  /// [CoachGlobalMode.fullAnalysis]), synchronisiert `coachGlobalModeProvider`
+  /// [CoachGlobalMode.fullAnalysis]) an der Single Source of Truth (`settings.coachMode`)
   /// und persistiert den Modus in Firestore (`settings.coachMode` & `profile.coachMode`).
   ///
   /// [mode]: Gewählter [CoachGlobalMode].
   void setCoachMode(CoachGlobalMode mode) {
     state = state.copyWith(coachMode: mode);
-    ref.read(coachGlobalModeProvider.notifier).state = mode;
     final wireCode = mode == CoachGlobalMode.simpleDownload
         ? 'SIMPLE_DOWNLOAD'
         : 'FULL_ANALYSIS';

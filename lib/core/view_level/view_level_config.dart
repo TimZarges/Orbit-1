@@ -262,17 +262,9 @@ final activeViewLevelConfigProvider = Provider<ViewLevelConfig>((ref) {
   final athleteLevel = ref.watch(
     settingsControllerProvider.select((s) => s.experienceLevel),
   );
-  final settingsCoachMode = ref.watch(
-    settingsControllerProvider.select((s) => s.coachMode),
-  );
-  final runtimeCoachMode = ref.watch(coachGlobalModeProvider);
-  // Falls der Coach im Dashboard-Toggle oder in den Einstellungen umschaltet,
-  // greift der aktuell gesetzte Modus konsistent.
-  final effectiveCoachMode =
-      runtimeCoachMode != CoachGlobalMode.fullAnalysis ||
-              settingsCoachMode == CoachGlobalMode.fullAnalysis
-          ? runtimeCoachMode
-          : settingsCoachMode;
+  // Single Source of Truth: `coachGlobalModeProvider` leitet sich direkt aus
+  // `settingsControllerProvider.select((s) => s.coachMode)` ab.
+  final effectiveCoachMode = ref.watch(coachGlobalModeProvider);
 
   return ViewLevelConfig.resolve(
     isTrainer: isTrainer,
