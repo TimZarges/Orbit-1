@@ -289,7 +289,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ),
               tooltip: isEn
                   ? 'Toggle Workout Library sidebar'
-                  : 'Workout-Datenbank (R 01–L 32) ein-/ausblenden',
+                  : 'Workout-Datenbank ein-/ausblenden',
               onPressed: () =>
                   setState(() => _showTemplateSidebar = !_showTemplateSidebar),
             ),
@@ -1278,8 +1278,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     Expanded(
                       child: Text(
                         isEn
-                            ? 'Workout Library (R 01–L 32)'
-                            : 'Workout-Datenbank (R 01–L 32)',
+                            ? 'Workout Library'
+                            : 'Workout-Datenbank',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -1415,31 +1415,45 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           children: [
                             Row(
                               children: [
-                                if (tmpl.code != null &&
-                                    tmpl.code!.trim().isNotEmpty) ...[
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: accent,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      tmpl.code!.trim(),
-                                      style: TextStyle(
-                                        color: onAccent,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 11.5,
-                                      ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.resolveSportColor(
+                                      tmpl.sport,
+                                      isDark: isDark,
+                                    ).withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: AppColors.resolveSportColor(
+                                        tmpl.sport,
+                                        isDark: isDark,
+                                      ).withValues(alpha: 0.45),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                ],
+                                  child: Text(
+                                    AppStrings.sportLabel(
+                                      tmpl.sport,
+                                      lang: isEn ? 'en' : 'de',
+                                    ),
+                                    style: TextStyle(
+                                      color: AppColors.resolveSportColor(
+                                        tmpl.sport,
+                                        isDark: isDark,
+                                      ),
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    tmpl.title,
+                                    WorkoutTemplate.cleanDisplayTitle(
+                                      tmpl.title,
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

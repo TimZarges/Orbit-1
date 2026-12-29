@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../calendar/providers/calendar_provider.dart';
 import '../../home/providers/home_dashboard_provider.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -600,7 +601,6 @@ class _WorkoutTemplateLibraryScreenState
         isSelected ? accent : AppColors.cardBorderFor(isDark: isDark);
     final durationMin = (template.effectiveDurationSec / 60).round();
     final canDelete = _canDeleteTemplate(template, ownerUid);
-    final hasCode = template.code != null && template.code!.trim().isNotEmpty;
 
     return InkWell(
       onTap: onCardTap,
@@ -619,29 +619,9 @@ class _WorkoutTemplateLibraryScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Zeile 1: Code-Badge (R 14 / L 27), Sportart-Badge, Titel, Dauer & Favorit
+            // Zeile 1: Sportart-Badge (lokalisiert), sprechender Titel, Dauer & Favorit (ohne Legacy-Code-Präfixe)
             Row(
               children: [
-                if (hasCode) ...[
-                  Container(
-                    key: Key('library_template_code_${template.id}'),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: accent,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      template.code!.trim(),
-                      style: TextStyle(
-                        color: onAccent,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
@@ -652,7 +632,10 @@ class _WorkoutTemplateLibraryScreenState
                         Border.all(color: sportColor.withValues(alpha: 0.45)),
                   ),
                   child: Text(
-                    template.sport,
+                    AppStrings.sportLabel(
+                      template.sport,
+                      lang: isEn ? 'en' : 'de',
+                    ),
                     style: TextStyle(
                       color: sportColor,
                       fontWeight: FontWeight.bold,
@@ -967,27 +950,9 @@ class _WorkoutTemplateLibraryScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Kopfzeile mit Code-Badge, Sportart & Dauer
+        // Kopfzeile mit Sportart-Badge & Dauer (ohne Legacy-Code-Präfixe)
         Row(
           children: [
-            if (template.code != null && template.code!.trim().isNotEmpty) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  template.code!.trim(),
-                  style: TextStyle(
-                    color: onAccent,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(

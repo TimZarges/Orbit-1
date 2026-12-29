@@ -281,12 +281,12 @@ class OrbitPdfWorkoutCatalog {
       ownerId: catalogOwnerId,
       visibility: 'PUBLIC',
       sport: 'BIKE',
-      title: code,
+      title: title,
       description: fullDescription,
       structure: WorkoutStructure(sport: 'BIKE', blocks: blocks),
       nutrition: guidance.nutrition,
       estimatedDurationSec: estSec,
-      tags: [code, 'ORBIT Katalog', ...tags],
+      tags: ['ORBIT Katalog', ...tags],
       isSystemTemplate: true,
     );
   }
@@ -318,12 +318,12 @@ class OrbitPdfWorkoutCatalog {
       ownerId: catalogOwnerId,
       visibility: 'PUBLIC',
       sport: 'RUN',
-      title: code,
+      title: title,
       description: fullDescription,
       structure: WorkoutStructure(sport: 'RUN', blocks: blocks),
       nutrition: guidance.nutrition,
       estimatedDurationSec: estSec,
-      tags: [code, 'ORBIT Katalog', ...tags],
+      tags: ['ORBIT Katalog', ...tags],
       isSystemTemplate: true,
     );
   }

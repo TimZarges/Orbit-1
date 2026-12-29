@@ -73,6 +73,12 @@ void main() {
         expect(template.isSystemTemplate, isTrue);
         expect(template.ownerId, OrbitPdfWorkoutCatalog.catalogOwnerId);
         expect(template.title.trim(), isNotEmpty);
+        expect(
+          RegExp(r'^[RL]\s?\d{1,2}$').hasMatch(template.title.trim()),
+          isFalse,
+          reason:
+              'Vorlage ${template.id} darf keinen kryptischen Code (${template.title}) als Titel tragen.',
+        );
         expect(template.structure.blocks, isNotEmpty);
         expect(
           template.structure.isValid,

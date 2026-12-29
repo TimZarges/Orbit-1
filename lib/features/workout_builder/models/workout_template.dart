@@ -149,6 +149,19 @@ class WorkoutTemplate {
     return total;
   }
 
+  /// Entfernt historische Kurzcode-Präfixe (`R 01`, `L 14`, `[R 03]`, `R 01 – `)
+  /// aus einem Workout-Titel, damit Listen-Karten, Kalender-Sidebars und
+  /// geplante Einheiten stets sprechende Titel ohne kryptische Codes anzeigen.
+  static String cleanDisplayTitle(String rawTitle) {
+    final cleaned = rawTitle
+        .replaceFirst(
+          RegExp(r'^\s*(?:\[?[RL]\s?\d{1,2}\]?\s*(?:[-–—:|·]\s*)?)+'),
+          '',
+        )
+        .trim();
+    return cleaned.isNotEmpty ? cleaned : rawTitle.trim();
+  }
+
   /// Erstellt eine Kopie der Vorlage mit gezielt aktualisierten Feldern.
   WorkoutTemplate copyWith({
     String? id,

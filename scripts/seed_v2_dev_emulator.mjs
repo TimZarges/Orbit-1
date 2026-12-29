@@ -937,7 +937,7 @@ async function main() {
       description:
         "Warm up 10' Cad. > 85 (55–75 % FTP) · Hauptteil 60' FatMax mit Cad. 80–100 bei 75–80 % FTP · Cool down 10' Cad. > 85.",
       estimatedDurationSec: 4800,
-      tags: ["R 03", "ORBIT Katalog", "FatMax", "Fettstoffwechsel", "GA1/GA2"],
+      tags: ["ORBIT Katalog", "FatMax", "Fettstoffwechsel", "GA1/GA2"],
       structure: {
         schemaVersion: 1,
         sport: "BIKE",
@@ -1021,7 +1021,7 @@ async function main() {
       description:
         "Warm up 10–20' · Hauptteil: 23' Pyramide (5\"/55\" bis 60\"/60\" und symmetrisch zurück) + 10' locker + 20' Zeitfahren @ 90 % FTP · Cool down 10'.",
       estimatedDurationSec: 4680,
-      tags: ["R 40", "ORBIT Katalog", "Pyramide", "Zeitfahren", "Anaerob", "Härtetest"],
+      tags: ["ORBIT Katalog", "Pyramide", "Zeitfahren", "Anaerob", "Härtetest"],
       structure: {
         schemaVersion: 1,
         sport: "BIKE",
@@ -1184,7 +1184,7 @@ async function main() {
       description:
         "Warm up 10' + Technikdrills · Hauptteil: 8 x (20\" Sprint + 10\" locker) + 5' locker + 6 x (20\"/10\") + 5' locker + 4 x (20\"/10\") + 5' locker + 2 x (20\"/10\") · Cool down 10'.",
       estimatedDurationSec: 2700,
-      tags: ["L 32", "ORBIT Katalog", "20/10", "Tabata-Leiter", "Sprint", "VO2max"],
+      tags: ["ORBIT Katalog", "20/10", "Tabata-Leiter", "Sprint", "VO2max"],
       structure: {
         schemaVersion: 1,
         sport: "RUN",
