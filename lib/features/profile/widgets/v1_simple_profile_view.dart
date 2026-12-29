@@ -21,7 +21,6 @@ import '../../../core/utils/country_date_time_formatter.dart';
 import '../../activities/providers/activity_upload_provider.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../auth/widgets/two_step_account_deletion_dialog.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../coach_link/models/v1_coach_athlete_link.dart';
 import '../../integrations/models/garmin_status.dart';
 import '../../integrations/providers/garmin_provider.dart';
@@ -403,9 +402,6 @@ class _V1SimpleProfileViewState extends ConsumerState<V1SimpleProfileView> {
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(AppStrings.navProfile(lang: lang)),
-        actions: const [
-          BetaBugReportIconButton(),
-        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(

@@ -18,7 +18,6 @@ import 'core/utils/crash_reporter.dart';
 import 'l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'features/beta_feedback/widgets/beta_bug_reporter_sheet.dart';
-import 'features/beta_feedback/widgets/global_floating_bug_beetle.dart';
 import 'features/settings/providers/settings_provider.dart';
 
 /// Einstiegspunkt der ORBIT-Applikation.
@@ -101,8 +100,9 @@ void main() async {
 
 /// Haupt-Widget der ORBIT-Applikation.
 ///
-/// Konfiguriert das Dark/Light-Theme, Lokalisierung (DE/EN) und bindet den
-/// [GlobalFloatingBugBeetle] über `MaterialApp.builder` auf oberster Z-Index-Ebene ein.
+/// Konfiguriert das Dark/Light-Theme sowie die Lokalisierung (DE/EN) über
+/// [MaterialApp.router]. Fehlermeldungen sind bewusst ausschließlich über die
+/// Einstellungen erreichbar (kein schwebender Bug-Käfer im Haupt-UI).
 class OrbitApp extends ConsumerWidget {
   const OrbitApp({super.key});
 
@@ -115,10 +115,6 @@ class OrbitApp extends ConsumerWidget {
     );
     final languageCode = ref.watch(
       settingsControllerProvider.select((s) => s.languageCode),
-    );
-    // In V1.0.0 bleibt die Bugmeldung sauber in der Topbar; kein schwebender Overlay-Button.
-    final isV2Enabled = ref.watch(
-      releaseConfigProvider.select((cfg) => cfg.isV2Enabled),
     );
 
     return VersionGateWrapper(
@@ -141,14 +137,6 @@ class OrbitApp extends ConsumerWidget {
             Locale('en', ''),
           ],
           routerConfig: goRouter,
-          builder: (context, child) {
-            return Stack(
-              children: [
-                if (child != null) child,
-                if (isV2Enabled) const GlobalFloatingBugBeetle(),
-              ],
-            );
-          },
         ),
       ),
     );

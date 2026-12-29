@@ -24,7 +24,6 @@ import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../auth/services/auth_guard_service.dart';
 import '../../auth/widgets/password_criteria_checklist.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../integrations/providers/garmin_provider.dart';
 import '../../legal/widgets/legal_documents_sheet.dart';
 import '../../profile/services/profile_avatar_service.dart';
@@ -236,7 +235,6 @@ class _V1SimpleOnboardingWizardState
               : 'ORBIT Einrichtung (${_step + 1}/3)',
         ),
         actions: [
-          const BetaBugReportIconButton(),
           TextButton(
             key: const Key('v1_onboarding_login_shortcut'),
             onPressed: () => context.go('/login'),

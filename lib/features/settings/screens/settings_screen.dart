@@ -75,9 +75,6 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(AppStrings.navSettings(lang: lang)),
-        actions: const [
-          BetaBugReportIconButton(),
-        ],
       ),
       body: ListView(
         children: [
@@ -308,6 +305,7 @@ class SettingsScreen extends ConsumerWidget {
 
           // 8. Fehler melden & Verbesserung vorschlagen
           ListTile(
+            key: const Key('settings_bug_report_tile'),
             leading: Icon(Icons.bug_report_outlined, color: accentColor),
             title: Text(AppStrings.settingsBugReportTitle(lang: lang)),
             subtitle: Text(AppStrings.settingsBugReportSubtitle(lang: lang)),

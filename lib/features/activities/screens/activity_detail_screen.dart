@@ -6,7 +6,6 @@ import '../../../core/utils/orbit_date_formatter.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/metrics/term_resolver.dart';
 import '../../settings/providers/settings_provider.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../models/activity.dart';
 import '../providers/activity_actions_provider.dart';
 import 'activity_cockpit_screen.dart';
@@ -128,7 +127,6 @@ class ActivityDetailScreen extends ConsumerWidget {
         foregroundColor: Colors.white,
         title: const Text('Aktivität', style: TextStyle(color: Colors.white)),
         actions: [
-          const BetaBugReportIconButton(),
           IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.white70),
             onPressed: () => _confirmDelete(context, ref),

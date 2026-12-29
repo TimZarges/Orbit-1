@@ -599,7 +599,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ),
             ),
           ),
-          const BetaBugReportIconButton(),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(6),

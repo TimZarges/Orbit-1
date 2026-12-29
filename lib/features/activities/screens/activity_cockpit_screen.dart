@@ -20,7 +20,6 @@ import '../widgets/zone_detail_widget.dart';
 import '../widgets/aerobic_efficiency_badge.dart';
 import '../widgets/interval_table_widget.dart';
 import '../../analysis/models/zone_distribution.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 
 /// Tiefenansicht einer Aktivität im Dark Cockpit (#001F47 Navy Look).
 ///
@@ -340,7 +339,6 @@ class _ActivityCockpitScreenState extends ConsumerState<ActivityCockpitScreen> {
         appBar: AppBar(
           title: Text(_currentTitle),
           actions: [
-            const BetaBugReportIconButton(),
             IconButton(
               icon: const Icon(
                 Icons.screen_rotation_outlined,

@@ -12,7 +12,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../calendar/screens/calendar_screen.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/v1_coach_athlete_link.dart';
@@ -55,9 +54,6 @@ class V1CoachCalendarTab extends ConsumerWidget {
       return Scaffold(
         appBar: AppBar(
           title: Text(isEn ? 'Calendar' : 'Kalender'),
-          actions: const [
-            BetaBugReportIconButton(),
-          ],
         ),
         body: SafeArea(
           child: Center(

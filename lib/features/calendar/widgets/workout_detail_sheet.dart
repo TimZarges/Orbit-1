@@ -21,7 +21,6 @@ import '../../../core/design/app_typography.dart';
 import '../../activities/models/activity.dart';
 import '../../activities/providers/activities_provider.dart';
 import '../../auth/providers/user_provider.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../chat/models/chat_message.dart';
 import '../../chat/widgets/v2_training_comments_section.dart';
 import '../../home/providers/home_dashboard_provider.dart';
@@ -329,7 +328,6 @@ class WorkoutDetailSheet extends ConsumerWidget {
                       }
                     },
                   ),
-                  const BetaBugReportIconButton(),
                   IconButton(
                     key: const Key('workout_detail_close_button'),
                     icon: Icon(Icons.close, color: primaryText),

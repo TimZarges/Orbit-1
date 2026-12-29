@@ -350,9 +350,6 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(appBarTitle),
-        actions: const [
-          BetaBugReportIconButton(),
-        ],
       ),
       body: SafeArea(
         child: _isLoading
@@ -1100,6 +1097,23 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                   onTap: () => LegalDocumentsSheet.show(
                                     context,
                                     lang: lang,
+                                  ),
+                                ),
+                                ListTile(
+                                  key: const Key('profile_settings_bug_report_tile'),
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(
+                                    Icons.bug_report_outlined,
+                                    size: 20,
+                                  ),
+                                  title: Text(
+                                    AppStrings.settingsBugReportTitle(
+                                      lang: lang,
+                                    ),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => showBetaBugReporterSheet(
+                                    context,
                                   ),
                                 ),
                                 ListTile(

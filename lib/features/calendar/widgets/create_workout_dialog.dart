@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/design/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../home/providers/home_dashboard_provider.dart';
 import '../../onboarding/widgets/triathlon_combined_icon.dart';
 import '../../races/models/race.dart';
@@ -236,16 +235,10 @@ class _CreateWorkoutDialogState extends ConsumerState<CreateWorkoutDialog> {
                         ),
                       ),
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const BetaBugReportIconButton(),
-                        IconButton(
-                          icon: Icon(Icons.close, color: secondaryText),
-                          tooltip: isEn ? 'Close' : 'Schließen',
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
+                    IconButton(
+                      icon: Icon(Icons.close, color: secondaryText),
+                      tooltip: isEn ? 'Close' : 'Schließen',
+                      onPressed: () => Navigator.pop(context),
                     ),
                   ],
                 ),
