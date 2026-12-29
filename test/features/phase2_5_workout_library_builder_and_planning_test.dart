@@ -490,7 +490,10 @@ void main() {
       expect(find.textContaining('28.11.26'), findsOneWidget);
       expect(find.textContaining('80 g/h KH'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('v2_schedule_confirm_button')));
+      final confirmBtn = find.byKey(const Key('v2_schedule_confirm_button'));
+      await tester.ensureVisible(confirmBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(confirmBtn);
       await tester.pumpAndSettle();
 
       expect(created, isNotNull);

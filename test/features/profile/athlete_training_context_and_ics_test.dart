@@ -124,9 +124,10 @@ void main() {
       find.byKey(const Key('training_context_home_city_field')),
       findsOneWidget,
     );
+    // Kalender-Import-Button ist für V2.0.0 hinter FeatureFlags.enableCalendarTransfer ausgeblendet
     expect(
       find.byKey(const Key('training_context_import_ics_button')),
-      findsOneWidget,
+      findsNothing,
     );
 
     await tester.ensureVisible(
