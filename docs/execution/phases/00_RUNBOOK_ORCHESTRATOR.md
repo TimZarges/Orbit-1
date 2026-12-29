@@ -26,7 +26,7 @@ Arbeite strikt nach `AGENTS.md`, `.agents/skills/orbit-advisory-board/SKILL.md` 
 | 05A | `PHASE_05A_BRAND_KIT_SVG_INTER_UND_CHART_FIX.md` | SVG-Brand-Kit, Icons, `Inter` lokal, `WorkoutProfileChart` | `phase-a5a-brand-done` | [x] |
 | 05B | `PHASE_05B_UI_UX_P0_KONTRAST_TOKENS_UND_TONALITAET.md` | `#A15C00`, Volt-Brüche, 3 Radii, `>= 11.5 pt`, `1280 px`, Profil | `phase-a5b-ui-done` | [x] |
 | 05C | `PHASE_05C_WEBSEITE_UND_HELP_P0.md` | `public/index.html` (Option A+), `.webp`-Hero, `help.html` | `phase-a5c-web-done` | [x] |
-| 06 | `PHASE_06_V2_1_POST_LAUNCH.md` | Erst nach V2.0.0-Launch: UI P1, FCM, Newsletter, Cleanup | Feature-Branches | [ ] |
+| 06 | `PHASE_06_V2_1_POST_LAUNCH.md` | Erst nach V2.0.0-Launch: UI P1, FCM, Newsletter, Cleanup, Metriken & Verfügbarkeit V2 (6.1–6.6) | Feature-Branches | [ ] |
 
 ## Pflicht-Format für jeden Phasen-Abschlussbericht
 

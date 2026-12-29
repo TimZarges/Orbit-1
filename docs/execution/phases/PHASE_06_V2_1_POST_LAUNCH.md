@@ -1,7 +1,7 @@
-# PHASE 06 — V2.1 Post-Launch (UI/UX P1, FCM-Push, Newsletter, Cleanup & V2.1-Metriken)
+# PHASE 06 — V2.1 Post-Launch (UI/UX P1, FCM-Push, Newsletter, Cleanup, V2.1-Metriken & Verfügbarkeit V2)
 
 **Gate-In:** **Erst NACH abgeschlossenem V2.0.0-Launch** und meiner expliziten Freigabe starten!
-**Branch-Strategie:** Nicht mehr auf `fix/phase-a-hardening` arbeiten — für jeden Block einen eigenen Feature-Branch ab `main` anlegen (`feat/ui-p1`, `feat/fcm-push`, `feat/newsletter`, `refactor/v1-cleanup`, `feat/v21-metrics`).
+**Branch-Strategie:** Nicht mehr auf `fix/phase-a-hardening` arbeiten — für jeden Block einen eigenen Feature-Branch ab `main` anlegen (`feat/ui-p1`, `feat/fcm-push`, `feat/newsletter`, `refactor/v1-cleanup`, `feat/v21-metrics`, `feat/v21-availability`).
 
 ---
 
@@ -34,5 +34,20 @@
 - Echter 90–180d-P95-TRIMP-Anker, `TRIMPexp`- & GAP/NGP-Fallbacks im PMC, Pausen aus NP/sTSS ausklammern, lokaler 1-Hz-Stream-Cache.
 - Zweiter Hardware-Konnektor (Wahoo, COROS oder Strava-Import) zur Reduktion der 100-%-Garmin-Abhängigkeit.
 
+## Track 6.6 — Trainings-Verfügbarkeit V2 (Hybrid Profil + Kalender & Level-Staffelung) — `feat/v21-availability`
+1. **Hybrid-Architektur (Profil + Kalender):**
+   - **Profil (Standard-Wochenplan):** Athlet legt einmalig seinen grundsätzlichen Wochenrhythmus an (Standard-Verfügbarkeit Mo–So).
+   - **Kalender (Tages-Overrides):** Einzelne Tage können direkt im Kalender individuell überschrieben werden (z. B. Urlaub, Dienstreise, früher Feierabend, Ruhetag), ohne den Wochen-Standard im Profil zu verändern.
+2. **Flexible Zeit-Granularität:**
+   - Auswahl von **„Ganzer Tag“**, **Tageszeit-Blöcken** (Morgens / Mittags / Abends / Keine Zeit), **mehreren Zeitpunkten pro Tag** (z. B. morgens + abends) sowie **konkreten Uhrzeit-Fenstern** (z. B. `06:30–08:00`, `18:00–20:00`).
+3. **Integration in `ViewLevelConfig` (Level-Staffelung):**
+   - **Basis-Level (`beginner`):** Einfache, ruhige Kachel-Auswahl (Ganzer Tag / Morgens / Mittags / Abends / Keine Zeit) ohne Uhrzeit-Fummelei.
+   - **Fortgeschritten & Experte (`advanced` / `expert`):** Mehrfach-Slots pro Tag + konkrete Uhrzeit-Fenster (`von–bis`) sowie Tages-Overrides direkt im Kalender.
+   - **Coach-Sicht:** Verfügbarkeiten (inkl. Tages-Overrides) direkt als dezenter Indikator in den Tageszellen des Coach-Kalender-Boards sichtbar, damit der Trainer sofort sieht, wie viel Zeit am Tag realistisch zur Verfügung steht.
+4. **Verknüpfung mit bestehenden V2.0-/V2.1-Bausteinen:**
+   - Nutzt die in V2.0.0 geschaffene zentrale `ViewLevelConfig` (`lib/core/view_level/view_level_config.dart`).
+   - Harmonisiert mit den strukturierten `postalCode` + `countryCode`-Aufenthaltsorten (Vorbereitung für eine spätere kompakte Wetter-Integration in V3+).
+   - **Gate-In & STOP-Regel:** Strikt Post-Launch (V2.1) — erst nach V2.0.0-Release und expliziter Einzel-Freigabe starten.
+
 ## STOP-Regel
-Jeder Track (`6.1` bis `6.5`) wird einzeln freigegeben, getestet und gemerged — niemals mehrere Tracks gleichzeitig vermischen.
+Jeder Track (`6.1` bis `6.6`) wird einzeln freigegeben, getestet und gemerged — niemals mehrere Tracks gleichzeitig vermischen.
