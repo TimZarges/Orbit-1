@@ -1010,5 +1010,44 @@ describe("Garmin Webhook, 3x30d Backfill Chunking, Ping/Push & ActivityDetails S
       expect(storedDoc.garmin.refreshToken).toBe("rotated_refresh_token_v2");
       expect(storedDoc.garmin.expiresAtMs).toBeGreaterThan(Date.now() + 80_000_000);
     });
+
+    it("garminAuthCallback blockiert neue Legacy-OAuth-1.0a-Logins strikt zugunsten von OAuth 2.0", async () => {
+      const deleteSpy = jest.fn().mockResolvedValue(undefined);
+      const setSpy = jest.fn().mockResolvedValue(undefined);
+
+      jest.spyOn(admin, "firestore").mockReturnValue({
+        collection: jest.fn(() => ({
+          doc: jest.fn(() => ({
+            collection: jest.fn((subCol: string) => ({
+              doc: jest.fn(() => {
+                if (subCol === "private") {
+                  return { delete: deleteSpy };
+                }
+                return {
+                  get: jest.fn().mockResolvedValue({
+                    exists: true,
+                    data: () => ({ state: "CONNECTING" }),
+                  }),
+                  set: setSpy,
+                };
+              }),
+            })),
+          })),
+        })),
+      } as any);
+
+      await expect(
+        (garminAuthCallback as any).run({
+          auth: { uid: "athlete_legacy_attempt" },
+          data: {
+            oauthToken: "legacy_req_token_1",
+            oauthVerifier: "legacy_verifier_12345",
+          },
+        })
+      ).rejects.toThrow("Neue Garmin-Verbindungen erfordern OAuth 2.0");
+
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });

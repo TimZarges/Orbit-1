@@ -1,5 +1,6 @@
 import { onRequest } from "firebase-functions/v2/https";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { defineSecret } from "firebase-functions/params";
 import * as admin from "firebase-admin";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import axios from "axios";
@@ -21,6 +22,14 @@ import {
   initStreams,
   parseActivityAndSave,
 } from "../activityParser";
+
+/**
+ * Shared Secret für eingehende Garmin-PING-/PUSH-Webhooks (`?secret=...` oder Header `x-garmin-webhook-secret`).
+ *
+ * Warum: Garmin sendet bei PING-/PUSH-Webhooks keine frei konfigurierbaren Custom-Header,
+ * sondern ruft die im Developer Portal hinterlegte HTTPS-URL inkl. Query-Parameter auf.
+ */
+export const garminWebhookSecret = defineSecret("GARMIN_WEBHOOK_SECRET");
 
 /**
  * Erlaubte Garmin-API-Hosts für ausgehende Webhook-`callbackURL`-Abrufe.
@@ -131,11 +140,12 @@ export function validateGarminCallbackUrl(rawUrl: unknown): {
     return { valid: false, reason: "disallowed_host" };
   }
 
-  // Kein Path-Traversal in der Roh-URL oder im normalisierten Pfad
-  const lowerRaw = rawUrl.toLowerCase();
+  // Kein Path-Traversal im Pfadteil der Roh-URL (Query-Parameter wie `token=...` bleiben unberührt)
+  const rawBeforeQuery = rawUrl.split(/[?#]/)[0];
+  const lowerBeforeQuery = rawBeforeQuery.toLowerCase();
   if (
-    rawUrl.includes("..") ||
-    lowerRaw.includes("%2e") ||
+    rawBeforeQuery.includes("..") ||
+    lowerBeforeQuery.includes("%2e") ||
     parsed.pathname.includes("..")
   ) {
     return { valid: false, reason: "path_traversal" };
@@ -152,6 +162,28 @@ export function validateGarminCallbackUrl(rawUrl: unknown): {
   }
 
   return { valid: true };
+}
+
+/**
+ * Entfernt sämtliche Query-Parameter (insbesondere sensible OAuth-2.0-`token`-Parameter)
+ * sowie Fragmente aus einer Garmin-`callbackURL`, bevor sie in Logs ausgegeben wird.
+ *
+ * Warum: Garmin OAuth 2.0 PING-URLs enthalten kurzlebige Zugangs-Tokens im Query-String
+ * (`?id=...&token=...`), die niemals in Cloud Logging landen dürfen.
+ *
+ * @param rawUrl Die rohe `callbackURL`
+ * @returns Bereinigte URL im Format `origin + pathname` oder `"[invalid-url]"`
+ */
+export function sanitizeGarminCallbackUrlForLog(rawUrl: unknown): string {
+  if (typeof rawUrl !== "string" || rawUrl.trim().length === 0) {
+    return "[empty-url]";
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return "[invalid-url]";
+  }
 }
 
 /**
@@ -200,11 +232,11 @@ function timingSafeEqualString(a: string, b: string): boolean {
 
 /**
  * Prüft die Authentifizierung eines eingehenden Garmin-Webhooks über konfiguriertes
- * Shared-Secret (`x-garmin-webhook-secret` / `?token=`) oder HMAC-SHA256-Signatur
- * (`x-garmin-signature` / `x-hub-signature-256`).
+ * Shared-Secret (`?secret=...`, `x-garmin-webhook-secret` oder abwärtskompatibel `?token=...`)
+ * oder HMAC-SHA256-Signatur (`x-garmin-signature` / `x-hub-signature-256`).
  *
  * @param req Eingehender HTTP-Request
- * @param expectedWebhookSecret Optional konfiguriertes Webhook-Secret
+ * @param expectedWebhookSecret Konfiguriertes Webhook-Secret (`GARMIN_WEBHOOK_SECRET`)
  * @param consumerSecret Optionales Garmin-Consumer-Secret für HMAC-Prüfung
  * @returns Prüfergebnis (`ok`, `status`, `reason`)
  */
@@ -222,6 +254,11 @@ export function verifyGarminWebhookAuth(
   const getHeader = (name: string): string | undefined => {
     const val = headers[name] ?? headers[name.toLowerCase()];
     if (Array.isArray(val)) return val[0];
+    return typeof val === "string" ? val : undefined;
+  };
+  const getQueryParam = (name: string): string | undefined => {
+    const val = req.query?.[name];
+    if (Array.isArray(val)) return typeof val[0] === "string" ? val[0] : undefined;
     return typeof val === "string" ? val : undefined;
   };
 
@@ -251,9 +288,12 @@ export function verifyGarminWebhookAuth(
     return { ok: false, status: 500, reason: "webhook_secret_not_configured" };
   }
 
+  // Garmin PING-Webhooks senden keine Custom-Header mit; daher `?secret=...` als Primär-Query-Parameter
+  // unterstützen (sowie `x-garmin-webhook-secret` und abwärtskompatibel `?token=...`).
   const headerSecret = getHeader("x-garmin-webhook-secret");
-  const queryToken = typeof req.query?.token === "string" ? req.query.token : undefined;
-  const provided = headerSecret || queryToken;
+  const querySecret = getQueryParam("secret");
+  const queryToken = getQueryParam("token");
+  const provided = headerSecret || querySecret || queryToken;
   if (!provided) {
     return { ok: false, status: 401, reason: "missing_webhook_secret" };
   }
@@ -435,7 +475,8 @@ export async function resolveGarminWebhookItems(
           resolved.push({ userId: fetchedData.userId || garminUserId, ...fetchedData });
         }
       } catch (err: any) {
-        console.error(`Fehler beim Abruf der Garmin callbackURL (${item.callbackURL}):`, err.message);
+        const safeUrl = sanitizeGarminCallbackUrlForLog(item.callbackURL);
+        console.error(`Fehler beim Abruf der Garmin callbackURL (${safeUrl}):`, err.message);
       }
     }
   }
@@ -727,7 +768,7 @@ export async function handleGarminWebhookRequest(
  * Unterstützt auch GET-Pings für die Endpunkt-Verifizierung von Garmin.
  */
 export const garminWebhook = onRequest(
-  { secrets: [garminConsumerKey, garminConsumerSecret] },
+  { secrets: [garminConsumerKey, garminConsumerSecret, garminWebhookSecret] },
   async (req, res) => {
     let consumerSec: string | undefined;
     try {
@@ -735,7 +776,16 @@ export const garminWebhook = onRequest(
     } catch {
       consumerSec = undefined;
     }
-    await handleGarminWebhookRequest(req, res, { consumerSecret: consumerSec });
+    let webhookSec: string | undefined;
+    try {
+      webhookSec = garminWebhookSecret.value() || process.env.GARMIN_WEBHOOK_SECRET;
+    } catch {
+      webhookSec = process.env.GARMIN_WEBHOOK_SECRET;
+    }
+    await handleGarminWebhookRequest(req, res, {
+      webhookSecret: webhookSec,
+      consumerSecret: consumerSec,
+    });
   }
 );
 

@@ -6,12 +6,16 @@
  */
 
 import * as crypto from "crypto";
+import * as admin from "firebase-admin";
 import axios from "axios";
 import {
   findDisallowedCallbackUrlInPayload,
+  handleGarminActivityFile,
   handleGarminWebhookRequest,
+  processGarminWebhookPayload,
   resetWebhookRateLimitForTesting,
   resolveGarminWebhookItems,
+  sanitizeGarminCallbackUrlForLog,
   validateGarminCallbackUrl,
   verifyGarminWebhookAuth,
 } from "../import/garmin/webhook";
@@ -265,5 +269,256 @@ describe("Block 1.1 — Garmin Webhook SSRF-, Redirect- & Auth-Härtung", () => 
       { maxRateLimit: 2, webhookSecret: "test-webhook-secret" }
     );
     expect(resLimited.statusCode).toBe(429);
+  });
+
+  test("verifyGarminWebhookAuth akzeptiert ?secret=... im Timing-Safe-Vergleich und bleibt Fail-Closed", () => {
+    // Gültiger Query-Parameter `?secret=...` (Standard für Garmin PING-URLs ohne Custom-Header)
+    expect(
+      verifyGarminWebhookAuth(
+        { headers: {}, query: { secret: "garmin-ping-secret-42" } },
+        "garmin-ping-secret-42"
+      )
+    ).toEqual({ ok: true });
+
+    // Falscher Query-Parameter `?secret=...` -> 403
+    expect(
+      verifyGarminWebhookAuth(
+        { headers: {}, query: { secret: "wrong-secret" } },
+        "garmin-ping-secret-42"
+      )
+    ).toEqual({ ok: false, status: 403, reason: "invalid_webhook_secret" });
+
+    // Fehlender Parameter bei gesetztem Server-Secret -> 401
+    expect(
+      verifyGarminWebhookAuth(
+        { headers: {}, query: {} },
+        "garmin-ping-secret-42"
+      )
+    ).toEqual({ ok: false, status: 401, reason: "missing_webhook_secret" });
+
+    // Kein Server-Secret konfiguriert -> 500 Fail-Closed
+    expect(
+      verifyGarminWebhookAuth(
+        { headers: {}, query: { secret: "anything" } },
+        ""
+      )
+    ).toEqual({ ok: false, status: 500, reason: "webhook_secret_not_configured" });
+  });
+
+  test("sanitizeGarminCallbackUrlForLog entfernt Query-Parameter inkl. token=... vollständig", () => {
+    const raw =
+      "https://apis.garmin.com/wellness-api/rest/activityFile?id=123&token=abc_xyz#frag";
+    expect(sanitizeGarminCallbackUrlForLog(raw)).toBe(
+      "https://apis.garmin.com/wellness-api/rest/activityFile"
+    );
+    expect(sanitizeGarminCallbackUrlForLog(raw)).not.toContain("abc_xyz");
+    expect(sanitizeGarminCallbackUrlForLog(raw)).not.toContain("token=");
+    expect(sanitizeGarminCallbackUrlForLog("not-a-url")).toBe("[invalid-url]");
+  });
+
+  test("OAuth-2.0-PING-Payload ohne userAccessToken erhält callbackURL inkl. token=... 1:1 und loggt kein token bei Fehlern", async () => {
+    const callbackUrlWithToken =
+      "https://apis.garmin.com/wellness-api/rest/activityFile?id=123&token=abc_xyz";
+
+    expect(validateGarminCallbackUrl(callbackUrlWithToken)).toEqual({ valid: true });
+
+    jest.spyOn(admin, "firestore").mockReturnValue({
+      collection: jest.fn((colName: string) => {
+        if (colName === "garminUsers") {
+          return {
+            doc: jest.fn(() => ({
+              get: jest.fn().mockResolvedValue({
+                exists: true,
+                data: () => ({ uid: "orbit_oa2_user" }),
+              }),
+            })),
+          };
+        }
+        return {
+          doc: jest.fn(() => ({
+            collection: jest.fn(() => ({
+              doc: jest.fn(() => ({
+                get: jest.fn().mockResolvedValue({
+                  exists: true,
+                  data: () => ({
+                    garmin: {
+                      version: "OAUTH2",
+                      accessToken: "bearer_tok_live_1",
+                      refreshToken: "refresh_tok_live_1",
+                      expiresAtMs: Date.now() + 3600_000,
+                      garminUserId: "garmin_oa2_user_123",
+                    },
+                  }),
+                }),
+              })),
+            })),
+          })),
+        };
+      }),
+    } as any);
+
+    // 1. Erfolgreicher PING-Abruf ohne `userAccessToken` — URL inkl. `&token=abc_xyz` unverändert
+    mockedAxios.get.mockResolvedValueOnce({
+      status: 200,
+      data: [{ summaryId: "sum_oa2_1", durationInSeconds: 1800, activityType: "RUNNING" }],
+    } as any);
+
+    const resolved = await resolveGarminWebhookItems(
+      [{ userId: "garmin_oa2_user_123", callbackURL: callbackUrlWithToken }],
+      { key: "client_id", secret: "client_secret" }
+    );
+
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].userId).toBe("garmin_oa2_user_123");
+    expect(mockedAxios.get).toHaveBeenCalledWith(
+      callbackUrlWithToken,
+      expect.objectContaining({
+        headers: { Authorization: "Bearer bearer_tok_live_1" },
+        maxRedirects: 0,
+      })
+    );
+
+    // 2. Fehlerfall: `console.error` darf den `token=abc_xyz`-Query-Parameter niemals loggen
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    mockedAxios.get.mockRejectedValueOnce(new Error("Request failed with status 404"));
+
+    await resolveGarminWebhookItems(
+      [{ userId: "garmin_oa2_user_123", callbackURL: callbackUrlWithToken }],
+      { key: "client_id", secret: "client_secret" }
+    );
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    const loggedMsg = String(errorSpy.mock.calls[0][0]);
+    expect(loggedMsg).toContain("https://apis.garmin.com/wellness-api/rest/activityFile");
+    expect(loggedMsg).not.toContain("abc_xyz");
+    expect(loggedMsg).not.toContain("token=");
+    errorSpy.mockRestore();
+  });
+
+  test("handleGarminActivityFile & processGarminWebhookPayload funktionieren ohne userAccessToken nur mit userId", async () => {
+    const callbackUrlWithToken =
+      "https://apis.garmin.com/wellness-api/rest/activityFile?id=123&token=abc_xyz";
+
+    const setSpy = jest.fn().mockResolvedValue(undefined);
+    const deleteSpy = jest.fn().mockResolvedValue(undefined);
+
+    jest.spyOn(admin, "storage").mockReturnValue({
+      bucket: jest.fn(() => ({
+        file: jest.fn(() => ({
+          exists: jest.fn().mockResolvedValue([false]),
+          save: jest.fn().mockResolvedValue(undefined),
+        })),
+      })),
+    } as any);
+
+    jest.spyOn(admin, "firestore").mockReturnValue({
+      collection: jest.fn((colName: string) => {
+        if (colName === "garminUsers") {
+          return {
+            doc: jest.fn(() => ({
+              get: jest.fn().mockResolvedValue({
+                exists: true,
+                data: () => ({ uid: "orbit_oa2_user" }),
+              }),
+              delete: deleteSpy,
+            })),
+          };
+        }
+        if (colName === "activities") {
+          return {
+            where: jest.fn().mockReturnThis(),
+            limit: jest.fn().mockReturnThis(),
+            get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+            doc: jest.fn(() => ({
+              id: "garmin_123",
+              get: jest.fn().mockResolvedValue({ exists: false, data: () => ({}) }),
+              set: setSpy,
+            })),
+          };
+        }
+        return {
+          doc: jest.fn(() => ({
+            get: jest.fn().mockResolvedValue({ exists: false, data: () => ({}) }),
+            collection: jest.fn(() => ({
+              doc: jest.fn(() => ({
+                get: jest.fn().mockResolvedValue({
+                  exists: true,
+                  data: () => ({
+                    garmin: {
+                      version: "OAUTH2",
+                      accessToken: "bearer_tok_live_2",
+                      refreshToken: "refresh_tok_live_2",
+                      expiresAtMs: Date.now() + 3600_000,
+                      garminUserId: "garmin_oa2_user_456",
+                    },
+                  }),
+                }),
+                set: setSpy,
+                delete: deleteSpy,
+              })),
+            })),
+          })),
+        };
+      }),
+    } as any);
+
+    // 1. activityFiles PING ohne userAccessToken -> ruft exakt callbackUrlWithToken per Bearer auf
+    mockedAxios.get.mockRejectedValueOnce(new Error("Simulated 404 for fallback test"));
+    await handleGarminActivityFile(
+      {
+        userId: "garmin_oa2_user_456",
+        activityId: "123",
+        callbackURL: callbackUrlWithToken,
+      },
+      { key: "client_id", secret: "client_secret" }
+    );
+    expect(mockedAxios.get).toHaveBeenCalledWith(
+      callbackUrlWithToken,
+      expect.objectContaining({
+        headers: { Authorization: "Bearer bearer_tok_live_2" },
+        responseType: "arraybuffer",
+        maxRedirects: 0,
+      })
+    );
+
+    // 2. Alle Webhook-Event-Typen komplett ohne userAccessToken (nur userId)
+    const result = await processGarminWebhookPayload(
+      {
+        userPermissionsChange: [
+          { userId: "garmin_oa2_user_456", permissions: ["ACTIVITY_EXPORT", "HEALTH_EXPORT"] },
+        ],
+        activities: [
+          {
+            userId: "garmin_oa2_user_456",
+            summaryId: "act_oa2_1",
+            activityType: "RUNNING",
+            startTimeInSeconds: 1735000000,
+            durationInSeconds: 1800,
+            distanceInMeters: 5000,
+          },
+        ],
+        dailies: [
+          {
+            userId: "garmin_oa2_user_456",
+            calendarDate: "2026-12-28",
+            restingHeartRateInBeatsPerMinute: 48,
+            steps: 9500,
+          },
+        ],
+        sleeps: [
+          {
+            userId: "garmin_oa2_user_456",
+            calendarDate: "2026-12-28",
+            durationInSeconds: 28800,
+          },
+        ],
+        deregistrations: [{ userId: "garmin_oa2_user_456" }],
+      },
+      { key: "client_id", secret: "client_secret" }
+    );
+
+    expect(result.activitiesProcessed).toBe(1);
+    expect(result.healthProcessed).toBe(2);
+    expect(deleteSpy).toHaveBeenCalled();
   });
 });
