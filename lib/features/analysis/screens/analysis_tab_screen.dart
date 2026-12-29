@@ -4,7 +4,9 @@ import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/metrics/term_resolver.dart';
+import '../../../core/view_level/view_level_config.dart';
 import '../../activities/screens/v2_bulk_import_and_garmin_history_screen.dart';
+import '../../coach_link/models/coach_global_mode.dart';
 import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../providers/analysis_providers.dart';
@@ -49,8 +51,9 @@ class AnalysisTabScreen extends ConsumerWidget {
       });
     }
 
-    // Erfahrungsstufe & Sprache reaktiv aus den App-Einstellungen beziehen
-    final experienceLevel = ref.watch(settingsProvider).experienceLevel;
+    // Zentrale Sichtbarkeits- & Rollen-Konfiguration (schützt Trainer vor Athleten-Level-Beschneidung)
+    final viewConfig = ref.watch(activeViewLevelConfigProvider);
+    final experienceLevel = viewConfig.termLevel;
     final lang = ref.watch(
       settingsControllerProvider.select((s) => s.languageCode),
     );
@@ -59,6 +62,91 @@ class AnalysisTabScreen extends ConsumerWidget {
     final isV2Enabled = ref.watch(
       releaseConfigProvider.select((cfg) => cfg.isV2Enabled),
     );
+
+    // Coach-Basis-Modus: Keine überladenen Analyse-Charts — ruhige Übersicht mit 1-Klick-Umschaltung
+    if (viewConfig.isCoachBasicDownloadMode) {
+      return Scaffold(
+        backgroundColor: AppColors.scaffoldBg(isDark: isDark),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Container(
+                key: const Key('analysis_coach_basic_mode_card'),
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBg(isDark: isDark),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.cardBorderFor(isDark: isDark),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryAccent(isDark: isDark)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.download_for_offline_outlined,
+                            color: AppColors.primaryAccent(isDark: isDark),
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            isEn
+                                ? 'Coach Basic Mode active'
+                                : 'Coach-Basis-Modus aktiv',
+                            style: AppTypography.title.copyWith(
+                              color: AppColors.primaryText(isDark: isDark),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      isEn
+                          ? 'In Basic & Download mode, ORBIT focuses on training planning, 1:1 chat, and direct .FIT file downloads on each completed session. Switch to Full Analysis anytime without losing data.'
+                          : 'Im Modus „Basis & Download“ liegt der Fokus auf Trainingsplanung, 1:1-Chat und direktem .FIT-Datei-Download in jeder absolvierten Einheit. Du kannst jederzeit ohne Datenverlust zur Vollanalyse wechseln.',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.secondaryText(isDark: isDark),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      key: const Key('analysis_switch_to_full_coach_mode_btn'),
+                      onPressed: () {
+                        ref
+                            .read(settingsControllerProvider.notifier)
+                            .setCoachMode(CoachGlobalMode.fullAnalysis);
+                      },
+                      icon: const Icon(Icons.analytics_outlined, size: 18),
+                      label: Text(
+                        isEn
+                            ? 'Switch to Full Analysis'
+                            : 'Zur Vollanalyse wechseln',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     final selectedTimeframe = ref.watch(selectedAnalysisTimeframeProvider);
     final analysisAsync = ref.watch(analysisStateProvider);
@@ -111,8 +199,8 @@ class AnalysisTabScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
               ],
 
-              // V2.0.0 Schnellzugriff: Leistungsdiagnostik & Zonen (Phase 2.2)
-              if (isV2Enabled)
+              // V2.0.0 Schnellzugriff: Leistungsdiagnostik & Zonen (ab Fortgeschritten / Coach Vollanalyse)
+              if (isV2Enabled && viewConfig.showThresholdAndDiagnostics)
                 InkWell(
                   key: const Key('analysis_open_v2_zones_card'),
                   onTap: () {
@@ -362,7 +450,12 @@ class AnalysisTabScreen extends ConsumerWidget {
                       ref.watch(racesStreamProvider).valueOrNull ?? [];
                   final raceGoals = races.map(RaceGoal.fromRace).toList();
                   return _buildContent(
-                      context, data, experienceLevel, raceGoals,);
+                    context,
+                    data,
+                    experienceLevel,
+                    viewConfig,
+                    raceGoals,
+                  );
                 },
                 loading: () => _buildLoadingSkeleton(isDark: isDark),
                 error: (err, stack) =>
@@ -379,6 +472,7 @@ class AnalysisTabScreen extends ConsumerWidget {
     BuildContext context,
     AnalysisViewState data,
     ExperienceLevel level,
+    ViewLevelConfig viewConfig,
     List<RaceGoal> races,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -432,12 +526,14 @@ class AnalysisTabScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
 
-        // 2. Wochenbelastung vs. Plan (immer sichtbar)
-        WeeklyLoadCard(
-          summary: data.weeklyLoad,
-          experienceLevel: level,
-        ),
-        const SizedBox(height: 16),
+        // 2. Wochenbelastung vs. Plan (ab Fortgeschritten / Coach Vollanalyse)
+        if (viewConfig.showLoadAndTrends) ...[
+          WeeklyLoadCard(
+            summary: data.weeklyLoad,
+            experienceLevel: level,
+          ),
+          const SizedBox(height: 16),
+        ],
 
         // 3. Konsistenz (immer sichtbar)
         ConsistencyCard(
@@ -445,9 +541,8 @@ class AnalysisTabScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
 
-        // 4. Sportverteilung (ab Fortgeschritten)
-        if (level == ExperienceLevel.advanced ||
-            level == ExperienceLevel.expert) ...[
+        // 4. Sportverteilung, Zonenverteilung, 8-Wochen-Trend & PRs (ab Fortgeschritten)
+        if (viewConfig.showZoneDistributionDetailed) ...[
           SportDistributionCard(
             summary: data.sportDistribution,
           ),
@@ -471,8 +566,8 @@ class AnalysisTabScreen extends ConsumerWidget {
           const SizedBox(height: 16),
         ],
 
-        // 7. CTL/ATL/TSB-Linienchart, MMP-Profil & Schwellenwerte (Experten-Ansicht)
-        if (level == ExperienceLevel.expert) ...[
+        // 7. CTL/ATL/TSB-Linienchart, MMP-Profil & Schwellenwerte (Experte / Coach Vollanalyse)
+        if (viewConfig.showPmcDetailAndMmp) ...[
           FitnessFatigueTrendChart(
             points: data.fitnessFatiguePoints,
             races: races,

@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../../core/view_level/view_level_config.dart';
 import '../../../core/widgets/term_info_icon.dart';
 import '../../chat/models/chat_message.dart';
 import '../../chat/widgets/v2_training_comments_section.dart';
@@ -30,6 +31,7 @@ import '../domain/stream_decoder.dart';
 import '../domain/v2_activity_analytics.dart';
 import '../models/activity.dart';
 import '../models/activity_stream.dart';
+import '../services/fit_download_service.dart';
 import '../widgets/v2_gpx_track_card.dart';
 import '../widgets/v2_lap_blocks_card.dart';
 import '../widgets/v2_one_hz_charts_widget.dart';
@@ -73,6 +75,12 @@ class V2ActivityDetailCockpitScreen extends ConsumerStatefulWidget {
   /// Optionaler Speicher-Callback für den 2D-RPE-Quadranten (z. B. für Tests).
   final Future<void> Function(ActivityRpe2d value)? onSaveRpe2dOverride;
 
+  /// Optionale Überschreibung der zentralen [ViewLevelConfig] (z. B. für Widget-Tests).
+  final ViewLevelConfig? viewLevelConfigOverride;
+
+  /// Optionaler injizierter [FitDownloadService] für den `.FIT`-Datei-Download in Tests.
+  final FitDownloadService? fitDownloadServiceOverride;
+
   /// Erstellt das [V2ActivityDetailCockpitScreen].
   const V2ActivityDetailCockpitScreen({
     super.key,
@@ -86,6 +94,8 @@ class V2ActivityDetailCockpitScreen extends ConsumerStatefulWidget {
     this.deviceRecordsOverride,
     this.isCoachViewOverride,
     this.onSaveRpe2dOverride,
+    this.viewLevelConfigOverride,
+    this.fitDownloadServiceOverride,
   });
 
   @override
@@ -109,6 +119,7 @@ class _V2ActivityDetailCockpitScreenState
   ActivityRpe2d? _rpe2d;
   String? _expandedMetricKey;
   ActivityStreamPoint? _scrubbedPoint;
+  bool _isDownloadingFit = false;
 
   // Zwischengespeicherte 1-Hz-Analyse-Ergebnisse (verhindert teure O(N)-Neuberechnung bei jedem build())
   V2TrimpExpResult? _cachedTrimp;
@@ -346,6 +357,39 @@ class _V2ActivityDetailCockpitScreenState
             ),
           ),
         );
+      }
+    }
+  }
+
+  /// Lädt die Originaldatei (`.FIT` / `.TCX`) sicher über [FitDownloadService]
+  /// (nutzt bei Coach-Zugriffen die gehärtete Cloud Function `downloadActivityFit`).
+  Future<void> _downloadFitFile({required bool isEn}) async {
+    if (_isDownloadingFit) return;
+    setState(() => _isDownloadingFit = true);
+    try {
+      final service = widget.fitDownloadServiceOverride ?? FitDownloadService();
+      final result = await service.downloadFitFile(
+        widget.activity,
+        lang: isEn ? 'en' : 'de',
+      );
+      if (!mounted) return;
+      final msg = switch (result.status) {
+        FitDownloadStatus.success => isEn
+            ? 'File saved: ${result.fileName ?? 'activity.fit'}'
+            : 'Datei gespeichert: ${result.fileName ?? 'activity.fit'}',
+        FitDownloadStatus.notFound => isEn
+            ? 'No original .FIT file stored for this session.'
+            : 'Für diese Einheit ist keine Originaldatei (.FIT) hinterlegt.',
+        FitDownloadStatus.cancelled =>
+          isEn ? 'Download cancelled.' : 'Download abgebrochen.',
+        FitDownloadStatus.error => isEn
+            ? 'Download failed: ${result.errorMessage ?? ''}'
+            : 'Download fehlgeschlagen: ${result.errorMessage ?? ''}',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) {
+        setState(() => _isDownloadingFit = false);
       }
     }
   }
@@ -600,6 +644,12 @@ class _V2ActivityDetailCockpitScreenState
         (trimpResult.hasHrDropoutWarning ||
             widget.activity.dataQuality?.hasHrDropoutWarning == true);
 
+    final ViewLevelConfig viewConfig =
+        widget.viewLevelConfigOverride ?? ref.watch(activeViewLevelConfigProvider);
+    final rawPath = widget.activity.rawFilePath?.trim() ?? '';
+    final hasDownloadableRawFile =
+        rawPath.isNotEmpty && !rawPath.toLowerCase().endsWith('.json');
+
     return Scaffold(
       key: const Key('v2_activity_detail_cockpit_screen'),
       backgroundColor: scaffoldBg,
@@ -610,7 +660,26 @@ class _V2ActivityDetailCockpitScreenState
           isEn ? 'Training Details' : 'Trainingsdetails',
           style: TextStyle(color: primaryText),
         ),
-        actions: const [
+        actions: [
+          if (viewConfig.showFitDownloadProminent &&
+              !viewConfig.isCoachBasicDownloadMode &&
+              hasDownloadableRawFile)
+            IconButton(
+              key: const Key('v2_activity_header_fit_download_btn'),
+              tooltip: isEn ? 'Download .FIT file' : '.FIT-Datei herunterladen',
+              icon: _isDownloadingFit
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: accent,
+                      ),
+                    )
+                  : Icon(Icons.download_rounded, color: accent),
+              onPressed:
+                  _isDownloadingFit ? null : () => _downloadFitFile(isEn: isEn),
+            ),
         ],
       ),
       body: _isLoading
@@ -735,117 +804,152 @@ class _V2ActivityDetailCockpitScreenState
                       ),
                       const SizedBox(height: 12),
 
-                      // 2. Ehrlicher Datenqualitäts-Hinweis (`NO_HR` oder > 5 % Puls-Lücken)
-                      if (hasNoHr || hasDropout) ...[
-                        _DataQualityNoticeBanner(
-                          isNoHr: hasNoHr,
-                          missingPercent: trimpResult.hrMissingPercent > 0
-                              ? trimpResult.hrMissingPercent
-                              : (widget
-                                      .activity.dataQuality?.hrMissingPercent ??
-                                  0.0),
+                      // 2. COACH-BASIS-MODUS: Kompakte Einheitsübersicht + direkter .FIT-Download
+                      if (viewConfig.isCoachBasicDownloadMode) ...[
+                        _CoachBasicDownloadCard(
+                          key: const Key('coach_basic_download_card'),
+                          activity: widget.activity,
+                          hasDownloadableRawFile: hasDownloadableRawFile,
+                          isDownloading: _isDownloadingFit,
                           isDark: isDark,
                           isEn: isEn,
+                          onDownload: () => _downloadFitFile(isEn: isEn),
                         ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // 3. „Keine Blackbox“ — Antippbare Kennzahlen mit Inline-Rechenwegen (KEIN Modal!)
-                      Text(
-                        isEn
-                            ? 'Key Metrics — Tap any card for formula & data source'
-                            : 'Kern-Kennzahlen — Tippe für Formel & Rechenweg (Keine Blackbox)',
-                        style: AppTypography.label.copyWith(
-                          color: secondaryText,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ...breakdowns.map((b) {
-                        final isExpanded = _expandedMetricKey == b.metricKey;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _ExpandableMetricCard(
-                            breakdown: b,
-                            isExpanded: isExpanded,
+                        const SizedBox(height: 14),
+                      ] else ...[
+                        // 2a. Ehrlicher Datenqualitäts-Hinweis (`NO_HR` oder > 5 % Puls-Lücken)
+                        if ((hasNoHr || hasDropout) &&
+                            viewConfig.showDataQualityTechnicalBanner) ...[
+                          _DataQualityNoticeBanner(
+                            isNoHr: hasNoHr,
+                            missingPercent: trimpResult.hrMissingPercent > 0
+                                ? trimpResult.hrMissingPercent
+                                : (widget.activity.dataQuality
+                                        ?.hrMissingPercent ??
+                                    0.0),
                             isDark: isDark,
                             isEn: isEn,
-                            onTap: () {
-                              setState(() {
-                                _expandedMetricKey =
-                                    isExpanded ? null : b.metricKey;
-                              });
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+
+                        // 3. Kern-Kennzahlen (Basis: ruhige Alltagswerte; Fortgeschritten/Experte: aufklappbare Formeln)
+                        if (viewConfig.showFormulaBreakdowns) ...[
+                          Text(
+                            isEn
+                                ? 'Key Metrics — Tap any card for formula & data source'
+                                : 'Kern-Kennzahlen — Tippe für Formel & Rechenweg (Keine Blackbox)',
+                            style: AppTypography.label.copyWith(
+                              color: secondaryText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ...breakdowns.map((b) {
+                            final isExpanded =
+                                _expandedMetricKey == b.metricKey;
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: _ExpandableMetricCard(
+                                breakdown: b,
+                                isExpanded: isExpanded,
+                                isDark: isDark,
+                                isEn: isEn,
+                                onTap: () {
+                                  setState(() {
+                                    _expandedMetricKey =
+                                        isExpanded ? null : b.metricKey;
+                                  });
+                                },
+                              ),
+                            );
+                          }),
+                        ] else ...[
+                          _BasicMetricsSummaryCard(
+                            key: const Key('athlete_basic_metrics_card'),
+                            activity: widget.activity,
+                            movingSec: movingSec,
+                            isDark: isDark,
+                            isEn: isEn,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+
+                        // 4. Visueller Zonen-Balken (grober Balken bereits ab Basis-Level)
+                        if (hrZones.isNotEmpty &&
+                            viewConfig.showCoarseZoneBar) ...[
+                          const SizedBox(height: 4),
+                          _HrZoneDistributionCard(
+                            zones: hrZones,
+                            isDark: isDark,
+                            isEn: isEn,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
+                        // 5. GPX-Spur (strikt Logo-Volt #CDFB17 mit synchronem 1-Hz-Scrubbing)
+                        if (viewConfig.showGpxPreview) ...[
+                          V2GpxTrackCard(
+                            points: stream.points,
+                            distanceM: widget.activity.distanceM,
+                            languageCode: lang,
+                            scrubbedPoint: _scrubbedPoint,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
+                        // 6. 1-Hz-Telemetrie-Charts (Experte & Coach-Vollanalyse)
+                        if (viewConfig.showOneHzCharts) ...[
+                          V2OneHzChartsWidget(
+                            stream: stream,
+                            gapResult: gapResult,
+                            sport: widget.activity.sport,
+                            languageCode: lang,
+                            onScrubPointChanged: (pt) {
+                              if (mounted && _scrubbedPoint != pt) {
+                                setState(() => _scrubbedPoint = pt);
+                              }
                             },
                           ),
-                        );
-                      }),
+                          const SizedBox(height: 14),
+                        ],
 
-                      // 4. Visueller Zonen-Balken (nur wenn echte 1-Hz-Pulsdaten vorliegen)
-                      if (hrZones.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        _HrZoneDistributionCard(
-                          zones: hrZones,
-                          isDark: isDark,
-                          isEn: isEn,
-                        ),
-                        const SizedBox(height: 14),
-                      ],
+                        // 6b. Abgedrückte Runden (Laps) als proportionale Blöcke (ab Fortgeschritten)
+                        if (viewConfig.showLapBlocks &&
+                            (widget.activity.laps ?? const []).isNotEmpty) ...[
+                          V2LapBlocksCard(
+                            laps: widget.activity.laps!,
+                            sport: widget.activity.sport,
+                            ftpWatts: _ftpWatts,
+                            lthrBpm: _lthrBpm,
+                            maxHrBpm: _maxHrBpm,
+                            thresholdPaceSecPerKm: _thresholdPaceSecPerKm,
+                            languageCode: lang,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
 
-                      // 5. GPX-Spur (strikt Logo-Volt #CDFB17 mit synchronem 1-Hz-Scrubbing)
-                      V2GpxTrackCard(
-                        points: stream.points,
-                        distanceM: widget.activity.distanceM,
-                        languageCode: lang,
-                        scrubbedPoint: _scrubbedPoint,
-                      ),
-                      const SizedBox(height: 14),
+                        // 7. Interaktiver 2D-RPE-Quadrant (Athlet speichert, Coach liest)
+                        if (viewConfig.showRpeQuadrant) ...[
+                          V2RpeQuadrantWidget(
+                            initialValue: _rpe2d,
+                            isReadOnly: isCoachReadOnly,
+                            languageCode: lang,
+                            onSave: (val) => _saveRpe2d(val, isEn: isEn),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
 
-                      // 6. 1-Hz-Telemetrie-Charts (Puls, Pace/GAP, Watt, Höhe, Kadenz)
-                      V2OneHzChartsWidget(
-                        stream: stream,
-                        gapResult: gapResult,
-                        sport: widget.activity.sport,
-                        languageCode: lang,
-                        onScrubPointChanged: (pt) {
-                          if (mounted && _scrubbedPoint != pt) {
-                            setState(() => _scrubbedPoint = pt);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 14),
-
-                      // 6b. Abgedrückte Runden (Laps) als proportionale, gemittelte Blöcke
-                      if ((widget.activity.laps ?? const []).isNotEmpty) ...[
-                        V2LapBlocksCard(
-                          laps: widget.activity.laps!,
-                          sport: widget.activity.sport,
-                          ftpWatts: _ftpWatts,
-                          lthrBpm: _lthrBpm,
-                          maxHrBpm: _maxHrBpm,
-                          thresholdPaceSecPerKm: _thresholdPaceSecPerKm,
-                          languageCode: lang,
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-
-                      // 7. Interaktiver 2D-RPE-Quadrant (Athlet speichert, Coach liest)
-                      V2RpeQuadrantWidget(
-                        initialValue: _rpe2d,
-                        isReadOnly: isCoachReadOnly,
-                        languageCode: lang,
-                        onSave: (val) => _saveRpe2d(val, isEn: isEn),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // 8. Automatische PR-Erkennung im gleitenden Distanzfenster
-                      if (isRun) ...[
-                        _SlidingWindowPrsCard(
-                          prs: slidingPrs,
-                          isDark: isDark,
-                          isEn: isEn,
-                          subtleBg: subtleBg,
-                        ),
-                        const SizedBox(height: 14),
+                        // 8. Automatische PR-Erkennung im gleitenden Distanzfenster (ab Fortgeschritten)
+                        if (isRun && viewConfig.showSlidingWindowPrs) ...[
+                          _SlidingWindowPrsCard(
+                            prs: slidingPrs,
+                            isDark: isDark,
+                            isEn: isEn,
+                            subtleBg: subtleBg,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
                       ],
 
                       // 9. Einheits-Kommentare inkl. „Im Chat teilen“ (Phase 2.6)
@@ -1498,6 +1602,251 @@ class _SlidingWindowPrsCard extends StatelessWidget {
                 ),
               );
             }),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kompakte Einheits-Übersichtskarte für den **Coach-Basis-Modus** (`simpleDownload`).
+///
+/// Was: Zeigt ausschließlich Kernfakten (Dauer, Distanz, Ø Puls, Ø Watt, Ø Tempo)
+/// sowie einen prominenten Direkt-Download-Button für die `.FIT`-Originaldatei
+/// (oder einen klaren Hinweis bei fehlender Rohdatei) — ohne überladene Analyse-Charts.
+/// Warum: Ermöglicht Trainern, die extern analysieren (WKO5, GoldenCheetah),
+/// eine ruhige, schnelle Dateibeschaffung bei vollem Schutz über `downloadActivityFit`.
+class _CoachBasicDownloadCard extends StatelessWidget {
+  final Activity activity;
+  final bool hasDownloadableRawFile;
+  final bool isDownloading;
+  final bool isDark;
+  final bool isEn;
+  final VoidCallback onDownload;
+
+  const _CoachBasicDownloadCard({
+    super.key,
+    required this.activity,
+    required this.hasDownloadableRawFile,
+    required this.isDownloading,
+    required this.isDark,
+    required this.isEn,
+    required this.onDownload,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = AppColors.onPrimaryAccent(isDark: isDark);
+    final summary = activity.summary;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            isEn
+                ? 'Compact Session Overview (Coach Basic Mode)'
+                : 'Kompakte Einheitsübersicht (Coach-Basis-Modus)',
+            style: AppTypography.title.copyWith(
+              color: primaryText,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _CompactMetaChip(
+                label: isEn ? 'Duration' : 'Dauer',
+                value: V2ActivityAnalytics.formatDuration(activity.durationSec),
+                isDark: isDark,
+              ),
+              if (activity.distanceM > 0)
+                _CompactMetaChip(
+                  label: isEn ? 'Distance' : 'Distanz',
+                  value: '${(activity.distanceM / 1000).toStringAsFixed(2)} km',
+                  isDark: isDark,
+                ),
+              if ((summary?.avgHr ?? 0) > 0)
+                _CompactMetaChip(
+                  label: isEn ? 'Avg HR' : 'Ø Puls',
+                  value: '${summary!.avgHr!.round()} bpm',
+                  isDark: isDark,
+                ),
+              if ((summary?.avgPowerW ?? 0) > 0)
+                _CompactMetaChip(
+                  label: isEn ? 'Avg Power' : 'Ø Leistung',
+                  value: '${summary!.avgPowerW!.round()} W',
+                  isDark: isDark,
+                ),
+              if ((summary?.avgPaceSecPerKm ?? 0) > 0)
+                _CompactMetaChip(
+                  label: isEn ? 'Avg Pace' : 'Ø Tempo',
+                  value: V2ActivityAnalytics.formatPace(
+                    summary!.avgPaceSecPerKm!,
+                  ),
+                  isDark: isDark,
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (hasDownloadableRawFile)
+            FilledButton.icon(
+              key: const Key('coach_basic_fit_download_btn'),
+              style: FilledButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: onAccent,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: isDownloading ? null : onDownload,
+              icon: isDownloading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: onAccent,
+                      ),
+                    )
+                  : const Icon(Icons.download_rounded, size: 18),
+              label: Text(
+                isEn
+                    ? 'Download Original File (.FIT)'
+                    : 'Originaldatei (.FIT) herunterladen',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            )
+          else
+            Container(
+              key: const Key('coach_basic_no_raw_file_hint'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.subtleSurface(isDark: isDark),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: borderColor),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, size: 18, color: secondaryText),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isEn
+                          ? 'No original .FIT file available for this session.'
+                          : 'Für diese Einheit ist keine Originaldatei (.FIT) vorhanden.',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: secondaryText,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ruhige Basis-Kennzahlenkarte für Athleten im Basis-Level (`ExperienceLevel.beginner`).
+///
+/// Was: Stellt ausschließlich verständliche Alltagswerte (Bewegungszeit, Distanz,
+/// Ø Tempo, Ø Puls) ohne Formel- oder Abkürzungs-Jargon dar.
+class _BasicMetricsSummaryCard extends StatelessWidget {
+  final Activity activity;
+  final double movingSec;
+  final bool isDark;
+  final bool isEn;
+
+  const _BasicMetricsSummaryCard({
+    super.key,
+    required this.activity,
+    required this.movingSec,
+    required this.isDark,
+    required this.isEn,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final summary = activity.summary;
+    final avgPace = summary?.avgPaceSecPerKm ??
+        (activity.distanceM > 0 && movingSec > 0
+            ? movingSec / (activity.distanceM / 1000.0)
+            : null);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isEn ? 'Key Summary' : 'Überblick',
+            style: AppTypography.title.copyWith(
+              color: primaryText,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _CompactMetaChip(
+                label: isEn ? 'Duration' : 'Dauer',
+                value: V2ActivityAnalytics.formatDuration(movingSec),
+                isDark: isDark,
+              ),
+              if (activity.distanceM > 0)
+                _CompactMetaChip(
+                  label: isEn ? 'Distance' : 'Distanz',
+                  value: '${(activity.distanceM / 1000).toStringAsFixed(2)} km',
+                  isDark: isDark,
+                ),
+              if (avgPace != null && avgPace > 0)
+                _CompactMetaChip(
+                  label: isEn ? 'Avg Pace' : 'Ø Tempo',
+                  value: V2ActivityAnalytics.formatPace(avgPace),
+                  isDark: isDark,
+                ),
+              if ((summary?.avgHr ?? 0) > 0)
+                _CompactMetaChip(
+                  label: isEn ? 'Avg Heart Rate' : 'Ø Puls',
+                  value: '${summary!.avgHr!.round()} bpm',
+                  isDark: isDark,
+                ),
+            ],
+          ),
         ],
       ),
     );

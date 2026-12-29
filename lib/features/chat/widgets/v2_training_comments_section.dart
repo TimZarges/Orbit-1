@@ -247,11 +247,13 @@ class _V2TrainingCommentsSectionState
             children: [
               Icon(Icons.forum_outlined, size: 18, color: accent),
               const SizedBox(width: 8),
-              Text(
-                isEn ? 'Session Comments' : 'Kommentare zur Einheit',
-                style: AppTypography.title.copyWith(
-                  fontSize: 15,
-                  color: primaryText,
+              Expanded(
+                child: Text(
+                  isEn ? 'Session Comments' : 'Kommentare zur Einheit',
+                  style: AppTypography.title.copyWith(
+                    fontSize: 15,
+                    color: primaryText,
+                  ),
                 ),
               ),
             ],

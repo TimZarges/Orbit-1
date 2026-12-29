@@ -15,6 +15,7 @@ import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/design/app_typography.dart';
 import '../../calendar/screens/calendar_screen.dart';
+import '../../settings/providers/settings_provider.dart';
 import '../models/coach_dashboard_athlete.dart';
 import '../models/coach_global_mode.dart';
 import '../models/coach_view_preference.dart';
@@ -326,8 +327,9 @@ class _TrainerAthletesTabScreenState
               ),
             ],
             selected: {globalMode},
-            onSelectionChanged: (set) =>
-                ref.read(coachGlobalModeProvider.notifier).state = set.first,
+            onSelectionChanged: (set) => ref
+                .read(settingsControllerProvider.notifier)
+                .setCoachMode(set.first),
             style: SegmentedButton.styleFrom(
               backgroundColor: subtleBg,
               foregroundColor: primaryText,

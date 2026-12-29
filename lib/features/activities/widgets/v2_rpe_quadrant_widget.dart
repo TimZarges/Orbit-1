@@ -426,13 +426,17 @@ class _RpeValuePill extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: AppColors.secondaryText(isDark: isDark),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.secondaryText(isDark: isDark),
+              ),
             ),
           ),
+          const SizedBox(width: 6),
           Text(
             value,
             style: TextStyle(

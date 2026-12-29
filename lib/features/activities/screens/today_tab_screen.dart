@@ -15,7 +15,7 @@ import '../../../core/design/app_spacing.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/error/orbit_error_handler.dart';
 import '../../../core/localization/app_strings.dart';
-import '../../../core/metrics/term_resolver.dart';
+import '../../../core/view_level/view_level_config.dart';
 import '../../analysis/widgets/form_traffic_light_card.dart';
 import '../../beta_feedback/models/beta_feedback_report.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
@@ -348,9 +348,7 @@ class TodayTabScreen extends ConsumerWidget {
       raceGoal: data.raceGoal,
     );
 
-    final experienceLevel = ref.watch(
-      settingsControllerProvider.select((s) => s.experienceLevel),
-    );
+    final viewConfig = ref.watch(activeViewLevelConfigProvider);
     final visibleCards =
         const HomeCardResolver().resolveVisibleCards(cardContext).where((c) {
       // V3-Karten (3 Ringe & Readiness/Form-Ampel) nur bei aktivem V3 anzeigen
@@ -364,8 +362,12 @@ class TodayTabScreen extends ConsumerWidget {
           (c == HomeCardType.actionBanner || c == HomeCardType.raceCountdown)) {
         return false;
       }
-      return experienceLevel != ExperienceLevel.beginner ||
-          c != HomeCardType.formTrafficLight;
+      // Renn-Countdown erst ab Fortgeschritten (Basis-Level fokussiert auf heutige Einheit & Form-Ampel)
+      if (c == HomeCardType.raceCountdown &&
+          !viewConfig.showThresholdAndDiagnostics) {
+        return false;
+      }
+      return true;
     }).toList();
 
     if (visibleCards.length == 1 &&

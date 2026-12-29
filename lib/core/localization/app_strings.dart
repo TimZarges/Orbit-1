@@ -8,6 +8,7 @@ library;
 
 import 'package:flutter/material.dart';
 import '../metrics/term_resolver.dart';
+import '../../features/coach_link/models/coach_global_mode.dart';
 import '../../features/settings/models/app_settings.dart';
 
 /// Zentraler String- & Lokalisierungs-Index für ORBIT (`de` & `en`).
@@ -48,20 +49,50 @@ class AppStrings {
     ExperienceLevel level, {
     String lang = 'de',
   }) {
-    // Erklärt den Umfang der jeweiligen Erfahrungsstufe
+    // Erklärt den Umfang der jeweiligen Erfahrungsstufe klar in 1 Satz ohne Jargon
     switch (level) {
       case ExperienceLevel.beginner:
         return _isEn(lang)
-            ? 'Focus on essentials (duration, distance, avg HR & power, .FIT download).'
-            : 'Fokus auf Grundwerte (Dauer, Distanz, Ø Puls & Watt, .FIT-Download).';
+            ? 'Calm everyday view with today’s workout, form light, core stats, GPX preview & chat.'
+            : 'Ruhige Alltagssicht mit heutigem Training, Form-Ampel, Basiswerten, GPX-Vorschau & Chat.';
       case ExperienceLevel.advanced:
         return _isEn(lang)
-            ? 'Adds training zones (Z1–Z7), load metrics & form traffic light.'
-            : 'Zusätzlich Trainingszonen (Z1–Z7), Belastungspunkte & Form-Ampel.';
+            ? 'Adds training load, fitness & fatigue trend, lap blocks, zones, race countdown & thresholds.'
+            : 'Zusätzlich Trainingsbelastung, Runden-Blöcke, Zonen-Verteilung, Renn-Countdown & Schwellen.';
       case ExperienceLevel.expert:
         return _isEn(lang)
-            ? 'Full exercise physiology telemetry including CP, W\'bal & aerobic decoupling.'
-            : 'Volle sportwissenschaftliche Telemetrie inkl. CP, W\'bal & Aerobic Decoupling.';
+            ? 'Full data depth with 1-Hz telemetry charts, detailed PMC curve, data quality & diagnostics.'
+            : 'Volle Datentiefe mit 1-Hz-Verlaufscharts, PMC-Detail, Datenqualität & Diagnostik.';
+    }
+  }
+
+  /// Liefert die lokalisierte Bezeichnung eines [CoachGlobalMode].
+  static String coachModeLabel(
+    CoachGlobalMode mode, {
+    String lang = 'de',
+  }) {
+    switch (mode) {
+      case CoachGlobalMode.simpleDownload:
+        return _isEn(lang) ? 'Basic & Download' : 'Basis & Download';
+      case CoachGlobalMode.fullAnalysis:
+        return _isEn(lang) ? 'Full Analysis' : 'Vollanalyse';
+    }
+  }
+
+  /// Liefert die lokalisierte 1-Satz-Beschreibung eines [CoachGlobalMode].
+  static String coachModeDescription(
+    CoachGlobalMode mode, {
+    String lang = 'de',
+  }) {
+    switch (mode) {
+      case CoachGlobalMode.simpleDownload:
+        return _isEn(lang)
+            ? 'Full planning & 1:1 chat, plus compact workout summaries with direct .FIT file download.'
+            : 'Volle Trainingsplanung & 1:1-Chat sowie kompakte Einheitsübersicht mit direktem .FIT-Download.';
+      case CoachGlobalMode.fullAnalysis:
+        return _isEn(lang)
+            ? 'Full squad diagnostics, PMC trends, lap blocks, 1-Hz telemetry & .FIT file download.'
+            : 'Volle Kader-, PMC-, Runden- und 1-Hz-Analyse-Tiefe inklusive .FIT-Datei-Download.';
     }
   }
 

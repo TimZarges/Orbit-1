@@ -7,6 +7,7 @@ library;
 
 import 'package:flutter/material.dart';
 import '../../../core/metrics/term_resolver.dart';
+import '../../coach_link/models/coach_global_mode.dart';
 
 /// Das Maßsystem für Einheiten (Metrisch vs. Imperial).
 enum MeasurementSystem {
@@ -69,8 +70,11 @@ class AppSettings {
   /// Aktueller Theme-Modus (System, Hell oder Dunkel).
   final ThemeMode themeMode;
 
-  /// Gewählte Erfahrungsstufe zur Steuerung der sichtbaren Datendichte.
+  /// Gewählte Erfahrungsstufe zur Steuerung der sichtbaren Datendichte (Athleten).
   final ExperienceLevel experienceLevel;
+
+  /// Gewählter Ansichtsmodus für Trainer (`simpleDownload` vs. `fullAnalysis`).
+  final CoachGlobalMode coachMode;
 
   /// DSGVO-Opt-in für externe Kartenkacheln (Standard `false`: keine externen Tile-Requests).
   final bool mapTilesConsentGranted;
@@ -85,6 +89,7 @@ class AppSettings {
     this.measurementSystem = MeasurementSystem.metric,
     this.themeMode = ThemeMode.system,
     this.experienceLevel = ExperienceLevel.advanced,
+    this.coachMode = CoachGlobalMode.fullAnalysis,
     this.mapTilesConsentGranted = false,
     this.preferredMapStyle = MapTileStyle.topography,
   });
@@ -96,6 +101,7 @@ class AppSettings {
   /// [measurementSystem]: Neues Einheitensystem.
   /// [themeMode]: Neuer Darstellungsmodus (`ThemeMode.system`, `light`, `dark`).
   /// [experienceLevel]: Neue Erfahrungsstufe.
+  /// [coachMode]: Neuer Trainer-Ansichtsmodus (`simpleDownload` vs. `fullAnalysis`).
   /// [mapTilesConsentGranted]: DSGVO-Zustimmung für externe Kartenkacheln.
   /// [preferredMapStyle]: Gewählter GPX-Kartenstil.
   /// Rückgabewert: Aktualisierte [AppSettings]-Instanz.
@@ -105,6 +111,7 @@ class AppSettings {
     MeasurementSystem? measurementSystem,
     ThemeMode? themeMode,
     ExperienceLevel? experienceLevel,
+    CoachGlobalMode? coachMode,
     bool? mapTilesConsentGranted,
     MapTileStyle? preferredMapStyle,
   }) {
@@ -115,6 +122,7 @@ class AppSettings {
       measurementSystem: measurementSystem ?? this.measurementSystem,
       themeMode: themeMode ?? this.themeMode,
       experienceLevel: experienceLevel ?? this.experienceLevel,
+      coachMode: coachMode ?? this.coachMode,
       mapTilesConsentGranted:
           mapTilesConsentGranted ?? this.mapTilesConsentGranted,
       preferredMapStyle: preferredMapStyle ?? this.preferredMapStyle,

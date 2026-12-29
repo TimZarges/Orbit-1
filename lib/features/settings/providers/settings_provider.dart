@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/metrics/term_resolver.dart';
 import '../../../core/utils/country_date_time_formatter.dart';
+import '../../coach_link/models/coach_global_mode.dart';
+import '../../coach_link/providers/coach_global_mode_provider.dart';
 import '../models/app_settings.dart';
 
 /// Controller für die globalen App-Einstellungen ([AppSettings]).
@@ -30,8 +32,44 @@ class SettingsController extends Notifier<AppSettings> {
     return const AppSettings();
   }
 
-  /// Lädt persistierte Benutzereinstellungen (insbesondere DSGVO-Karten-Opt-in & Kartenstil)
-  /// nicht-blockierend aus `users/{uid}.settings`, sofern Firebase aktiv ist.
+  /// Parst einen gespeicherten Erfahrungsstufen-String fehlertolerant auf [ExperienceLevel].
+  static ExperienceLevel? _parseExperienceLevel(Object? raw) {
+    if (raw is! String) return null;
+    switch (raw.trim().toUpperCase()) {
+      case 'BEGINNER':
+      case 'SIMPLE':
+      case 'BASIC':
+        return ExperienceLevel.beginner;
+      case 'ADVANCED':
+      case 'INTERMEDIATE':
+        return ExperienceLevel.advanced;
+      case 'EXPERT':
+        return ExperienceLevel.expert;
+      default:
+        return null;
+    }
+  }
+
+  /// Parst einen gespeicherten Coach-Modus-String fehlertolerant auf [CoachGlobalMode].
+  static CoachGlobalMode? _parseCoachMode(Object? raw) {
+    if (raw is! String) return null;
+    switch (raw.trim().toUpperCase()) {
+      case 'SIMPLE_DOWNLOAD':
+      case 'SIMPLEDOWNLOAD':
+      case 'BASIC':
+        return CoachGlobalMode.simpleDownload;
+      case 'FULL_ANALYSIS':
+      case 'FULLANALYSIS':
+      case 'EXPERT':
+        return CoachGlobalMode.fullAnalysis;
+      default:
+        return null;
+    }
+  }
+
+  /// Lädt persistierte Benutzereinstellungen (Erfahrungsstufe, Coach-Modus,
+  /// DSGVO-Karten-Opt-in & Kartenstil) nicht-blockierend aus `users/{uid}`,
+  /// sofern Firebase aktiv ist.
   Future<void> _hydrateFromFirestore() async {
     try {
       if (Firebase.apps.isEmpty) return;
@@ -40,18 +78,38 @@ class SettingsController extends Notifier<AppSettings> {
       final doc =
           await FirebaseFirestore.instance.collection('users').doc(uid).get();
       final data = doc.data();
-      if (data == null || data['settings'] is! Map) return;
-      final settingsMap = Map<String, dynamic>.from(data['settings'] as Map);
+      if (data == null) return;
+      final settingsMap = data['settings'] is Map
+          ? Map<String, dynamic>.from(data['settings'] as Map)
+          : const <String, dynamic>{};
+      final profileMap = data['profile'] is Map
+          ? Map<String, dynamic>.from(data['profile'] as Map)
+          : const <String, dynamic>{};
 
       final consent = settingsMap['mapTilesConsentGranted'] as bool?;
       final styleRaw = settingsMap['preferredMapStyle'] as String?;
-      if (consent != null || styleRaw != null) {
+      final parsedLevel = _parseExperienceLevel(
+        settingsMap['experienceLevel'] ?? profileMap['experienceLevel'],
+      );
+      final parsedCoachMode = _parseCoachMode(
+        settingsMap['coachMode'] ?? profileMap['coachMode'],
+      );
+
+      if (consent != null ||
+          styleRaw != null ||
+          parsedLevel != null ||
+          parsedCoachMode != null) {
         state = state.copyWith(
+          experienceLevel: parsedLevel ?? state.experienceLevel,
+          coachMode: parsedCoachMode ?? state.coachMode,
           mapTilesConsentGranted: consent ?? state.mapTilesConsentGranted,
           preferredMapStyle: styleRaw != null
               ? MapTileStyle.fromCode(styleRaw)
               : state.preferredMapStyle,
         );
+        if (parsedCoachMode != null) {
+          ref.read(coachGlobalModeProvider.notifier).state = parsedCoachMode;
+        }
       }
     } catch (_) {
       // Offline- oder Test-Umgebungen ohne Firebase still tolerieren
@@ -111,6 +169,23 @@ class SettingsController extends Notifier<AppSettings> {
     _persistSetting(
       {'experienceLevel': level.name},
       profilePatch: {'experienceLevel': level.name.toUpperCase()},
+    );
+  }
+
+  /// Ändert den globalen Coach-Ansichtsmodus ([CoachGlobalMode.simpleDownload] vs.
+  /// [CoachGlobalMode.fullAnalysis]), synchronisiert `coachGlobalModeProvider`
+  /// und persistiert den Modus in Firestore (`settings.coachMode` & `profile.coachMode`).
+  ///
+  /// [mode]: Gewählter [CoachGlobalMode].
+  void setCoachMode(CoachGlobalMode mode) {
+    state = state.copyWith(coachMode: mode);
+    ref.read(coachGlobalModeProvider.notifier).state = mode;
+    final wireCode = mode == CoachGlobalMode.simpleDownload
+        ? 'SIMPLE_DOWNLOAD'
+        : 'FULL_ANALYSIS';
+    _persistSetting(
+      {'coachMode': wireCode},
+      profilePatch: {'coachMode': wireCode},
     );
   }
 

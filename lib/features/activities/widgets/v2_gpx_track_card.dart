@@ -700,27 +700,34 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                               color: Colors.white.withValues(alpha: 0.18),
                             ),
                           ),
-                          child: Row(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              const Icon(
-                                Icons.terrain_rounded,
-                                size: 18,
-                                color: AppColors.gpxTrack,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  isEn
-                                      ? 'Offline minimal view (no external map requests). Revocable anytime.'
-                                      : 'Minimal-Ansicht ohne externe Datenabrufe · jederzeit widerrufbar.',
-                                  style: const TextStyle(
-                                    color: AppColors.darkTextSecondary,
-                                    fontSize: 11.5,
-                                    height: 1.25,
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.terrain_rounded,
+                                    size: 18,
+                                    color: AppColors.gpxTrack,
                                   ),
-                                ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      isEn
+                                          ? 'Offline minimal view (no external map requests). Revocable anytime.'
+                                          : 'Minimal-Ansicht ohne externe Datenabrufe · jederzeit widerrufbar.',
+                                      style: const TextStyle(
+                                        color: AppColors.darkTextSecondary,
+                                        fontSize: 11.5,
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 8),
                               FilledButton(
                                 key: const Key('v2_gpx_load_topo_button'),
                                 style: FilledButton.styleFrom(

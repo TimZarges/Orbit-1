@@ -26,6 +26,7 @@ import '../../activities/screens/v2_bulk_import_and_garmin_history_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
+import '../../coach_link/models/coach_global_mode.dart';
 import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
 import '../../legal/widgets/legal_documents_sheet.dart';
 import '../../settings/models/app_settings.dart';
@@ -387,71 +388,151 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                           ),
                           const SizedBox(height: 16),
 
-                          // 0. EINZIGE zentrale Niveau-Auswahl (steuert sichtbare Profil- & Analyse-Felder)
+                          // 0. EINZIGE zentrale Niveau- / Coach-Modus-Auswahl
                           if (!widget.readOnly) ...[
-                            _SectionCard(
-                              key: const Key('v2_profile_level_section'),
-                              title: isEn
-                                  ? 'Experience Level'
-                                  : 'Dein Trainings-Niveau',
-                              cardBg: cardBg,
-                              borderColor: borderColor,
-                              primaryText: primaryText,
-                              children: [
-                                SegmentedButton<ExperienceLevel>(
-                                  key: const Key('v2_profile_level_selector'),
-                                  segments: [
-                                    ButtonSegment<ExperienceLevel>(
-                                      value: ExperienceLevel.beginner,
-                                      label: Text(
-                                        AppStrings.experienceLevelLabel(
-                                          ExperienceLevel.beginner,
+                            Builder(
+                              builder: (context) {
+                                final isTrainerRole = ref.watch(
+                                      userDocumentProvider.select(
+                                        (d) => d.valueOrNull?['role'],
+                                      ),
+                                    ) ==
+                                    'TRAINER';
+                                final coachMode = ref.watch(
+                                  settingsControllerProvider
+                                      .select((s) => s.coachMode),
+                                );
+
+                                if (isTrainerRole) {
+                                  return _SectionCard(
+                                    key: const Key('v2_profile_coach_mode_section'),
+                                    title: isEn
+                                        ? 'Coach View Mode'
+                                        : 'Coach-Ansichtsmodus',
+                                    cardBg: cardBg,
+                                    borderColor: borderColor,
+                                    primaryText: primaryText,
+                                    children: [
+                                      SegmentedButton<CoachGlobalMode>(
+                                        key: const Key(
+                                          'v2_profile_coach_mode_selector',
+                                        ),
+                                        segments: [
+                                          ButtonSegment<CoachGlobalMode>(
+                                            value:
+                                                CoachGlobalMode.simpleDownload,
+                                            label: Text(
+                                              AppStrings.coachModeLabel(
+                                                CoachGlobalMode.simpleDownload,
+                                                lang: lang,
+                                              ),
+                                            ),
+                                          ),
+                                          ButtonSegment<CoachGlobalMode>(
+                                            value: CoachGlobalMode.fullAnalysis,
+                                            label: Text(
+                                              AppStrings.coachModeLabel(
+                                                CoachGlobalMode.fullAnalysis,
+                                                lang: lang,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        selected: {coachMode},
+                                        onSelectionChanged: (sel) {
+                                          if (sel.isNotEmpty) {
+                                            ref
+                                                .read(
+                                                  settingsControllerProvider
+                                                      .notifier,
+                                                )
+                                                .setCoachMode(sel.first);
+                                          }
+                                        },
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        AppStrings.coachModeDescription(
+                                          coachMode,
                                           lang: lang,
+                                        ),
+                                        style: AppTypography.bodySmall.copyWith(
+                                          color: secondaryText,
+                                          fontSize: 12,
                                         ),
                                       ),
-                                    ),
-                                    ButtonSegment<ExperienceLevel>(
-                                      value: ExperienceLevel.advanced,
-                                      label: Text(
-                                        AppStrings.experienceLevelLabel(
-                                          ExperienceLevel.advanced,
-                                          lang: lang,
-                                        ),
+                                    ],
+                                  );
+                                }
+
+                                return _SectionCard(
+                                  key: const Key('v2_profile_level_section'),
+                                  title: isEn
+                                      ? 'Experience Level'
+                                      : 'Dein Trainings-Niveau',
+                                  cardBg: cardBg,
+                                  borderColor: borderColor,
+                                  primaryText: primaryText,
+                                  children: [
+                                    SegmentedButton<ExperienceLevel>(
+                                      key: const Key(
+                                        'v2_profile_level_selector',
                                       ),
-                                    ),
-                                    ButtonSegment<ExperienceLevel>(
-                                      value: ExperienceLevel.expert,
-                                      label: Text(
-                                        AppStrings.experienceLevelLabel(
-                                          ExperienceLevel.expert,
-                                          lang: lang,
+                                      segments: [
+                                        ButtonSegment<ExperienceLevel>(
+                                          value: ExperienceLevel.beginner,
+                                          label: Text(
+                                            AppStrings.experienceLevelLabel(
+                                              ExperienceLevel.beginner,
+                                              lang: lang,
+                                            ),
+                                          ),
                                         ),
+                                        ButtonSegment<ExperienceLevel>(
+                                          value: ExperienceLevel.advanced,
+                                          label: Text(
+                                            AppStrings.experienceLevelLabel(
+                                              ExperienceLevel.advanced,
+                                              lang: lang,
+                                            ),
+                                          ),
+                                        ),
+                                        ButtonSegment<ExperienceLevel>(
+                                          value: ExperienceLevel.expert,
+                                          label: Text(
+                                            AppStrings.experienceLevelLabel(
+                                              ExperienceLevel.expert,
+                                              lang: lang,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      selected: {experienceLevel},
+                                      onSelectionChanged: (sel) {
+                                        if (sel.isNotEmpty) {
+                                          ref
+                                              .read(
+                                                settingsControllerProvider
+                                                    .notifier,
+                                              )
+                                              .setExperienceLevel(sel.first);
+                                        }
+                                      },
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      AppStrings.experienceLevelDescription(
+                                        experienceLevel,
+                                        lang: lang,
+                                      ),
+                                      style: AppTypography.bodySmall.copyWith(
+                                        color: secondaryText,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ],
-                                  selected: {experienceLevel},
-                                  onSelectionChanged: (sel) {
-                                    if (sel.isNotEmpty) {
-                                      ref
-                                          .read(
-                                            settingsControllerProvider.notifier,
-                                          )
-                                          .setExperienceLevel(sel.first);
-                                    }
-                                  },
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  AppStrings.experienceLevelDescription(
-                                    experienceLevel,
-                                    lang: lang,
-                                  ),
-                                  style: AppTypography.bodySmall.copyWith(
-                                    color: secondaryText,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
+                                );
+                              },
                             ),
                             const SizedBox(height: 16),
                           ],
