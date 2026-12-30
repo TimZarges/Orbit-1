@@ -74,6 +74,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           return isEn
               ? 'Too many attempts. Please try again later.'
               : 'Zu viele Versuche. Bitte warte kurz und versuche es erneut.';
+        case 'unauthorized-continue-uri':
+        case 'invalid-continue-uri':
+        case 'missing-continue-uri':
+          return isEn
+              ? 'The reset link configuration is currently unavailable. Please contact support.'
+              : 'Die Rückleitungs-Konfiguration für den Reset-Link ist fehlgeschlagen. Bitte kontaktiere den Support.';
+        case 'network-request-failed':
+          return isEn
+              ? 'Network error. Please check your internet connection and try again.'
+              : 'Netzwerkfehler. Bitte prüfe deine Internetverbindung und versuche es erneut.';
         default:
           return error.message ?? error.code;
       }
@@ -617,9 +627,15 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                           .read(authServiceProvider)
                           .resetPassword(targetEmail);
                     } on FirebaseAuthException catch (e) {
-                      // Anti-Enumeration: Bei `user-not-found` exakt dieselbe
-                      // neutrale Bestätigung ausgeben wie bei Erfolg.
-                      if (e.code != 'user-not-found') {
+                      // Anti-Enumeration: Ausschließlich `user-not-found` und
+                      // `invalid-email` neutral maskieren; alle anderen Fehler
+                      // (z. B. `too-many-requests`, `unauthorized-continue-uri`)
+                      // werden geloggt und sichtbar im Dialog gemeldet.
+                      if (e.code != 'user-not-found' &&
+                          e.code != 'invalid-email') {
+                        debugPrint(
+                          'ForgotPasswordDialog FirebaseAuthException: ${e.code}',
+                        );
                         rethrow;
                       }
                     }

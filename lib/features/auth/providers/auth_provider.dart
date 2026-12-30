@@ -11,7 +11,6 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/config/contact_config.dart';
 import '../services/auth_guard_service.dart';
 
 /// Stellt die zentrale [FirebaseAuth]-Instanz als Provider bereit.
@@ -277,24 +276,22 @@ class AuthService {
     }
   }
 
-  /// Sendet eine E-Mail zum Zurücksetzen des Passworts mit `ActionCodeSettings`
-  /// zurück auf `https://orbit-app-mvp.web.app/app/` und unterdrückt
-  /// `user-not-found` zur strikten Verhinderung von Account-Enumeration.
+  /// Sendet eine E-Mail zum Zurücksetzen des Passworts über den stabilen
+  /// Standard-Aufruf von Firebase Auth (ohne fehleranfällige `ActionCodeSettings`).
+  ///
+  /// Maskiert für Anti-Enumeration ausschließlich `user-not-found` und
+  /// `invalid-email`; alle übrigen Firebase-Auth-Fehler werden geloggt und
+  /// unverändert weitergeworfen, damit sie niemals still verschluckt werden.
   Future<void> resetPassword(String email) async {
     final normalized = email.trim();
     try {
-      await _auth.sendPasswordResetEmail(
-        email: normalized,
-        actionCodeSettings: ActionCodeSettings(
-          url: ContactConfig.webAppUrl,
-          handleCodeInApp: false,
-        ),
-      );
+      await _auth.sendPasswordResetEmail(email: normalized);
     } on FirebaseAuthException catch (e) {
-      // Anti-Enumeration: `user-not-found` niemals an den Client verraten
-      if (e.code == 'user-not-found') {
+      // Anti-Enumeration: ausschließlich fehlende Konten/ungültige Formate maskieren
+      if (e.code == 'user-not-found' || e.code == 'invalid-email') {
         return;
       }
+      debugPrint('Password reset failed with FirebaseAuth code: ${e.code}');
       rethrow;
     }
   }
