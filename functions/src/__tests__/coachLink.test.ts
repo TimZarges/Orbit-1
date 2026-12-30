@@ -445,4 +445,68 @@ describe("Phase 18.3 Trainer-Athleten-Kopplung E2E Flow (Invite -> Redeem -> Art
     ).rejects.toThrow(/Too many invite requests/i);
     resetCoachInviteRateLimitForTesting();
   });
+
+  test("Coach .fit-Download: erlaubt ACTIVE Coach mit activities=true inkl. .json->.fit-Fallback und blockiert activities=false", async () => {
+    const db = admin.firestore();
+    const athleteUid = "athlete_fit_dl_1";
+    const allowedCoachUid = "coach_fit_allowed_1";
+    const deniedCoachUid = "coach_fit_denied_1";
+    const activityId = "garmin_legacy_json_fit_1";
+
+    // Aktivität mit früher überschriebenem rawFilePath (.json), obwohl .fit im Storage liegt
+    await db.collection("activities").doc(activityId).set({
+      athleteId: athleteUid,
+      title: "Lauf mit Legacy-JSON-Pfad",
+      sport: "RUN",
+      rawFilePath: `users/${athleteUid}/rawActivities/${activityId}.json`,
+    });
+
+    await db.collection("coachLinks").doc(`${athleteUid}_${allowedCoachUid}`).set({
+      athleteId: athleteUid,
+      coachId: allowedCoachUid,
+      status: "ACTIVE",
+      permissions: { activities: true },
+    });
+
+    await db.collection("coachLinks").doc(`${athleteUid}_${deniedCoachUid}`).set({
+      athleteId: athleteUid,
+      coachId: deniedCoachUid,
+      status: "ACTIVE",
+      permissions: { activities: false },
+    });
+
+    const expectedFitPath = `users/${athleteUid}/rawActivities/${activityId}.fit`;
+    const mockFitBytes = Buffer.from(".FIT_BINARY_TEST_PAYLOAD");
+    const storageSpy = jest.spyOn(admin, "storage").mockReturnValue({
+      bucket: jest.fn(() => ({
+        file: jest.fn((p: string) => ({
+          exists: jest.fn(async () => [p === expectedFitPath]),
+          download: jest.fn(async () => [mockFitBytes]),
+        })),
+      })),
+    } as any);
+
+    try {
+      // 1. Aktiver Coach mit activities=true erhält .fit per sicherem Fallback
+      const allowedRes = await (downloadActivityFit as any).run({
+        auth: { uid: allowedCoachUid },
+        data: { activityId },
+      });
+      expect(allowedRes.found).toBe(true);
+      expect(allowedRes.storagePath).toBe(expectedFitPath);
+      expect(Buffer.from(allowedRes.base64, "base64").toString("utf-8")).toBe(
+        ".FIT_BINARY_TEST_PAYLOAD"
+      );
+
+      // 2. Aktiver Coach mit activities=false wird strikt mit permission-denied abgewiesen
+      await expect(
+        (downloadActivityFit as any).run({
+          auth: { uid: deniedCoachUid },
+          data: { activityId },
+        })
+      ).rejects.toThrow(/No active coach permission/i);
+    } finally {
+      storageSpy.mockRestore();
+    }
+  });
 });

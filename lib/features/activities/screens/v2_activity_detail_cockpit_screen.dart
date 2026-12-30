@@ -790,8 +790,11 @@ class _V2ActivityDetailCockpitScreenState
     final ViewLevelConfig viewConfig = widget.viewLevelConfigOverride ??
         ref.watch(activeViewLevelConfigProvider);
     final rawPath = widget.activity.rawFilePath?.trim() ?? '';
+    // Auch ältere Garmin-Aktivitäten freigeben, deren rawFilePath früher auf .json
+    // überschrieben wurde: downloadActivityFit löst sicher auf users/{uid}/rawActivities/{id}.fit auf.
     final hasDownloadableRawFile =
-        rawPath.isNotEmpty && !rawPath.toLowerCase().endsWith('.json');
+        (rawPath.isNotEmpty && !rawPath.toLowerCase().endsWith('.json')) ||
+            widget.activity.id.startsWith('garmin_');
 
     return Scaffold(
       key: const Key('v2_activity_detail_cockpit_screen'),
