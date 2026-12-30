@@ -7,6 +7,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
@@ -386,20 +387,79 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     color: AppColors.secondaryText(isDark: isDark),
                   ),
                   leading: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Container(
-                      key: const Key('dashboard_rail_brand_badge'),
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        // Strikte Farbsystem-Treue: Light = Logo-Navy + Weiß, Dark = Logo-Volt + Navy
-                        color: AppColors.primaryAccent(isDark: isDark),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        Icons.bolt,
-                        color: isDark ? AppColors.navy : AppColors.white,
-                        size: 20,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isExtendedRail ? 12 : 8,
+                      vertical: 14,
+                    ),
+                    child: Semantics(
+                      button: true,
+                      label: lang == 'en'
+                          ? 'ORBIT — Go to Home (Today)'
+                          : 'ORBIT — Zur Startseite (Heute)',
+                      child: Tooltip(
+                        message: lang == 'en'
+                            ? 'Go to Home (Today)'
+                            : 'Zur Startseite (Heute)',
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              key: const Key('dashboard_rail_brand_badge'),
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => onTabSelected(0),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 6,
+                                ),
+                                child: isExtendedRail
+                                    ? SvgPicture.asset(
+                                        isDark
+                                            ? 'assets/brand/orbit-logo-horizontal-dark.svg'
+                                            : 'assets/brand/orbit-logo-horizontal-light.svg',
+                                        key: const Key(
+                                          'dashboard_rail_brand_logo_extended',
+                                        ),
+                                        height: 28,
+                                        fit: BoxFit.contain,
+                                      )
+                                    : Container(
+                                        width: 36,
+                                        height: 36,
+                                        padding: isDark
+                                            ? const EdgeInsets.all(4)
+                                            : EdgeInsets.zero,
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? AppColors.darkBackground
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: isDark
+                                              ? Border.all(
+                                                  color: AppColors.cardBorderFor(
+                                                    isDark: true,
+                                                  ),
+                                                )
+                                              : null,
+                                        ),
+                                        child: SvgPicture.asset(
+                                          isDark
+                                              ? 'assets/brand/orbit-mark-dark-volt.svg'
+                                              : 'assets/brand/orbit-mark-badge-light.svg',
+                                          key: const Key(
+                                            'dashboard_rail_brand_logo_compact',
+                                          ),
+                                          width: 36,
+                                          height: 36,
+                                          fit: BoxFit.contain,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
