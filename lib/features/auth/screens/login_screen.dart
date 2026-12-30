@@ -41,6 +41,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  DateTime? _lastPasswordResetAt;
+
+  /// Mindestabstand zwischen zwei „Passwort vergessen“-Anfragen (Cooldown).
+  static const Duration _passwordResetCooldown = Duration(seconds: 30);
 
   @override
   void dispose() {
@@ -148,6 +152,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         isEn: isEn,
         parentContext: context,
         localizeError: (err) => _localizeAuthError(err, isEn: isEn),
+        lastResetAt: _lastPasswordResetAt,
+        cooldownDuration: _passwordResetCooldown,
+        onResetSent: () => _lastPasswordResetAt = DateTime.now(),
       ),
     );
   }
@@ -457,11 +464,23 @@ class _ForgotPasswordDialog extends ConsumerStatefulWidget {
   /// Hilfsfunktion zur Übersetzung von Firebase-Auth-Fehlern.
   final String Function(Object error) localizeError;
 
+  /// Zeitpunkt der letzten Passwort-Reset-Anfrage für den Cooldown-Schutz.
+  final DateTime? lastResetAt;
+
+  /// Dauer des Cooldowns zwischen zwei Reset-Anfragen.
+  final Duration cooldownDuration;
+
+  /// Callback nach erfolgreichem Versand zur Aktualisierung des Cooldown-Zeitstempels.
+  final VoidCallback onResetSent;
+
   const _ForgotPasswordDialog({
     required this.initialEmail,
     required this.isEn,
     required this.parentContext,
     required this.localizeError,
+    required this.lastResetAt,
+    required this.cooldownDuration,
+    required this.onResetSent,
   });
 
   @override
@@ -569,15 +588,42 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                   if (!(_formKey.currentState?.validate() ?? false)) {
                     return;
                   }
+                  // Cooldown-Prüfung gegen Mehrfach-Anfragen / Doppelklick-Spam
+                  final lastSent = widget.lastResetAt;
+                  if (lastSent != null) {
+                    final elapsed = DateTime.now().difference(lastSent);
+                    if (elapsed < widget.cooldownDuration) {
+                      final remainingSec =
+                          (widget.cooldownDuration - elapsed).inSeconds.clamp(
+                        1,
+                        widget.cooldownDuration.inSeconds,
+                      );
+                      setState(() {
+                        _dialogError = isEn
+                            ? 'Please wait ${remainingSec}s before requesting another link.'
+                            : 'Bitte warte noch ${remainingSec}s, bevor du einen neuen Link anforderst.';
+                      });
+                      return;
+                    }
+                  }
                   final targetEmail = _resetEmailController.text.trim();
                   setState(() {
                     _isSending = true;
                     _dialogError = null;
                   });
                   try {
-                    await ref
-                        .read(authServiceProvider)
-                        .resetPassword(targetEmail);
+                    try {
+                      await ref
+                          .read(authServiceProvider)
+                          .resetPassword(targetEmail);
+                    } on FirebaseAuthException catch (e) {
+                      // Anti-Enumeration: Bei `user-not-found` exakt dieselbe
+                      // neutrale Bestätigung ausgeben wie bei Erfolg.
+                      if (e.code != 'user-not-found') {
+                        rethrow;
+                      }
+                    }
+                    widget.onResetSent();
                     if (context.mounted) {
                       Navigator.of(context).pop();
                     }
@@ -586,10 +632,12 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                         SnackBar(
                           content: Text(
                             isEn
-                                ? 'We sent a password reset link to $targetEmail.'
-                                : 'Wir haben dir einen Link zum Zurücksetzen an $targetEmail gesendet.',
+                                ? 'If an account with this email exists, we have sent you a password reset link.'
+                                : 'Falls ein Konto mit dieser E-Mail existiert, haben wir dir einen Link zum Zurücksetzen gesendet.',
                           ),
-                          backgroundColor: AppColors.emerald,
+                          backgroundColor: AppColors.statusSuccess(
+                            isDark: isDark,
+                          ),
                         ),
                       );
                     }

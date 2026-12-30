@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/contact_config.dart';
 import '../services/auth_guard_service.dart';
 
 /// Stellt die zentrale [FirebaseAuth]-Instanz als Provider bereit.
@@ -267,9 +268,26 @@ class AuthService {
     }
   }
 
-  /// Sendet eine E-Mail zum Zurücksetzen des Passworts.
+  /// Sendet eine E-Mail zum Zurücksetzen des Passworts mit `ActionCodeSettings`
+  /// zurück auf `https://orbit-app-mvp.web.app/app/` und unterdrückt
+  /// `user-not-found` zur strikten Verhinderung von Account-Enumeration.
   Future<void> resetPassword(String email) async {
-    await _auth.sendPasswordResetEmail(email: email);
+    final normalized = email.trim();
+    try {
+      await _auth.sendPasswordResetEmail(
+        email: normalized,
+        actionCodeSettings: ActionCodeSettings(
+          url: ContactConfig.webAppUrl,
+          handleCodeInApp: false,
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      // Anti-Enumeration: `user-not-found` niemals an den Client verraten
+      if (e.code == 'user-not-found') {
+        return;
+      }
+      rethrow;
+    }
   }
 
   /// Ändert das Passwort des aktuell angemeldeten Nutzers nach Re-Authentifizierung.
