@@ -83,7 +83,6 @@ void main() {
                 const AppSettings(
                   languageCode: 'de',
                   mapTilesConsentGranted: false,
-                  preferredMapStyle: MapTileStyle.topography,
                 ),
               ),
             ),
@@ -118,9 +117,9 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('v2_gpx_load_topo_button')), findsOneWidget);
-        expect(find.text('Topografie-Karte laden'), findsOneWidget);
+        expect(find.text('Karte aktivieren'), findsOneWidget);
 
-        // 2. 1-Klick-Zustimmung -> OpenTopoMap (Topografie) als Standard aktiv
+        // 2. 1-Klick-Zustimmung -> CARTO Voyager @2x (Clean) als Standard im Light-Fallback aktiv
         await tester.tap(find.byKey(const Key('v2_gpx_load_topo_button')));
         await tester.pumpAndSettle();
 
@@ -129,19 +128,20 @@ void main() {
           isTrue,
         );
         expect(find.byType(TileLayer), findsOneWidget);
-        final topoLayer = tester.widget<TileLayer>(find.byType(TileLayer));
-        expect(topoLayer.urlTemplate, V2GpxTrackCard.topoUrlTemplate);
+        final cleanLayer = tester.widget<TileLayer>(find.byType(TileLayer));
+        expect(cleanLayer.urlTemplate, V2GpxTrackCard.lightOsmUrlTemplate);
+        expect(cleanLayer.urlTemplate, contains('@2x.png'));
         expect(find.byKey(const Key('v2_gpx_style_switcher')), findsOneWidget);
-        expect(find.textContaining('OpenTopoMap'), findsOneWidget);
+        expect(find.byKey(const Key('v2_gpx_attribution')), findsOneWidget);
 
-        // 3. Stil-Wechsel auf „Karte (Hell)“ -> OpenStreetMap-Tiles
-        await tester.tap(find.byKey(const Key('v2_gpx_style_lightMap')));
+        // 3. Stil-Wechsel auf „Topo“ -> OpenTopoMap-Tiles
+        await tester.tap(find.byKey(const Key('v2_gpx_style_topography')));
         await tester.pumpAndSettle();
 
-        final lightLayer = tester.widget<TileLayer>(find.byType(TileLayer));
-        expect(lightLayer.urlTemplate, V2GpxTrackCard.lightOsmUrlTemplate);
+        final topoLayer = tester.widget<TileLayer>(find.byType(TileLayer));
+        expect(topoLayer.urlTemplate, V2GpxTrackCard.topoUrlTemplate);
 
-        // 4. Stil-Wechsel auf „Minimal (Offline)“ -> wieder 0 TileLayer
+        // 4. Stil-Wechsel auf „Minimal“ -> wieder 0 TileLayer
         await tester.tap(find.byKey(const Key('v2_gpx_style_minimalOffline')));
         await tester.pumpAndSettle();
         expect(find.byType(TileLayer), findsNothing);
