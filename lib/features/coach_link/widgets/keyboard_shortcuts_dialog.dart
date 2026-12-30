@@ -22,7 +22,7 @@ class KeyboardShortcutsDialog extends StatelessWidget {
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor:
           isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       child: Container(

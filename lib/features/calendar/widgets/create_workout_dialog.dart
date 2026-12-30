@@ -39,7 +39,15 @@ Future<void> showCreateWorkoutDialog(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: surfaceColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: AppColors.cardBorderFor(isDark: isDark),
+          ),
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 540),
           child: CreateWorkoutDialog(
@@ -56,8 +64,9 @@ Future<void> showCreateWorkoutDialog(
     context: context,
     isScrollControlled: true,
     backgroundColor: surfaceColor,
+    clipBehavior: Clip.antiAlias,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(
