@@ -55,6 +55,9 @@ class _RecordingPlannedWorkoutRepo implements PlannedWorkoutRepository {
   Future<void> update(PlannedWorkout workout) async {}
 
   @override
+  Future<void> reorderWithinDay(List<PlannedWorkout> orderedWorkouts) async {}
+
+  @override
   Future<void> delete(String workoutId) async {}
 
   @override
