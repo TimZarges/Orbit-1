@@ -91,7 +91,7 @@ class AppSettings {
     this.experienceLevel = ExperienceLevel.advanced,
     this.coachMode = CoachGlobalMode.fullAnalysis,
     this.mapTilesConsentGranted = false,
-    this.preferredMapStyle = MapTileStyle.topography,
+    this.preferredMapStyle = MapTileStyle.lightMap,
   });
 
   /// Erstellt eine kopierte Instanz von [AppSettings] mit aktualisierten Feldern.

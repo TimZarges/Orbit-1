@@ -23,6 +23,7 @@ import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../settings/models/app_settings.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../domain/map_style_config.dart';
 import '../models/activity_stream.dart';
 
 /// GPX-Streckenkarte via `flutter_map` im ORBIT V2.0.0 Aktivitäts-Detailbildschirm.
@@ -49,6 +50,9 @@ class V2GpxTrackCard extends ConsumerStatefulWidget {
   /// Optionaler injizierter [TileProvider] für deterministische Widget-Tests ohne HTTP.
   final TileProvider? tileProviderOverride;
 
+  /// Optionaler injizierter MapTiler-API-Key für deterministische Tests der Dual-Provider-Logik.
+  final String? mapTilerApiKeyOverride;
+
   /// Erstellt die [V2GpxTrackCard].
   const V2GpxTrackCard({
     super.key,
@@ -57,15 +61,14 @@ class V2GpxTrackCard extends ConsumerStatefulWidget {
     required this.languageCode,
     this.scrubbedPoint,
     this.tileProviderOverride,
+    this.mapTilerApiKeyOverride,
   });
 
-  /// URL-Template für die helle Topografie-Karte mit Höhenlinien (OpenTopoMap).
-  static const String topoUrlTemplate =
-      'https://tile.opentopomap.org/{z}/{x}/{y}.png';
+  /// URL-Template für den Gelände-/Höhenlinien-Fallback (OpenTopoMap).
+  static const String topoUrlTemplate = MapStyleConfig.openTopoMapUrl;
 
-  /// URL-Template für die helle Standard-Karte (OpenStreetMap, zugleich Fallback).
-  static const String lightOsmUrlTemplate =
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  /// URL-Template für den hellen Retina-Standardstil ohne API-Key (CARTO Voyager `@2x`).
+  static const String lightOsmUrlTemplate = MapStyleConfig.cartoVoyagerRetinaUrl;
 
   /// Schwellenwert, ab dem eine sehr lange 1-Hz-Route schonend per Douglas-Peucker
   /// vereinfacht wird (darunter bleibt die 1-Hz-Geometrie zu 100 % 1:1 erhalten).
@@ -366,8 +369,13 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
     // Effektiver Stil: Ohne DSGVO-Zustimmung zwingend Minimal (Offline) ohne externe Requests
     final effectiveStyle =
         consentGranted ? preferredStyle : MapTileStyle.minimalOffline;
-    final showExternalTiles =
-        consentGranted && effectiveStyle != MapTileStyle.minimalOffline;
+    final tileSpec = MapStyleConfig.resolve(
+      style: effectiveStyle,
+      isDark: isDark,
+      isEn: isEn,
+      apiKeyOverride: widget.mapTilerApiKeyOverride,
+    );
+    final showExternalTiles = consentGranted && tileSpec != null;
 
     final cardBg = AppColors.cardBg(isDark: isDark);
     final borderColor = AppColors.cardBorderFor(isDark: isDark);
@@ -500,9 +508,9 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                             maxZoom: 16.5,
                           ),
                           minZoom: 3,
-                          maxZoom: 17,
+                          maxZoom: 18,
                           backgroundColor: showExternalTiles
-                              ? const Color(0xFFECEFE6)
+                              ? tileSpec.backgroundColor
                               : AppColors.darkBackground,
                           interactionOptions: const InteractionOptions(
                             flags: InteractiveFlag.pinchZoom |
@@ -518,32 +526,33 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                           },
                         ),
                         children: [
-                          // 1. Externe Kartenkacheln NUR nach expliziter DSGVO-Zustimmung
+                          // 1. Externe Retina-@2x-Kartenkacheln NUR nach expliziter DSGVO-Zustimmung
                           if (showExternalTiles)
                             TileLayer(
                               key: Key('v2_gpx_tile_layer_${effectiveStyle.code}'),
-                              urlTemplate:
-                                  effectiveStyle == MapTileStyle.topography
-                                      ? V2GpxTrackCard.topoUrlTemplate
-                                      : V2GpxTrackCard.lightOsmUrlTemplate,
-                              fallbackUrl: V2GpxTrackCard.lightOsmUrlTemplate,
+                              urlTemplate: tileSpec.urlTemplate,
+                              fallbackUrl: tileSpec.fallbackUrl,
+                              retinaMode: tileSpec.retinaMode,
                               userAgentPackageName: 'app.orbit.training',
-                              maxNativeZoom:
-                                  effectiveStyle == MapTileStyle.topography
-                                      ? 17
-                                      : 19,
+                              maxNativeZoom: tileSpec.maxNativeZoom,
                               tileProvider: widget.tileProviderOverride,
                             ),
 
-                          // 2. Gestochen scharfe GPX-Spur in Logo-Volt (#CDFB17) mit sattem dunklem Halo
+                          // 2. Strava-Level Doppel-Polyline: Dunkler Kontrast-Halo (7.0)
+                          // unter der gestochen scharfen ORBIT-Volt-Spur (#CDFB17, 3.5)
                           PolylineLayer(
                             polylines: [
                               Polyline(
                                 points: _latLngRoute,
+                                color: AppColors.darkBackground,
+                                strokeWidth: 7.0,
+                                strokeCap: StrokeCap.round,
+                                strokeJoin: StrokeJoin.round,
+                              ),
+                              Polyline(
+                                points: _latLngRoute,
                                 color: AppColors.gpxTrack,
-                                strokeWidth: 4.5,
-                                borderColor: AppColors.darkBackground,
-                                borderStrokeWidth: 3.5,
+                                strokeWidth: 3.5,
                                 strokeCap: StrokeCap.round,
                                 strokeJoin: StrokeJoin.round,
                               ),
@@ -665,6 +674,8 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                           key: const Key('v2_gpx_style_switcher'),
                           selected: effectiveStyle,
                           isEn: isEn,
+                          isDark: isDark,
+                          apiKeyOverride: widget.mapTilerApiKeyOverride,
                           onSelect: (style) {
                             ref
                                 .read(settingsControllerProvider.notifier)
@@ -753,29 +764,62 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                       ),
                     ),
 
-                    // Unten rechts: Korrekte Karten-Attribution bei geladenen Tiles
+                    // Unten rechts: Dezenter „ⓘ Datenquellen“-Button öffnet sauberes Quellen-Sheet
                     if (showExternalTiles)
                       Positioned(
                         bottom: 8,
                         right: 8,
-                        child: Container(
-                          key: const Key('v2_gpx_attribution'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.88),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            key: const Key('v2_gpx_attribution'),
                             borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            effectiveStyle == MapTileStyle.topography
-                                ? '© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'
-                                : '© OpenStreetMap-Mitwirkende',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.navy,
-                              fontWeight: FontWeight.w600,
+                            onTap: () => _showAttributionSheet(
+                              context: context,
+                              sources: tileSpec.attributionSources,
+                              isDark: isDark,
+                              isEn: isEn,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppColors.darkCardSurface
+                                        .withValues(alpha: 0.90)
+                                    : Colors.white.withValues(alpha: 0.92),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : AppColors.lightBorder,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 14,
+                                    color: isDark
+                                        ? AppColors.darkTextPrimary
+                                        : AppColors.navy,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    isEn ? 'Map sources' : 'Datenquellen',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: isDark
+                                          ? AppColors.darkTextPrimary
+                                          : AppColors.navy,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -810,9 +854,9 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(
-                                    Icons.terrain_rounded,
+                                    Icons.map_outlined,
                                     size: 18,
-                                    color: AppColors.gpxTrack,
+                                    color: AppColors.darkTextPrimary,
                                   ),
                                   const SizedBox(width: 8),
                                   Flexible(
@@ -833,7 +877,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                 key: const Key('v2_gpx_load_topo_button'),
                                 style: FilledButton.styleFrom(
                                   backgroundColor:
-                                      isDark ? accent : AppColors.gpxTrack,
+                                      isDark ? accent : AppColors.white,
                                   foregroundColor:
                                       isDark ? onAccent : AppColors.navy,
                                   padding: const EdgeInsets.symmetric(
@@ -853,9 +897,7 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
                                       .setMapTilesConsent(true);
                                 },
                                 child: Text(
-                                  isEn
-                                      ? 'Load Topo Map'
-                                      : 'Topografie-Karte laden',
+                                  isEn ? 'Enable Map' : 'Karte aktivieren',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
@@ -874,23 +916,118 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
       ),
     );
   }
+
+  /// Öffnet das ruhige Option-A+ Bottom-Sheet mit allen tatsächlich aktiven Karten-Datenquellen.
+  void _showAttributionSheet({
+    required BuildContext context,
+    required List<String> sources,
+    required bool isDark,
+    required bool isEn,
+  }) {
+    final bg = AppColors.cardBg(isDark: isDark);
+    final primary = AppColors.primaryText(isDark: isDark);
+    final secondary = AppColors.secondaryText(isDark: isDark);
+    final border = AppColors.cardBorderFor(isDark: isDark);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          key: const Key('v2_gpx_attribution_sheet'),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isEn ? 'Map Data Sources' : 'Datenquellen für die Karte',
+                style: AppTypography.title.copyWith(
+                  fontSize: 16,
+                  color: primary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                isEn
+                    ? 'Active map tiles are loaded directly from the providers below. You can switch back to offline minimal mode at any time.'
+                    : 'Die aktiven Kartenkacheln stammen direkt von den unten genannten Quellen. Du kannst jederzeit wieder auf „Minimal“ (offline) umstellen.',
+                style: AppTypography.bodySmall.copyWith(
+                  fontSize: 12.5,
+                  color: secondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.subtleSurface(isDark: isDark),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: sources
+                      .map(
+                        (src) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Text(
+                            src,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: primary,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text(isEn ? 'Close' : 'Schließen'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// Kompakter 3-Wege-Kartenstil-Umschalter direkt auf der Karte (`Topografie` · `Karte (Hell)` · `Minimal (Offline)`).
+/// Kompakter Kartenstil-Umschalter direkt auf der Karte (`Outdoor` / `Minimal` mit Key
+/// bzw. `Clean` / `Topo` / `Minimal` im kostenlosen Fallback — explizit kein Satellit).
 class _MapStyleSwitcher extends StatelessWidget {
   final MapTileStyle selected;
   final bool isEn;
+  final bool isDark;
+  final String? apiKeyOverride;
   final ValueChanged<MapTileStyle> onSelect;
 
   const _MapStyleSwitcher({
     super.key,
     required this.selected,
     required this.isEn,
+    required this.isDark,
+    this.apiKeyOverride,
     required this.onSelect,
   });
 
   @override
   Widget build(BuildContext context) {
+    final styles = MapStyleConfig.availableStyles(
+      apiKeyOverride: apiKeyOverride,
+    );
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
@@ -900,8 +1037,9 @@ class _MapStyleSwitcher extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: MapTileStyle.values.map((style) {
+        children: styles.map((style) {
           final active = style == selected;
+          final activeBg = isDark ? AppColors.gpxTrack : AppColors.white;
           return InkWell(
             key: Key('v2_gpx_style_${style.name}'),
             onTap: () => onSelect(style),
@@ -909,11 +1047,15 @@ class _MapStyleSwitcher extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
-                color: active ? AppColors.gpxTrack : Colors.transparent,
+                color: active ? activeBg : Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                style.label(isEn: isEn),
+                MapStyleConfig.switcherLabel(
+                  style,
+                  isEn: isEn,
+                  apiKeyOverride: apiKeyOverride,
+                ),
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: active ? FontWeight.w800 : FontWeight.w600,

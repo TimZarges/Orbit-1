@@ -307,12 +307,12 @@ class SettingsController extends Notifier<AppSettings> {
   /// [granted]: `true` aktiviert externe Kachel-Anfragen (Standardstil: Topografie),
   /// `false` widerruft die Zustimmung sofort und kehrt zur datensparsamen Offline-Ansicht zurück.
   void setMapTilesConsent(bool granted) {
-    // Bei erneuter Aktivierung nach Widerruf standardmäßig die helle Topografie-Karte anbieten
+    // Bei erneuter Aktivierung nach Widerruf standardmäßig den ruhigen Outdoor-/Clean-Stil wählen
     _locallyMutatedKeys.add('mapTilesConsentGranted');
     _locallyMutatedKeys.add('preferredMapStyle');
     final nextStyle = granted &&
             state.preferredMapStyle == MapTileStyle.minimalOffline
-        ? MapTileStyle.topography
+        ? MapTileStyle.lightMap
         : state.preferredMapStyle;
     state = state.copyWith(
       mapTilesConsentGranted: granted,
