@@ -147,7 +147,7 @@ void main() {
       );
 
       expect(find.text('4x4min VO2max Intervalle'), findsOneWidget);
-      expect(find.text('BIKE'), findsOneWidget);
+      expect(find.text('Radfahren'), findsOneWidget);
       expect(find.text('75 Load'), findsOneWidget);
     });
 
