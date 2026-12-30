@@ -30,6 +30,9 @@ const MAX_REPROCESS_ACTIVITIES = 50;
 /** Maximales Rückblick-Fenster in Tagen für die automatische Auswahl. */
 const MAX_REPROCESS_DAYS = 180;
 
+/** Aktuelle Schema-Version für die serverseitige Idempotenz-Markierung nach dem Reprocessing. */
+export const FIT_STREAM_REPROCESS_VERSION = 1;
+
 /** Ergebnis-Zusammenfassung eines `.fit`-Stream-Reprocessing-Laufs. */
 export interface ReprocessFitStreamsResult {
   processed: number;
@@ -48,6 +51,12 @@ export interface ReprocessFitStreamsOptions {
   days?: number;
   /** Obergrenze für die Anzahl verarbeiteter Aktivitäten (Standard: 30, Max: 50). */
   maxActivities?: number;
+  /**
+   * Wenn `true` (Standard bei automatischer Selbstheilung), werden Aktivitäten mit
+   * bereits gesetzter `fitStreamReprocessVersion >= 1` sofort übersprungen.
+   * Verhindert Endlosschleifen bei Aktivitäten ohne echte GPS-/1-Hz-Sensoren.
+   */
+  onlyIfNeeded?: boolean;
 }
 
 /**
@@ -190,6 +199,14 @@ export async function reprocessFitStreamsForUser(
   // 2. Jede gefundene Aktivität idempotent neu parsen (nur Stream + GPS + rawFilePath)
   for (const item of targetDocs) {
     try {
+      // Server-Idempotenz-Guard für automatische Selbstheilung:
+      // Bereits geprüfte Aktivitäten niemals wiederholt aus Storage laden/parsen
+      const currentReprocessVersion = Number(item.data.fitStreamReprocessVersion ?? 0);
+      if (options.onlyIfNeeded && currentReprocessVersion >= FIT_STREAM_REPROCESS_VERSION) {
+        result.skipped += 1;
+        continue;
+      }
+
       const fitPath = await resolveExistingFitStoragePath(
         bucket,
         uid,
@@ -198,6 +215,17 @@ export async function reprocessFitStreamsForUser(
       );
 
       if (!fitPath) {
+        // Bei automatischer Heilung einmalig markieren, damit Aktivitäten ohne .fit-Rohdatei
+        // beim nächsten Öffnen keinen erneuten Storage-Lookup auslösen
+        if (options.onlyIfNeeded) {
+          await item.ref.set(
+            {
+              fitStreamReprocessVersion: FIT_STREAM_REPROCESS_VERSION,
+              fitStreamReprocessedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
         result.skipped += 1;
         continue;
       }
@@ -208,6 +236,8 @@ export async function reprocessFitStreamsForUser(
       const updatePayload: Record<string, any> = {
         rawFilePath: fitPath,
         dataQuality: parsed.dataQuality,
+        fitStreamReprocessVersion: FIT_STREAM_REPROCESS_VERSION,
+        fitStreamReprocessedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       };
 
@@ -294,11 +324,13 @@ export const reprocessGarminFitStreams = onCall(
     const days = typeof rawData.days === "number" ? rawData.days : undefined;
     const maxActivities =
       typeof rawData.maxActivities === "number" ? rawData.maxActivities : undefined;
+    const onlyIfNeeded = rawData.onlyIfNeeded === true;
 
     return reprocessFitStreamsForUser(uid, {
       activityIds,
       days,
       maxActivities,
+      onlyIfNeeded,
     });
   }
 );

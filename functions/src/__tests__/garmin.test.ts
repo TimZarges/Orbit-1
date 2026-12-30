@@ -1589,7 +1589,156 @@ describe("Garmin Webhook, 3x30d Backfill Chunking, Ping/Push & ActivityDetails S
       expect(mergedUpdates[0].data.rawFilePath).toBe("users/orbit_u1/rawActivities/garmin_777.fit");
       expect(mergedUpdates[0].data.gpxPreviewPoints).toHaveLength(3);
       expect(mergedUpdates[0].data.laps).toBeUndefined();
+      expect(mergedUpdates[0].data.fitStreamReprocessVersion).toBe(1);
       assertNoUndefinedDeep(mergedUpdates[0].data);
+
+      parseSpy.mockRestore();
+    });
+
+    it("verhindert Endlosschleifen durch serverseitigen onlyIfNeeded-Idempotenz-Guard (0 Downloads, 0 Writes)", async () => {
+      const storageDownloadSpy = jest.fn();
+      const firestoreSetSpy = jest.fn();
+
+      jest.spyOn(admin, "firestore").mockReturnValue({
+        collection: jest.fn(() => ({
+          doc: jest.fn((docId: string) => ({
+            id: docId,
+            get: jest.fn().mockResolvedValue({
+              exists: true,
+              id: docId,
+              data: () => ({
+                athleteId: "orbit_u1",
+                rawFilePath: "users/orbit_u1/rawActivities/garmin_indoor.fit",
+                fitStreamReprocessVersion: 1,
+              }),
+            }),
+            set: firestoreSetSpy,
+          })),
+        })),
+      } as any);
+
+      jest.spyOn(admin, "storage").mockReturnValue({
+        bucket: jest.fn(() => ({
+          file: jest.fn(() => ({
+            exists: jest.fn(async () => [true]),
+            download: storageDownloadSpy,
+          })),
+        })),
+      } as any);
+
+      const res = await reprocessFitStreamsForUser("orbit_u1", {
+        activityIds: ["garmin_indoor"],
+        onlyIfNeeded: true,
+      });
+
+      expect(res.processed).toBe(0);
+      expect(res.skipped).toBe(1);
+      expect(res.errors).toBe(0);
+      expect(storageDownloadSpy).not.toHaveBeenCalled();
+      expect(firestoreSetSpy).not.toHaveBeenCalled();
+    });
+
+    it("speichert .fit-Daten strikt profil-unabhängig (auch bei experienceLevel=beginner volle 1-Hz-Streams, GPS & Laps)", async () => {
+      const savedStreams: Record<string, Buffer> = {};
+      let savedActivityDoc: Record<string, any> | null = null;
+
+      jest.spyOn(admin, "firestore").mockReturnValue({
+        collection: jest.fn((colName: string) => {
+          if (colName === "users") {
+            return {
+              doc: jest.fn(() => ({
+                get: jest.fn().mockResolvedValue({
+                  exists: true,
+                  data: () => ({
+                    experienceLevel: "beginner",
+                    coachMode: "basic",
+                    profile: { experienceLevel: "beginner" },
+                  }),
+                }),
+              })),
+            };
+          }
+          if (colName === "activities") {
+            return {
+              doc: jest.fn((docId: string) => ({
+                id: docId,
+                get: jest.fn().mockResolvedValue({
+                  exists: true,
+                  id: docId,
+                  data: () => ({
+                    athleteId: "orbit_beginner_u1",
+                    rawFilePath: "users/orbit_beginner_u1/rawActivities/garmin_beginner_1.fit",
+                  }),
+                }),
+                set: jest.fn(async (data: Record<string, any>) => {
+                  savedActivityDoc = data;
+                }),
+              })),
+            };
+          }
+          return {};
+        }),
+      } as any);
+
+      jest.spyOn(admin, "storage").mockReturnValue({
+        bucket: jest.fn(() => ({
+          file: jest.fn((filePath: string) => ({
+            exists: jest.fn(async () => [filePath.endsWith(".fit")]),
+            download: jest.fn(async () => [Buffer.from("MOCK_FIT")]),
+            save: jest.fn(async (buf: Buffer) => {
+              savedStreams[filePath] = buf;
+            }),
+          })),
+        })),
+      } as any);
+
+      const parseSpy = jest.spyOn(activityParser, "parseActivityBuffer").mockResolvedValue({
+        sport: "RUN",
+        title: "Grundlagenlauf",
+        startTimeUtcSec: 1735490000,
+        utcOffsetMinutes: 60,
+        localDate: "2026-12-29",
+        durationSec: 1200,
+        movingTimeSec: 1200,
+        elapsedTimeSec: 1200,
+        distanceM: 4000,
+        summary: { avgHr: 142 },
+        dataQuality: { hasHeartRate: true, hasPower: false, hasGps: true } as any,
+        laps: [{ index: 1, startTimeUtcSec: 1735490000, durationSec: 600, distanceM: 2000, avgHr: 141 }],
+        streams: {
+          version: 1,
+          sampleRateSec: 1,
+          length: 2,
+          time: [0, 1],
+          heartRate: [140, 144],
+          power: [null, null],
+          cadence: [174, 176],
+          speed: [3.3, 3.4],
+          altitude: [100, 101],
+          positionLat: [50.11, 50.12],
+          positionLng: [8.68, 8.69],
+          temperature: [null, null],
+          coreTemperature: [null, null],
+          leftRightBalance: [null, null],
+          stanceTime: [null, null],
+          verticalOscillation: [null, null],
+          stepLength: [null, null],
+        },
+      });
+
+      const res = await reprocessFitStreamsForUser("orbit_beginner_u1", {
+        activityIds: ["garmin_beginner_1"],
+      });
+
+      expect(res.restoredStreams).toBe(1);
+      expect(res.restoredGps).toBe(1);
+      const gz = savedStreams["users/orbit_beginner_u1/streams/garmin_beginner_1.json.gz"];
+      expect(gz).toBeDefined();
+      const decoded = JSON.parse(zlib.gunzipSync(gz).toString("utf-8"));
+      expect(decoded.heartRate).toEqual([140, 144]);
+      expect(decoded.positionLat).toEqual([50.11, 50.12]);
+      expect(savedActivityDoc!.gpxPreviewPoints).toHaveLength(2);
+      expect(savedActivityDoc!.laps).toHaveLength(1);
 
       parseSpy.mockRestore();
     });

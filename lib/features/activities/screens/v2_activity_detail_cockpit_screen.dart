@@ -16,6 +16,7 @@
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
@@ -81,6 +82,19 @@ class V2ActivityDetailCockpitScreen extends ConsumerStatefulWidget {
   /// Optionaler injizierter [FitDownloadService] für den `.FIT`-Datei-Download in Tests.
   final FitDownloadService? fitDownloadServiceOverride;
 
+  /// Optionaler injizierter Loader für den initialen 1-Hz-Stream in Widget-Tests.
+  final Future<ActivityStream?> Function()? onLoadStreamOverride;
+
+  /// Optionaler injizierter Selbstheilungs-Callback (`reprocessGarminFitStreams`) für Tests.
+  final Future<ActivityStream?> Function(String activityId)?
+      onAutoHealStreamOverride;
+
+  /// Setzt den Session-Idempotenz-Guard für Unit-/Widget-Tests zurück.
+  @visibleForTesting
+  static void resetAutoHealGuardForTesting() {
+    _V2ActivityDetailCockpitScreenState._autoHealedActivityIds.clear();
+  }
+
   /// Erstellt das [V2ActivityDetailCockpitScreen].
   const V2ActivityDetailCockpitScreen({
     super.key,
@@ -96,6 +110,8 @@ class V2ActivityDetailCockpitScreen extends ConsumerStatefulWidget {
     this.onSaveRpe2dOverride,
     this.viewLevelConfigOverride,
     this.fitDownloadServiceOverride,
+    this.onLoadStreamOverride,
+    this.onAutoHealStreamOverride,
   });
 
   @override
@@ -106,6 +122,10 @@ class V2ActivityDetailCockpitScreen extends ConsumerStatefulWidget {
 /// Zustandsklasse für das Laden des 1-Hz-Streams, Inline-Aufklappzustände & 2D-RPE.
 class _V2ActivityDetailCockpitScreenState
     extends ConsumerState<V2ActivityDetailCockpitScreen> {
+  /// Session-weiter Idempotenz-Guard: verhindert mehrfache automatische Heilungs-Calls
+  /// für dieselbe Aktivitäts-ID (auch bei Aktivitäten ohne echte GPS-/1-Hz-Sensoren).
+  static final Set<String> _autoHealedActivityIds = <String>{};
+
   bool _isLoading = true;
   ActivityStream? _stream;
   double _restingHrBpm = 50.0;
@@ -273,7 +293,14 @@ class _V2ActivityDetailCockpitScreenState
 
     // 2. Echten 1-Hz-Stream aus Cloud Storage laden (inkl. Legacy-Pfad- & Format-Fallbacks)
     String? lastStreamErrorCode;
-    if (athleteId.isNotEmpty && activityId.isNotEmpty) {
+    if (widget.onLoadStreamOverride != null) {
+      try {
+        loadedStream = await widget.onLoadStreamOverride!();
+      } catch (e) {
+        lastStreamErrorCode = 'download-error';
+        debugPrint('[V2ActivityCockpit] Test-Stream-Loader fehlgeschlagen: $e');
+      }
+    } else if (athleteId.isNotEmpty && activityId.isNotEmpty) {
       final candidatePaths = ActivityStreamPathResolver.buildCandidatePaths(
         athleteId: athleteId,
         activityId: activityId,
@@ -311,6 +338,20 @@ class _V2ActivityDetailCockpitScreenState
       }
     }
 
+    // 2b. Transparente, einmalige serverseitige Selbstheilung für eigene Aktivitäten mit
+    // fehlendem 1-Hz-Stream oder fehlendem GPS (ohne UI-Button, mit Client- & Server-Guard).
+    if (_shouldAutoHealFitStream(loadedStream)) {
+      _autoHealedActivityIds.add(activityId);
+      final healed = await _tryAutoHealFitStream(
+        athleteId: athleteId,
+        activityId: activityId,
+      );
+      if (healed != null && healed.points.isNotEmpty) {
+        loadedStream = healed;
+        lastStreamErrorCode = null;
+      }
+    }
+
     if (mounted) {
       setState(() {
         _stream =
@@ -330,6 +371,81 @@ class _V2ActivityDetailCockpitScreenState
         _cachedIsEn = null; // Neuberechnung mit aktualisiertem Stream anstoßen
       });
     }
+  }
+
+  /// Prüft, ob für diese eigene Aktivität einmalig eine leise serverseitige
+  /// `.fit`-Stream-Heilung angestoßen werden soll.
+  ///
+  /// Warum: Bestandsaktivitäten mit früher überschriebener `streams/{id}.json.gz`
+  /// erhalten automatisch ihre vollständigen 1-Hz- und GPS-Daten zurück, ohne UI-Button
+  /// und ohne Endlosschleife bei Aktivitäten ohne echte GPS-/1-Hz-Sensoren.
+  bool _shouldAutoHealFitStream(ActivityStream? loadedStream) {
+    final activityId = widget.activity.id;
+    final athleteId = widget.activity.athleteId;
+    if (activityId.isEmpty || athleteId.isEmpty) return false;
+    if (_isCoachReadOnly()) return false;
+    if (_autoHealedActivityIds.contains(activityId)) return false;
+
+    final rawPath = (widget.activity.rawFilePath ?? '').toLowerCase();
+    final isGarminOrFitCandidate = activityId.startsWith('garmin_') ||
+        rawPath.endsWith('.fit') ||
+        rawPath.endsWith('.fit.gz') ||
+        rawPath.endsWith('.json');
+    if (!isGarminOrFitCandidate) return false;
+
+    final hasNoStream = loadedStream == null || loadedStream.points.isEmpty;
+    final missingOutdoorGps = loadedStream != null &&
+        !loadedStream.hasGps &&
+        widget.activity.distanceM > 0;
+    return hasNoStream || missingOutdoorGps;
+  }
+
+  /// Löst einmalig `reprocessGarminFitStreams` (`onlyIfNeeded: true`) in `europe-west3`
+  /// aus und lädt den frisch erzeugten 1-Hz-Stream aus Cloud Storage nach.
+  Future<ActivityStream?> _tryAutoHealFitStream({
+    required String athleteId,
+    required String activityId,
+  }) async {
+    if (widget.onAutoHealStreamOverride != null) {
+      try {
+        return await widget.onAutoHealStreamOverride!(activityId);
+      } catch (e) {
+        debugPrint('[V2ActivityCockpit] Auto-Heal-Override fehlgeschlagen: $e');
+        return null;
+      }
+    }
+
+    try {
+      final callable = FirebaseFunctions.instanceFor(region: 'europe-west3')
+          .httpsCallable('reprocessGarminFitStreams');
+      final response = await callable.call<Map<String, dynamic>>({
+        'activityIds': [activityId],
+        'onlyIfNeeded': true,
+      });
+      final data = response.data;
+      final restoredStreams = (data['restoredStreams'] as num?)?.toInt() ?? 0;
+      final restoredGps = (data['restoredGps'] as num?)?.toInt() ?? 0;
+      if (restoredStreams <= 0 && restoredGps <= 0) {
+        return null;
+      }
+
+      // Frisch wiederhergestellten Stream direkt aus dem kanonischen Pfad laden
+      final canonicalPath = 'users/$athleteId/streams/$activityId.json.gz';
+      final bytes = await FirebaseStorage.instance
+          .ref(canonicalPath)
+          .getData(15 * 1024 * 1024);
+      if (bytes != null && bytes.isNotEmpty) {
+        final decoded = await StreamDecoder.decodeBytes(bytes);
+        if (decoded.points.isNotEmpty) {
+          return decoded;
+        }
+      }
+    } catch (e) {
+      debugPrint(
+        '[V2ActivityCockpit] Stille .fit-Stream-Heilung übersprungen ($activityId): $e',
+      );
+    }
+    return null;
   }
 
   /// Ermittelt, ob aktuell ein verbundener Trainer (Leseansicht) oder der Athlet selbst aktiv ist.
