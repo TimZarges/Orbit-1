@@ -25,9 +25,12 @@ import {
 } from "../import/garmin/backfill";
 import { syncGarminActivitiesNow } from "../import/garmin/sync";
 import {
+  GARMIN_APP_RETURN_URL,
   GARMIN_CALLBACK_URL,
+  garminAuthStart,
   garminAuthCancel,
   garminAuthCallback,
+  handleGarminOAuthHttpCallbackRequest,
   isValidGarminVerifier,
   normalizeGarminCallbackInput,
 } from "../import/garmin/auth";
@@ -1048,6 +1051,138 @@ describe("Garmin Webhook, 3x30d Backfill Chunking, Ping/Push & ActivityDetails S
 
       expect(mockedAxios.post).not.toHaveBeenCalled();
       expect(deleteSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("garminAuthStart + garminOAuthHttpCallback ueberleben vollen Browser-Reload ohne Client-State und antworten mit HTTP 302", async () => {
+      jest.spyOn(garminConsumerKey, "value").mockReturnValue("oa2_client_id");
+      jest.spyOn(garminConsumerSecret, "value").mockReturnValue("oa2_client_secret");
+
+      // In-Memory-Firestore-Store simuliert Persistenz über einen kompletten Browser-Reload hinweg
+      const oauthStates = new Map<string, Record<string, any>>();
+      let savedIntegrationStatus: any = null;
+      let savedPrivateIntegrations: any = null;
+      let savedGarminUser: any = null;
+
+      const mockCollection = jest.fn((colName: string) => {
+        if (colName === "garminOAuthStates") {
+          return {
+            doc: jest.fn((docId: string) => ({
+              set: jest.fn(async (data: Record<string, any>, opts?: { merge?: boolean }) => {
+                const prev = opts?.merge ? (oauthStates.get(docId) || {}) : {};
+                const next = { ...prev, ...data };
+                oauthStates.set(docId, next);
+              }),
+              get: jest.fn(async () => ({
+                exists: oauthStates.has(docId),
+                data: () => oauthStates.get(docId),
+              })),
+              delete: jest.fn(async () => {
+                oauthStates.delete(docId);
+              }),
+            })),
+          };
+        }
+        if (colName === "garminUsers") {
+          return {
+            doc: jest.fn(() => ({
+              set: jest.fn(async (data: Record<string, any>) => {
+                savedGarminUser = data;
+              }),
+            })),
+          };
+        }
+        if (colName === "users") {
+          return {
+            doc: jest.fn(() => ({
+              collection: jest.fn((subCol: string) => ({
+                doc: jest.fn((docId: string) => {
+                  if (subCol === "private" && docId === "integrations") {
+                    return {
+                      get: jest.fn().mockResolvedValue({
+                        exists: true,
+                        data: () => savedPrivateIntegrations || {},
+                      }),
+                      set: jest.fn(async (data: Record<string, any>) => {
+                        savedPrivateIntegrations = data;
+                      }),
+                    };
+                  }
+                  if (subCol === "private") {
+                    return {
+                      set: jest.fn().mockResolvedValue(undefined),
+                      delete: jest.fn().mockResolvedValue(undefined),
+                    };
+                  }
+                  return {
+                    get: jest.fn().mockResolvedValue({
+                      exists: savedIntegrationStatus != null,
+                      data: () => savedIntegrationStatus || { state: "CONNECTING" },
+                    }),
+                    set: jest.fn(async (data: Record<string, any>) => {
+                      savedIntegrationStatus = { ...(savedIntegrationStatus || {}), ...data };
+                    }),
+                  };
+                }),
+              })),
+            })),
+          };
+        }
+        return { doc: jest.fn(() => ({ set: jest.fn().mockResolvedValue(undefined) })) };
+      });
+
+      jest.spyOn(admin, "firestore").mockReturnValue({ collection: mockCollection } as any);
+
+      // 1. Start: speichert state + codeVerifier serverseitig in garminOAuthStates/{state}
+      const startRes = await (garminAuthStart as any).run({
+        auth: { uid: "athlete_reload_1" },
+        data: {},
+      });
+      expect(typeof startRes.state).toBe("string");
+      expect(oauthStates.has(startRes.state)).toBe(true);
+      expect(oauthStates.get(startRes.state)?.uid).toBe("athlete_reload_1");
+
+      // 2. Simulierter kompletter Browser-Reload: garminOAuthHttpCallback bekommt NUR ?code & ?state (keine Auth!)
+      mockedAxios.post.mockResolvedValueOnce({
+        status: 200,
+        data: {
+          access_token: "reload_access_tok",
+          refresh_token: "reload_refresh_tok",
+          token_type: "Bearer",
+          expires_in: 86400,
+          refresh_token_expires_in: 7776000,
+          scope: "ACTIVITY_EXPORT",
+        },
+      } as any);
+      mockedAxios.get.mockImplementation(async (url: string) => {
+        if (url === `${GARMIN_WELLNESS_API_BASE}/user/id`) {
+          return { status: 200, data: { userId: "garmin_reload_uid" } } as any;
+        }
+        if (url === `${GARMIN_WELLNESS_API_BASE}/user/permissions`) {
+          return { status: 200, data: ["ACTIVITY_EXPORT"] } as any;
+        }
+        return { status: 202, data: "" } as any;
+      });
+
+      const redirectSpy = jest.fn();
+      const setHeaderSpy = jest.fn();
+      await handleGarminOAuthHttpCallbackRequest(
+        { query: { code: "garmin_code_after_reload", state: startRes.state } },
+        { setHeader: setHeaderSpy, redirect: redirectSpy }
+      );
+
+      expect(redirectSpy).toHaveBeenCalledWith(302, `${GARMIN_APP_RETURN_URL}?garmin=connected`);
+      expect(savedIntegrationStatus?.state).toBe("CONNECTED");
+      expect(savedGarminUser?.uid).toBe("athlete_reload_1");
+      expect(savedPrivateIntegrations?.garmin?.accessToken).toBe("reload_access_tok");
+      expect(oauthStates.get(startRes.state)?.completed).toBe(true);
+
+      // 3. Idempotenter zweiter Aufruf (z. B. Browser-Reload der Callback-URL) leitet erneut auf connected weiter
+      const redirectSpy2 = jest.fn();
+      await handleGarminOAuthHttpCallbackRequest(
+        { query: { code: "garmin_code_after_reload", state: startRes.state } },
+        { setHeader: setHeaderSpy, redirect: redirectSpy2 }
+      );
+      expect(redirectSpy2).toHaveBeenCalledWith(302, `${GARMIN_APP_RETURN_URL}?garmin=connected`);
     });
   });
 });

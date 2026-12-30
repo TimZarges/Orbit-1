@@ -58,11 +58,17 @@
       },
       {
         "source": "/callback/garmin",
-        "destination": "/callback/garmin/index.html"
+        "function": {
+          "functionId": "garminOAuthHttpCallback",
+          "region": "europe-west3"
+        }
       },
       {
         "source": "/callback/garmin/**",
-        "destination": "/callback/garmin/index.html"
+        "function": {
+          "functionId": "garminOAuthHttpCallback",
+          "region": "europe-west3"
+        }
       },
       {
         "source": "/app/**",

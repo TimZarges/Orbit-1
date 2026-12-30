@@ -47,6 +47,7 @@ export {
   garminAuthStart,
   garminAuthCancel,
   garminAuthCallback,
+  garminOAuthHttpCallback,
   garminDisconnect,
   garminWebhook,
   processGarminWebhook,

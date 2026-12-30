@@ -1,7 +1,6 @@
 /// @file garmin_oauth_flow_v103_test.dart
-/// @description Umfassende Tests für den reparierten Garmin-Connect-OAuth-Flow (v1.0.3):
-/// Deep-Link/Web-Callback-Parsing, Abbruch-/Timeout-Verhalten gegen Hängenbleiben bei
-/// „Warte auf Bestätigung...“, AppLifecycleState.resumed und `COLOR_SYSTEM_V1`-Konformität.
+/// @description Tests für URI-Parsing, Statusmodell, entschlackte 1-Button-UI
+/// und `COLOR_SYSTEM_V1`-Konformität des `GarminConnectionScreen`.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,61 +13,42 @@ import 'package:orbit/features/integrations/models/garmin_status.dart';
 import 'package:orbit/features/integrations/providers/garmin_provider.dart';
 import 'package:orbit/features/integrations/screens/garmin_connection_screen.dart';
 
-/// Mock-Service ohne Firebase-Abhängigkeit zur deterministischen Prüfung aller Zustandsübergänge.
+/// Mock-Service ohne Firebase-Abhängigkeit zur deterministischen Prüfung aller Zustände.
 class _FakeGarminService extends GarminService {
   int startCalls = 0;
-  int cancelCalls = 0;
-  int completeCalls = 0;
-  int syncCalls = 0;
-  String? lastCancelledReason;
-  String? lastCompletedVerifier;
-  bool shouldThrowOnSync = false;
+  int disconnectCalls = 0;
+  int completeOAuth2Calls = 0;
+  String? lastCompletedCode;
+  String? lastCompletedState;
 
   @override
   Future<GarminAuthStartResult?> startGarminAuthSession() async {
     startCalls++;
     return const GarminAuthStartResult(
-      authUrl: 'https://connect.garmin.com/oauthConfirm?oauth_token=req_tok_1',
-      oauthToken: 'req_tok_1',
+      authUrl: 'https://connect.garmin.com/oauth2Confirm?state=state_1',
+      state: 'state_1',
+      oauthToken: 'state_1',
     );
   }
 
   @override
-  Future<void> launchAuthUrl(String authUrl) async {
-    // Im Widget-Test kein echtes Browser-Launch nötig.
+  Future<void> disconnectGarmin() async {
+    disconnectCalls++;
   }
 
   @override
-  Future<void> cancelGarminAuth({String reason = 'cancelled'}) async {
-    cancelCalls++;
-    lastCancelledReason = reason;
-  }
-
-  @override
-  Future<void> completeGarminAuth({
-    required String oauthVerifier,
-    String? oauthToken,
+  Future<void> completeGarminOAuth2({
+    required String code,
+    String? state,
   }) async {
-    completeCalls++;
-    lastCompletedVerifier = oauthVerifier;
-  }
-
-  @override
-  Future<Map<String, dynamic>> syncActivitiesNow({int days = 90}) async {
-    syncCalls++;
-    if (shouldThrowOnSync) {
-      throw Exception('Rate Limit 429');
-    }
-    return {
-      'success': true,
-      'count': 3,
-      'message': '3 Aktivitäten synchronisiert',
-    };
+    completeOAuth2Calls++;
+    lastCompletedCode = code;
+    lastCompletedState = state;
   }
 }
 
 void main() {
-  group('Garmin OAuth Flow v1.0.3 — URI-Parsing & Statusmodell', () {
+  group('Garmin OAuth Flow — URI-Parsing & Statusmodell', () {
     test(
         'parseGarminCallbackUri extrahiert gültige Parameter und blockt null/denied',
         () {
@@ -118,9 +98,10 @@ void main() {
     });
   });
 
-  group('GarminConnectionScreen v1.0.3 — Zustandsmaschine & Recovery', () {
+  group('GarminConnectionScreen — Vereinfachte 1-Button-UI & Reload-Festigkeit',
+      () {
     testWidgets(
-        'verlässt „Warte auf Bestätigung...“ sauber beim Klick auf Abbrechen / Zurücksetzen',
+        'zeigt im nicht verbundenen Zustand NUR Status + „Mit Garmin verbinden“ (keine Code-Felder oder Popup-Fallbacks)',
         (WidgetTester tester) async {
       final fakeService = _FakeGarminService();
 
@@ -139,36 +120,23 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Startzustand: Nicht verbunden
       expect(find.text('Nicht verbunden'), findsOneWidget);
       expect(find.byKey(const Key('garmin_connect_button')), findsOneWidget);
+      expect(find.text('Mit Garmin verbinden'), findsOneWidget);
 
-      // Verbindung starten -> Zustand wechselt auf Warte auf Bestätigung + Aktionskarte
+      // Keine umständlichen Zwischenschritte, keine manuellen Code-Felder, kein „Browser erneut öffnen“
+      expect(find.byKey(const Key('garmin_verifier_textfield')), findsNothing);
+      expect(find.byKey(const Key('garmin_reopen_browser_button')), findsNothing);
+      expect(find.byKey(const Key('garmin_paste_clipboard_button')), findsNothing);
+      expect(find.byKey(const Key('garmin_waiting_card')), findsNothing);
+
       await tester.tap(find.byKey(const Key('garmin_connect_button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-
+      await tester.pumpAndSettle();
       expect(fakeService.startCalls, equals(1));
-      expect(find.text('Warte auf Bestätigung...'), findsOneWidget);
-      expect(find.byKey(const Key('garmin_waiting_card')), findsOneWidget);
-      expect(
-        find.byKey(const Key('garmin_cancel_pending_button')),
-        findsOneWidget,
-      );
-
-      // Abbrechen klicken -> Warte-Zustand wird sofort verlassen
-      await tester.tap(find.byKey(const Key('garmin_cancel_pending_button')));
-      await tester.pumpAndSettle();
-
-      expect(fakeService.cancelCalls, equals(1));
-      expect(fakeService.lastCancelledReason, equals('cancelled'));
-      expect(find.text('Warte auf Bestätigung...'), findsNothing);
-      expect(find.byKey(const Key('garmin_waiting_card')), findsNothing);
-      expect(find.byKey(const Key('garmin_error_banner')), findsOneWidget);
     });
 
     testWidgets(
-        'setzt hängenden Zustand nach 3-Minuten-Timeout automatisch zurück',
+        'zeigt nach HTTP-302-Rückkehr (?garmin=connected) nach komplettem Page-Reload sofort Verbunden + Bestätigung ohne In-Memory-State',
         (WidgetTester tester) async {
       final fakeService = _FakeGarminService();
 
@@ -177,112 +145,12 @@ void main() {
           overrides: [
             garminServiceProvider.overrideWithValue(fakeService),
             garminStatusStreamProvider.overrideWith(
-              (ref) => Stream.value(const GarminStatus()),
-            ),
-          ],
-          child: const MaterialApp(
-            home: GarminConnectionScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('garmin_connect_button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Warte auf Bestätigung...'), findsOneWidget);
-
-      // 3 Minuten + Puffer vorspulen -> Watchdog bricht sauber mit Timeout-Hinweis ab
-      await tester.pump(const Duration(minutes: 3, seconds: 1));
-      await tester.pumpAndSettle();
-
-      expect(fakeService.lastCancelledReason, equals('timeout'));
-      expect(find.text('Warte auf Bestätigung...'), findsNothing);
-      expect(find.byKey(const Key('garmin_waiting_card')), findsNothing);
-      expect(find.byKey(const Key('garmin_error_banner')), findsOneWidget);
-      expect(find.textContaining('Zeitüberschreitung'), findsOneWidget);
-    });
-
-    testWidgets(
-        'erkennt Rückkehr über AppLifecycleState.resumed ohne Bestätigung und bietet Auswege',
-        (WidgetTester tester) async {
-      final fakeService = _FakeGarminService();
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            garminServiceProvider.overrideWithValue(fakeService),
-            garminStatusStreamProvider.overrideWith(
-              (ref) => Stream.value(const GarminStatus()),
-            ),
-          ],
-          child: const MaterialApp(
-            home: GarminConnectionScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('garmin_connect_button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-
-      // Rückkehr aus Browser simulieren + 2s Grace-Period abwarten
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump(const Duration(seconds: 3));
-
-      expect(
-        find.text('Rückkehr ohne automatische Bestätigung erkannt'),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('garmin_reopen_browser_button')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('garmin_paste_clipboard_button')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets(
-        'veralteter serverseitiger CONNECTING-Status (> 5 Min) hängt nicht in „Warte auf Bestätigung...“ fest',
-        (WidgetTester tester) async {
-      final staleStatus = GarminStatus(
-        state: GarminConnectionState.connecting,
-        authStartedAt: DateTime.now().subtract(const Duration(minutes: 10)),
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            garminStatusStreamProvider.overrideWith(
-              (ref) => Stream.value(staleStatus),
-            ),
-          ],
-          child: const MaterialApp(
-            home: GarminConnectionScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Warte auf Bestätigung...'), findsNothing);
-      expect(find.byKey(const Key('garmin_waiting_card')), findsNothing);
-      expect(find.byKey(const Key('garmin_error_banner')), findsOneWidget);
-    });
-
-    testWidgets(
-        'schließt Kopplung mit initialVerifier automatisch ab, selbst wenn Sync ein Rate-Limit trifft',
-        (WidgetTester tester) async {
-      final fakeService = _FakeGarminService()..shouldThrowOnSync = true;
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            garminServiceProvider.overrideWithValue(fakeService),
-            garminStatusStreamProvider.overrideWith(
-              (ref) => Stream.value(const GarminStatus()),
+              (ref) => Stream.value(
+                const GarminStatus(
+                  state: GarminConnectionState.connected,
+                  garminUserId: 'garmin_42',
+                ),
+              ),
             ),
             activitiesProvider.overrideWith(
               (ref) => Stream.value(<Activity>[]),
@@ -290,18 +158,17 @@ void main() {
           ],
           child: const MaterialApp(
             home: GarminConnectionScreen(
-              initialToken: 'tok_auto',
-              initialVerifier: 'ver_auto_777',
+              initialGarminResult: 'connected',
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(fakeService.completeCalls, equals(1));
-      expect(fakeService.lastCompletedVerifier, equals('ver_auto_777'));
-      expect(fakeService.syncCalls, equals(1));
-      expect(find.text('Warte auf Bestätigung...'), findsNothing);
+      // Kein erneuter Token-Austausch nötig, da der Server das per 302 bereits erledigt hat
+      expect(fakeService.completeOAuth2Calls, equals(0));
+      expect(find.text('Verbunden'), findsOneWidget);
+      expect(find.byKey(const Key('garmin_disconnect_button')), findsOneWidget);
       expect(
         find.textContaining('Erfolgreich mit Garmin verbunden!'),
         findsOneWidget,
@@ -309,11 +176,34 @@ void main() {
     });
 
     testWidgets(
+        'zeigt bei serverseitigem Fehler-Redirect (?garmin=error&reason=session_expired) klare Fehlermeldung',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            garminStatusStreamProvider.overrideWith(
+              (ref) => Stream.value(const GarminStatus()),
+            ),
+          ],
+          child: const MaterialApp(
+            home: GarminConnectionScreen(
+              initialGarminResult: 'error',
+              initialReason: 'session_expired',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('garmin_error_banner')), findsOneWidget);
+      expect(find.textContaining('abgelaufen'), findsOneWidget);
+    });
+
+    testWidgets(
         'respektiert COLOR_SYSTEM_V1 (Light: Navy ohne Volt; Dark: Volt auf Tiefdunkel)',
         (WidgetTester tester) async {
       const disconnectedStatus = GarminStatus();
 
-      // Light Mode prüfen: Verbinden-Button muss Logo-Navy (#001F47) tragen
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -337,7 +227,6 @@ void main() {
         equals(AppColors.navy),
       );
 
-      // Dark Mode prüfen: Verbinden-Button nutzt Logo-Volt (#CDFB17)
       await tester.pumpWidget(
         ProviderScope(
           overrides: [

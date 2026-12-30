@@ -261,6 +261,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) {
                   final params = parseGarminCallbackUri(state.uri);
                   return GarminConnectionScreen(
+                    initialGarminResult: state.uri.queryParameters['garmin'],
+                    initialReason: state.uri.queryParameters['reason'],
                     initialCode: params.code,
                     initialState: params.state,
                     initialVerifier: params.verifier,

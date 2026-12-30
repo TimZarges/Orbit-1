@@ -141,4 +141,42 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'GarminConnectionScreen verarbeitet ?garmin=connected nach vollem Page-Reload ohne In-Memory-State',
+    (tester) async {
+      final stub = _StubGarminService();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            garminServiceProvider.overrideWithValue(stub),
+            garminStatusStreamProvider.overrideWith(
+              (ref) => Stream.value(
+                const GarminStatus(
+                  state: GarminConnectionState.connected,
+                  garminUserId: 'garmin_srv_302',
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const GarminConnectionScreen(
+              initialGarminResult: 'connected',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(stub.completeCalls, 0);
+      expect(find.text('Verbunden'), findsOneWidget);
+      expect(find.byKey(const Key('garmin_disconnect_button')), findsOneWidget);
+      expect(find.byKey(const Key('garmin_verifier_textfield')), findsNothing);
+      expect(
+        find.textContaining('Erfolgreich mit Garmin verbunden!'),
+        findsOneWidget,
+      );
+    },
+  );
 }

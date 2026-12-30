@@ -15,7 +15,7 @@
  *   und löscht sämtliche lokalen Tokens sowie Webhook-Schnellindizes.
  */
 
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import {
@@ -37,6 +37,123 @@ import {
 
 /** Feste OAuth-Callback-URL im Firebase Hosting für das Garmin Developer Portal. */
 export const GARMIN_CALLBACK_URL = "https://orbit-app-mvp.web.app/callback/garmin";
+
+/** Ziel-URL in der ORBIT Web-App nach Abschluss des serverseitigen Garmin-OAuth-2.0-Callbacks. */
+export const GARMIN_APP_RETURN_URL = "https://orbit-app-mvp.web.app/app/#/settings/garmin";
+
+/** Serverseitige Lookup-Collection für offene Garmin-OAuth-2.0-PKCE-Sitzungen (per Default-Deny gesperrt). */
+const GARMIN_OAUTH_STATES_COLLECTION = "garminOAuthStates";
+
+/** Prüft, ob ein OAuth-2.0-`state`-Token syntaktisch sicher als Firestore-Dokument-ID ist. */
+function isSafeOAuthStateId(raw: string | null | undefined): raw is string {
+  return typeof raw === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(raw);
+}
+
+/**
+ * Zentraler serverseitiger Abschluss einer Garmin-OAuth-2.0-PKCE-Sitzung.
+ *
+ * Wird sowohl vom automatischen HTTP-Callback (`garminOAuthHttpCallback`, HTTP 302)
+ * als auch vom abwärtskompatiblen Callable-Endpunkt (`garminAuthCallback`) genutzt.
+ */
+async function completeGarminOAuth2ForUser(params: {
+  db: FirebaseFirestore.Firestore;
+  uid: string;
+  code: string;
+  codeVerifier: string;
+  redirectUri: string;
+  clientId: string;
+  clientSecret: string;
+}): Promise<{
+  garminUserId: string;
+  permissions: string[];
+}> {
+  const { db, uid, code, codeVerifier, redirectUri, clientId, clientSecret } = params;
+
+  const tokens = await exchangeGarminAuthCodeForTokens({
+    code,
+    codeVerifier,
+    redirectUri,
+    clientId,
+    clientSecret,
+  });
+
+  // Stabile Garmin-API-User-ID & erteilte Berechtigungen abrufen (kein Fake-Hash!)
+  const [garminUserId, permissions] = await Promise.all([
+    fetchGarminOAuth2UserId(tokens.accessToken),
+    fetchGarminOAuth2Permissions(tokens.accessToken),
+  ]);
+
+  const nowMs = Date.now();
+  await db
+    .collection("users")
+    .doc(uid)
+    .collection("private")
+    .doc("integrations")
+    .set(
+      {
+        garmin: {
+          version: "OAUTH2",
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+          tokenType: tokens.tokenType,
+          scope: tokens.scope,
+          permissions,
+          expiresAtMs: nowMs + tokens.expiresInSec * 1000,
+          refreshExpiresAtMs: nowMs + tokens.refreshTokenExpiresInSec * 1000,
+          garminUserId,
+          connectedAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+      },
+      { merge: true }
+    );
+
+  await db.collection("garminUsers").doc(garminUserId).set(
+    {
+      uid,
+      authVersion: "OAUTH2",
+      connectedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  await Promise.allSettled([
+    db.collection("users").doc(uid).collection("private").doc("garminOAuthTemp").delete(),
+    db.collection("users").doc(uid).collection("private").doc("garminOAuth1").delete(),
+  ]);
+
+  await db
+    .collection("users")
+    .doc(uid)
+    .collection("integrationStatus")
+    .doc("garmin")
+    .set(
+      {
+        state: "CONNECTED",
+        provider: "GARMIN",
+        authVersion: "OAUTH2",
+        garminUserId,
+        permissions,
+        connectedAt: FieldValue.serverTimestamp(),
+        lastSyncAt: null,
+        errorMessage: FieldValue.delete(),
+      },
+      { merge: true }
+    );
+
+  // Best-effort 90-Tage-Backfill nach erfolgreicher OAuth-2.0-Kopplung anstoßen
+  try {
+    await executeGarminBackfill(uid, 90, { key: clientId, secret: clientSecret });
+  } catch (backfillErr: any) {
+    console.warn(
+      "Automatischer Garmin-Backfill nach OAuth2-Login fehlgeschlagen:",
+      backfillErr.message
+    );
+  }
+
+  return { garminUserId, permissions };
+}
 
 /**
  * Prüft, ob ein von Garmin oder dem Client übergebener `code` bzw. `oauth_verifier` gültig ist.
@@ -180,22 +297,29 @@ export const garminAuthStart = onCall(
     try {
       const pkce = generateGarminPkceSession();
       const nowMs = Date.now();
+      const sessionPayload = {
+        uid,
+        version: "OAUTH2",
+        state: pkce.state,
+        codeVerifier: pkce.codeVerifier,
+        redirectUri: GARMIN_CALLBACK_URL,
+        createdAtMs: nowMs,
+        expiresAtMs: nowMs + GARMIN_PKCE_SESSION_TTL_MS,
+        createdAt: FieldValue.serverTimestamp(),
+      };
 
-      // PKCE-Verifier und CSRF-State ausschließlich serverseitig im gesperrten private-Pfad speichern
-      await db
-        .collection("users")
-        .doc(uid)
-        .collection("private")
-        .doc("garminOAuthTemp")
-        .set({
-          version: "OAUTH2",
-          state: pkce.state,
-          codeVerifier: pkce.codeVerifier,
-          redirectUri: GARMIN_CALLBACK_URL,
-          createdAtMs: nowMs,
-          expiresAtMs: nowMs + GARMIN_PKCE_SESSION_TTL_MS,
-          createdAt: FieldValue.serverTimestamp(),
-        });
+      // PKCE-Verifier und CSRF-State ausschließlich serverseitig speichern:
+      // 1) `garminOAuthStates/{state}` für den zustandslosen HTTP-302-Callback (überlebt Browser-Reload)
+      // 2) `users/{uid}/private/garminOAuthTemp` für abwärtskompatible Callable-Flows
+      await Promise.all([
+        db.collection(GARMIN_OAUTH_STATES_COLLECTION).doc(pkce.state).set(sessionPayload),
+        db
+          .collection("users")
+          .doc(uid)
+          .collection("private")
+          .doc("garminOAuthTemp")
+          .set(sessionPayload),
+      ]);
 
       await updateNonConnectedGarminStatus(db, uid, {
         state: "CONNECTING",
@@ -334,7 +458,23 @@ export const garminAuthCallback = onCall(
       }
 
       const tempDoc = await tempRef.get();
-      if (!tempDoc.exists) {
+      let tempData: Record<string, any> | null = tempDoc.exists ? (tempDoc.data() || {}) : null;
+
+      // Fallback auf serverseitiges `garminOAuthStates/{state}` (falls Temp-Doc bereits bereinigt)
+      if (!tempData && isSafeOAuthStateId(oauth2Input.state)) {
+        const stateDoc = await db
+          .collection(GARMIN_OAUTH_STATES_COLLECTION)
+          .doc(oauth2Input.state)
+          .get();
+        if (stateDoc.exists) {
+          const stateData = stateDoc.data() || {};
+          if (stateData.uid === uid) {
+            tempData = stateData;
+          }
+        }
+      }
+
+      if (!tempData) {
         await updateNonConnectedGarminStatus(db, uid, {
           state: "ERROR",
           errorMessage:
@@ -346,7 +486,6 @@ export const garminAuthCallback = onCall(
         );
       }
 
-      const tempData = tempDoc.data() || {};
       const codeVerifier =
         typeof tempData.codeVerifier === "string" ? tempData.codeVerifier : "";
       const expectedState =
@@ -389,7 +528,9 @@ export const garminAuthCallback = onCall(
       }
 
       try {
-        const tokens = await exchangeGarminAuthCodeForTokens({
+        const { garminUserId, permissions } = await completeGarminOAuth2ForUser({
+          db,
+          uid,
           code: oauth2Input.code,
           codeVerifier,
           redirectUri,
@@ -397,79 +538,24 @@ export const garminAuthCallback = onCall(
           clientSecret,
         });
 
-        // Stabile Garmin-API-User-ID & erteilte Berechtigungen abrufen (kein Fake-Hash!)
-        const [garminUserId, permissions] = await Promise.all([
-          fetchGarminOAuth2UserId(tokens.accessToken),
-          fetchGarminOAuth2Permissions(tokens.accessToken),
-        ]);
-
-        const nowMs = Date.now();
-        await db
-          .collection("users")
-          .doc(uid)
-          .collection("private")
-          .doc("integrations")
-          .set(
-            {
-              garmin: {
-                version: "OAUTH2",
-                accessToken: tokens.accessToken,
-                refreshToken: tokens.refreshToken,
-                tokenType: tokens.tokenType,
-                scope: tokens.scope,
-                permissions,
-                expiresAtMs: nowMs + tokens.expiresInSec * 1000,
-                refreshExpiresAtMs: nowMs + tokens.refreshTokenExpiresInSec * 1000,
-                garminUserId,
-                connectedAt: FieldValue.serverTimestamp(),
-                updatedAt: FieldValue.serverTimestamp(),
-              },
-            },
-            { merge: true }
-          );
-
-        await db.collection("garminUsers").doc(garminUserId).set(
-          {
-            uid,
-            authVersion: "OAUTH2",
-            connectedAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
-
-        await Promise.allSettled([
-          tempRef.delete(),
-          db.collection("users").doc(uid).collection("private").doc("garminOAuth1").delete(),
-        ]);
-
-        await db
-          .collection("users")
-          .doc(uid)
-          .collection("integrationStatus")
-          .doc("garmin")
-          .set(
-            {
-              state: "CONNECTED",
-              provider: "GARMIN",
-              authVersion: "OAUTH2",
-              garminUserId,
-              permissions,
-              connectedAt: FieldValue.serverTimestamp(),
-              lastSyncAt: null,
-              errorMessage: FieldValue.delete(),
-            },
-            { merge: true }
-          );
-
-        // Best-effort 90-Tage-Backfill nach erfolgreicher OAuth-2.0-Kopplung anstoßen
-        try {
-          await executeGarminBackfill(uid, 90, { key: clientId, secret: clientSecret });
-        } catch (backfillErr: any) {
-          console.warn(
-            "Automatischer Garmin-Backfill nach OAuth2-Login fehlgeschlagen:",
-            backfillErr.message
-          );
+        if (isSafeOAuthStateId(expectedState)) {
+          try {
+            const stateDocRef = db
+              .collection(GARMIN_OAUTH_STATES_COLLECTION)
+              .doc(expectedState);
+            if (typeof stateDocRef?.set === "function") {
+              await stateDocRef.set(
+                {
+                  completed: true,
+                  completedAtMs: Date.now(),
+                  codeVerifier: FieldValue.delete(),
+                },
+                { merge: true }
+              );
+            }
+          } catch (_) {
+            // Best-effort Bereinigung; Verbindung ist bereits in Firestore gespeichert
+          }
         }
 
         return {
@@ -614,5 +700,168 @@ export const garminDisconnect = onCall(
     );
 
     return { success: true };
+  }
+);
+
+/**
+ * Kern-Handler für den vollautomatischen serverseitigen Garmin-OAuth-2.0-HTTP-Callback.
+ *
+ * Was: Liest `code`, `state` und ggf. `error` aus dem Query-String von
+ * `https://orbit-app-mvp.web.app/callback/garmin`, löst `uid` + `codeVerifier`
+ * ausschließlich serverseitig aus `garminOAuthStates/{state}` auf (kein Browser-RAM,
+ * kein Client-Auth, kein Reload-Verlust!), tauscht die Tokens bei Garmin ein,
+ * speichert die Verbindung in Firestore und leitet den Browser mit `HTTP 302`
+ * direkt zurück auf `https://orbit-app-mvp.web.app/app/#/settings/garmin?garmin=...`.
+ * Warum: Eliminiert „Keine offene Garmin-Anmeldesitzung gefunden“ nach Same-Tab-Reloads
+ * sowie manuelles Code-Kopieren dauerhaft.
+ */
+export async function handleGarminOAuthHttpCallbackRequest(
+  req: { query?: Record<string, unknown> },
+  res: {
+    setHeader?: (name: string, value: string) => void;
+    redirect: (status: number, url: string) => void;
+  }
+): Promise<void> {
+  res.setHeader?.("Cache-Control", "no-store, no-cache, must-revalidate");
+
+  const query = req.query || {};
+  const rawCode = typeof query.code === "string" ? query.code.trim() : "";
+  const rawState = typeof query.state === "string" ? query.state.trim() : "";
+  const rawError = typeof query.error === "string" ? query.error.trim() : "";
+  const rawDenied = typeof query.denied === "string" ? query.denied.trim() : "";
+
+  const db = admin.firestore();
+  const stateRef = isSafeOAuthStateId(rawState)
+    ? db.collection(GARMIN_OAUTH_STATES_COLLECTION).doc(rawState)
+    : null;
+
+  // 1. Nutzerabbruch oder expliziter Garmin-Fehler
+  if (rawError.length > 0 || rawDenied.length > 0 || !isValidGarminVerifier(rawCode)) {
+    if (stateRef) {
+      try {
+        const snap = await stateRef.get();
+        const stateUid = snap.exists ? snap.data()?.uid : null;
+        await stateRef.delete().catch(() => undefined);
+        if (typeof stateUid === "string" && stateUid.length > 0) {
+          await updateNonConnectedGarminStatus(db, stateUid, {
+            state: "DISCONNECTED",
+            errorMessage: "Garmin-Autorisierung wurde im Browser abgebrochen.",
+            cancelledAt: FieldValue.serverTimestamp(),
+          });
+        }
+      } catch (_) {
+        // Best-effort Bereinigung; Nutzer wird dennoch sauber in die App geleitet.
+      }
+    }
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=cancelled`);
+    return;
+  }
+
+  // 2. Serverseitige PKCE-Sitzung anhand des kryptographischen `state` nachschlagen
+  if (!stateRef) {
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=error&reason=invalid_state`);
+    return;
+  }
+
+  const stateSnap = await stateRef.get();
+  if (!stateSnap.exists) {
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=error&reason=session_not_found`);
+    return;
+  }
+
+  const stateData = stateSnap.data() || {};
+
+  // Idempotenz: Falls Browser-Reload/Prefetch denselben Callback erneut lädt, direkt als verbunden quittieren
+  if (stateData.completed === true) {
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=connected`);
+    return;
+  }
+
+  const uid = typeof stateData.uid === "string" ? stateData.uid : "";
+  const codeVerifier = typeof stateData.codeVerifier === "string" ? stateData.codeVerifier : "";
+  const expectedState = typeof stateData.state === "string" ? stateData.state : "";
+  const expiresAtMs = typeof stateData.expiresAtMs === "number" ? stateData.expiresAtMs : 0;
+  const redirectUri =
+    typeof stateData.redirectUri === "string" && stateData.redirectUri.length > 0
+      ? stateData.redirectUri
+      : GARMIN_CALLBACK_URL;
+
+  if (!uid || !codeVerifier || !verifyGarminOAuth2State(expectedState, rawState)) {
+    await stateRef.delete().catch(() => undefined);
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=error&reason=invalid_state`);
+    return;
+  }
+
+  if (expiresAtMs > 0 && Date.now() > expiresAtMs) {
+    await stateRef.delete().catch(() => undefined);
+    await updateNonConnectedGarminStatus(db, uid, {
+      state: "ERROR",
+      errorMessage:
+        "Die Garmin-Anmeldesitzung ist abgelaufen (10 Min.). Bitte starte die Verbindung erneut.",
+    }).catch(() => undefined);
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=error&reason=session_expired`);
+    return;
+  }
+
+  const clientId = garminConsumerKey.value();
+  const clientSecret = garminConsumerSecret.value();
+  if (!clientId || !clientSecret) {
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=error&reason=config_missing`);
+    return;
+  }
+
+  try {
+    await completeGarminOAuth2ForUser({
+      db,
+      uid,
+      code: rawCode,
+      codeVerifier,
+      redirectUri,
+      clientId,
+      clientSecret,
+    });
+
+    // `codeVerifier` sofort vernichten, aber `completed: true` kurz behalten für idempotente Reloads
+    await stateRef
+      .set(
+        {
+          completed: true,
+          completedAtMs: Date.now(),
+          codeVerifier: FieldValue.delete(),
+        },
+        { merge: true }
+      )
+      .catch(() => undefined);
+
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=connected`);
+  } catch (error: any) {
+    console.error("Garmin OAuth2 HTTP Callback Error:", error.response?.data || error.message);
+    await stateRef.delete().catch(() => undefined);
+    await updateNonConnectedGarminStatus(db, uid, {
+      state: "ERROR",
+      errorMessage:
+        "Garmin-Autorisierungscode konnte nicht eingelöst werden. Bitte starte die Verbindung erneut.",
+    }).catch(() => undefined);
+    res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=error&reason=exchange_failed`);
+  }
+}
+
+/**
+ * 2nd-Gen HTTP Cloud Function (`europe-west3`), die per Firebase-Hosting-Rewrite
+ * auf `https://orbit-app-mvp.web.app/callback/garmin` gebunden ist.
+ */
+export const garminOAuthHttpCallback = onRequest(
+  {
+    region: "europe-west3",
+    secrets: [garminConsumerKey, garminConsumerSecret],
+  },
+  async (req, res) => {
+    await handleGarminOAuthHttpCallbackRequest(
+      req as unknown as { query?: Record<string, unknown> },
+      res as unknown as {
+        setHeader?: (name: string, value: string) => void;
+        redirect: (status: number, url: string) => void;
+      }
+    );
   }
 );
