@@ -1075,31 +1075,7 @@ export async function parseActivityAndSave(
   );
 
   // 2b. Kompakte GPX-Vorschau (max. 48 Punkte) für COROS-artige Kachel-Vorschauen extrahieren
-  const validGps: { lat: number; lng: number }[] = [];
-  const latArr = parsed.streams.positionLat || [];
-  const lngArr = parsed.streams.positionLng || [];
-  const gpsLen = Math.min(latArr.length, lngArr.length);
-  for (let i = 0; i < gpsLen; i++) {
-    const la = latArr[i];
-    const ln = lngArr[i];
-    if (typeof la === "number" && typeof ln === "number" && Number.isFinite(la) && Number.isFinite(ln)) {
-      validGps.push({ lat: Number(la.toFixed(5)), lng: Number(ln.toFixed(5)) });
-    }
-  }
-  let gpxPreviewPoints: { lat: number; lng: number }[] | undefined;
-  if (validGps.length >= 2) {
-    const maxPreview = 48;
-    if (validGps.length <= maxPreview) {
-      gpxPreviewPoints = validGps;
-    } else {
-      gpxPreviewPoints = [];
-      const step = (validGps.length - 1) / (maxPreview - 1);
-      for (let i = 0; i < maxPreview; i++) {
-        const idx = Math.min(validGps.length - 1, Math.round(i * step));
-        gpxPreviewPoints.push(validGps[idx]);
-      }
-    }
-  }
+  const gpxPreviewPoints = buildGpxPreviewPoints(parsed.streams, 48);
 
   // 3. Aktivitäts-Dokument in Firestore anlegen/aktualisieren
   const activityData: Record<string, any> = {
@@ -1229,4 +1205,56 @@ function haversineDistanceM(lat1: number, lon1: number, lat2: number, lon2: numb
     Math.sin(dLon / 2) * Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
+}
+
+/**
+ * Extrahiert eine kompakte, gleichmäßig abgetastete GPS-Vorschau (Standard: max. 48 Punkte)
+ * aus den geparsten 1-Hz-Positionsstreams für Kachel- und Chat-Vorschauen.
+ *
+ * Was: Filtert gültige Koordinatenpaare (`positionLat` / `positionLng`) und reduziert sie
+ * gleichmäßig auf höchstens `maxPreview` Punkte (auf 5 Nachkommastellen gerundet).
+ * Warum: Einheitliche Quelle für Erst-Import (`parseActivityAndSave`) und idempotentes
+ * `.fit`-Reprocessing (`reprocessFitStreamsForUser`).
+ *
+ * @param streams Geparste 1-Hz-Telemetrie-Streams
+ * @param maxPreview Maximale Anzahl Vorschau-Punkte (Standard: 48)
+ * @returns Array aus `{ lat, lng }` oder `undefined`, falls weniger als 2 valide Punkte vorliegen
+ */
+export function buildGpxPreviewPoints(
+  streams: ActivityStreams,
+  maxPreview = 48
+): { lat: number; lng: number }[] | undefined {
+  const validGps: { lat: number; lng: number }[] = [];
+  const latArr = streams.positionLat || [];
+  const lngArr = streams.positionLng || [];
+  const gpsLen = Math.min(latArr.length, lngArr.length);
+
+  for (let i = 0; i < gpsLen; i++) {
+    const la = latArr[i];
+    const ln = lngArr[i];
+    if (
+      typeof la === "number" &&
+      typeof ln === "number" &&
+      Number.isFinite(la) &&
+      Number.isFinite(ln)
+    ) {
+      validGps.push({ lat: Number(la.toFixed(5)), lng: Number(ln.toFixed(5)) });
+    }
+  }
+
+  if (validGps.length < 2) {
+    return undefined;
+  }
+
+  if (validGps.length <= maxPreview) {
+    return validGps;
+  }
+
+  const preview: { lat: number; lng: number }[] = [];
+  const step = (validGps.length - 1) / (maxPreview - 1);
+  for (let i = 0; i < maxPreview; i++) {
+    const idx = Math.min(validGps.length - 1, Math.round(i * step));
+    preview.push(validGps[idx]);
+  }
+  return preview;
 }

@@ -55,6 +55,7 @@ export {
   requestGarminBackfill,
   requestGarminHistorySync,
   syncGarminActivitiesNow,
+  reprocessGarminFitStreams,
 } from "./import/garmin";
 
 // 5. Calendar Planning Trigger

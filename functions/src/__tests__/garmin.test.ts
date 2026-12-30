@@ -15,7 +15,10 @@ import {
   resolveGarminWebhookItems,
   extractGarminStreamsAndLaps,
   handleGarminActivity,
+  stripUndefinedDeep,
 } from "../import/garmin/webhook";
+import { reprocessFitStreamsForUser } from "../import/garmin/reprocess";
+import * as activityParser from "../import/activityParser";
 import {
   buildBackfillChunks,
   executeGarminBackfill,
@@ -1257,6 +1260,338 @@ describe("Garmin Webhook, 3x30d Backfill Chunking, Ping/Push & ActivityDetails S
       expect(loggedArgs).toContain("401");
       expect(loggedArgs).not.toContain("oa2_client_secret_trimmed");
       errorSpy.mockRestore();
+    });
+  });
+
+  describe("9. V2.0.6 .fit-Stream-Schutz, undefined-Sanitization & idempotentes Reprocessing", () => {
+    /** Rekursive Prüf-Hilfe: garantiert, dass ein Firestore-Payload nirgends `undefined` enthält. */
+    function assertNoUndefinedDeep(obj: unknown, path = "root"): void {
+      if (obj === undefined) {
+        throw new Error(`Unerlaubtes undefined gefunden unter ${path}`);
+      }
+      if (obj === null || typeof obj !== "object") return;
+      if (Array.isArray(obj)) {
+        obj.forEach((item, idx) => assertNoUndefinedDeep(item, `${path}[${idx}]`));
+        return;
+      }
+      const proto = Object.getPrototypeOf(obj);
+      if (proto !== Object.prototype && proto !== null) return;
+      for (const [key, val] of Object.entries(obj)) {
+        if (val === undefined) {
+          throw new Error(`Unerlaubtes undefined gefunden unter ${path}.${key}`);
+        }
+        assertNoUndefinedDeep(val, `${path}.${key}`);
+      }
+    }
+
+    it("schützt bereits aus .fit erzeugte streams.json.gz, gpxPreviewPoints und Laps vor activityDetails-Überschreibung", async () => {
+      const savedPaths: string[] = [];
+      let writtenActivityDoc: Record<string, any> | null = null;
+
+      const existingFitDoc = {
+        athleteId: "orbit_u1",
+        rawFilePath: "users/orbit_u1/rawActivities/garmin_25546307722.fit",
+        streamsPath: "users/orbit_u1/streams/garmin_25546307722.json.gz",
+        gpxPreviewPoints: [
+          { lat: 50.1109, lng: 8.6821 },
+          { lat: 50.1119, lng: 8.6835 },
+        ],
+        laps: [{ index: 1, startTimeUtcSec: 1735490000, durationSec: 300, distanceM: 1000, avgHr: 152 }],
+      };
+
+      jest.spyOn(admin, "storage").mockReturnValue({
+        bucket: jest.fn(() => ({
+          file: jest.fn((filePath: string) => ({
+            save: jest.fn(async () => {
+              savedPaths.push(filePath);
+            }),
+          })),
+        })),
+      } as any);
+
+      jest.spyOn(admin, "firestore").mockReturnValue({
+        collection: jest.fn((colName: string) => {
+          if (colName === "garminUsers") {
+            return {
+              doc: jest.fn(() => ({
+                get: jest.fn().mockResolvedValue({
+                  exists: true,
+                  data: () => ({ uid: "orbit_u1" }),
+                }),
+              })),
+            };
+          }
+          if (colName === "activities") {
+            return {
+              where: jest.fn().mockReturnThis(),
+              limit: jest.fn().mockReturnThis(),
+              get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+              doc: jest.fn(() => ({
+                id: "garmin_25546307722",
+                get: jest.fn().mockResolvedValue({
+                  exists: true,
+                  data: () => existingFitDoc,
+                }),
+                set: jest.fn(async (docData: Record<string, any>) => {
+                  writtenActivityDoc = docData;
+                }),
+              })),
+            };
+          }
+          return {
+            doc: jest.fn(() => ({
+              get: jest.fn().mockResolvedValue({ exists: false, data: () => ({}) }),
+              collection: jest.fn(() => ({
+                doc: jest.fn(() => ({
+                  set: jest.fn().mockResolvedValue(undefined),
+                })),
+              })),
+            })),
+          };
+        }),
+      } as any);
+
+      await handleGarminActivity({
+        userId: "garmin_u1",
+        activityId: 25546307722,
+        summary: {
+          activityId: 25546307722,
+          activityType: "RUNNING",
+          activityName: "Tempodauerlauf",
+          startTimeInSeconds: 1735490000,
+          durationInSeconds: 3600,
+          distanceInMeters: 12000,
+        },
+        samples: [
+          { startTimeInSeconds: 1735490000, heartRate: 148 },
+          { startTimeInSeconds: 1735490005, heartRate: 155 },
+        ],
+        laps: [
+          { startTimeInSeconds: 1735490000, durationInSeconds: 600, distanceInMeters: 2000 },
+        ],
+      });
+
+      // streams/{id}.json.gz darf NICHT überschrieben worden sein — nur Roh-JSON-Archiv erlaubt
+      expect(savedPaths.some((p) => p.includes("/streams/"))).toBe(false);
+      expect(savedPaths).toContain("users/orbit_u1/rawActivities/garmin_25546307722.json");
+
+      // Firestore-Merge darf weder streamsPath, rawFilePath, gpxPreviewPoints noch .fit-Laps überschreiben
+      expect(writtenActivityDoc).not.toBeNull();
+      expect(writtenActivityDoc!.streamsPath).toBeUndefined();
+      expect(writtenActivityDoc!.rawFilePath).toBeUndefined();
+      expect(writtenActivityDoc!.gpxPreviewPoints).toBeUndefined();
+      expect(writtenActivityDoc!.laps).toBeUndefined();
+      assertNoUndefinedDeep(writtenActivityDoc);
+    });
+
+    it("bereinigt laps ohne avgHr/avgPowerW (undefined) fehlerfrei vor dem Firestore-Write", async () => {
+      let writtenActivityDoc: Record<string, any> | null = null;
+
+      jest.spyOn(admin, "storage").mockReturnValue({
+        bucket: jest.fn(() => ({
+          file: jest.fn(() => ({
+            save: jest.fn().mockResolvedValue(undefined),
+          })),
+        })),
+      } as any);
+
+      jest.spyOn(admin, "firestore").mockReturnValue({
+        collection: jest.fn((colName: string) => {
+          if (colName === "garminUsers") {
+            return {
+              doc: jest.fn(() => ({
+                get: jest.fn().mockResolvedValue({
+                  exists: true,
+                  data: () => ({ uid: "orbit_u2" }),
+                }),
+              })),
+            };
+          }
+          if (colName === "activities") {
+            return {
+              where: jest.fn().mockReturnThis(),
+              limit: jest.fn().mockReturnThis(),
+              get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+              doc: jest.fn(() => ({
+                id: "garmin_no_hr_laps",
+                get: jest.fn().mockResolvedValue({ exists: false, data: () => undefined }),
+                set: jest.fn(async (docData: Record<string, any>) => {
+                  writtenActivityDoc = docData;
+                }),
+              })),
+            };
+          }
+          return {
+            doc: jest.fn(() => ({
+              get: jest.fn().mockResolvedValue({ exists: false, data: () => ({}) }),
+              collection: jest.fn(() => ({
+                doc: jest.fn(() => ({
+                  set: jest.fn().mockResolvedValue(undefined),
+                })),
+              })),
+            })),
+          };
+        }),
+      } as any);
+
+      await handleGarminActivity({
+        userId: "garmin_u2",
+        activityId: "no_hr_laps",
+        summary: {
+          activityId: "no_hr_laps",
+          activityType: "RUNNING",
+          startTimeInSeconds: 1735491000,
+          durationInSeconds: 1800,
+          distanceInMeters: 5000,
+        },
+        laps: [
+          // Typischer Garmin-Lap ohne Puls-, Power- oder Kadenzsensor
+          {
+            startTimeInSeconds: 1735491000,
+            durationInSeconds: 900,
+            distanceInMeters: 2500,
+          },
+        ],
+      });
+
+      expect(writtenActivityDoc).not.toBeNull();
+      expect(writtenActivityDoc!.laps).toHaveLength(1);
+      expect(Object.prototype.hasOwnProperty.call(writtenActivityDoc!.laps[0], "avgHr")).toBe(false);
+      expect(Object.prototype.hasOwnProperty.call(writtenActivityDoc!.laps[0], "avgPowerW")).toBe(false);
+      assertNoUndefinedDeep(writtenActivityDoc);
+
+      // Direkt-Check von stripUndefinedDeep auf verschachtelte Objekte + Arrays
+      const stripped = stripUndefinedDeep({
+        keep: 42,
+        drop: undefined,
+        nested: [{ a: 1, b: undefined }, undefined],
+      });
+      expect(stripped).toEqual({ keep: 42, nested: [{ a: 1 }] });
+    });
+
+    it("stellt überschriebene .fit-Streams und gpxPreviewPoints idempotent wieder her ohne Duplikate oder Lap-Verlust", async () => {
+      const savedStreams: Record<string, Buffer> = {};
+      const mergedUpdates: Array<{ id: string; data: Record<string, any>; options: any }> = [];
+
+      const existingLaps = [
+        { index: 1, startTimeUtcSec: 1735490000, durationSec: 300, distanceM: 1000, avgHr: 150 },
+      ];
+
+      // Simuliere eine Aktivität, deren rawFilePath früher auf .json überschrieben wurde,
+      // während die echte .fit-Datei weiterhin im Storage unter rawActivities/garmin_777.fit liegt
+      jest.spyOn(admin, "firestore").mockReturnValue({
+        collection: jest.fn((colName: string) => {
+          if (colName === "activities") {
+            return {
+              doc: jest.fn((docId: string) => ({
+                id: docId,
+                get: jest.fn().mockResolvedValue({
+                  exists: docId === "garmin_777",
+                  id: docId,
+                  data: () => ({
+                    athleteId: "orbit_u1",
+                    rawFilePath: "users/orbit_u1/rawActivities/garmin_777.json",
+                    laps: existingLaps,
+                  }),
+                }),
+                set: jest.fn(async (data: Record<string, any>, options: any) => {
+                  mergedUpdates.push({ id: docId, data, options });
+                }),
+              })),
+            };
+          }
+          return {};
+        }),
+      } as any);
+
+      jest.spyOn(admin, "storage").mockReturnValue({
+        bucket: jest.fn(() => ({
+          file: jest.fn((filePath: string) => ({
+            exists: jest.fn(async () => [
+              filePath === "users/orbit_u1/rawActivities/garmin_777.fit",
+            ]),
+            download: jest.fn(async () => [Buffer.from("MOCK_FIT_BINARY")]),
+            save: jest.fn(async (buf: Buffer) => {
+              savedStreams[filePath] = buf;
+            }),
+          })),
+        })),
+      } as any);
+
+      const parseSpy = jest.spyOn(activityParser, "parseActivityBuffer").mockResolvedValue({
+        sport: "RUN",
+        title: "Tempolauf",
+        startTimeUtcSec: 1735490000,
+        utcOffsetMinutes: 60,
+        localDate: "2026-12-29",
+        durationSec: 1800,
+        movingTimeSec: 1800,
+        elapsedTimeSec: 1800,
+        distanceM: 6000,
+        summary: { avgHr: 154 },
+        dataQuality: {
+          hasHeartRate: true,
+          hasPower: false,
+          hasGps: true,
+          hrGapPercent: 0,
+          movingTimeSec: 1800,
+          elapsedTimeSec: 1800,
+          metricSources: {},
+          warnings: [],
+        } as any,
+        laps: [
+          { index: 1, startTimeUtcSec: 1735490000, durationSec: 999, distanceM: 9999 },
+        ],
+        streams: {
+          version: 1,
+          sampleRateSec: 1,
+          length: 3,
+          time: [0, 1, 2],
+          heartRate: [148, 152, 156],
+          power: [null, null, null],
+          cadence: [176, 178, 180],
+          speed: [3.3, 3.4, 3.5],
+          altitude: [110, 111, 112],
+          positionLat: [50.1109, 50.1112, 50.1115],
+          positionLng: [8.6821, 8.6825, 8.6829],
+          temperature: [null, null, null],
+          coreTemperature: [null, null, null],
+          leftRightBalance: [null, null, null],
+          stanceTime: [null, null, null],
+          verticalOscillation: [null, null, null],
+          stepLength: [null, null, null],
+        },
+      });
+
+      const res = await reprocessFitStreamsForUser("orbit_u1", {
+        activityIds: ["garmin_777"],
+      });
+
+      expect(res.processed).toBe(1);
+      expect(res.restoredStreams).toBe(1);
+      expect(res.restoredGps).toBe(1);
+      expect(res.skipped).toBe(0);
+      expect(res.errors).toBe(0);
+      expect(res.restoredActivityIds).toEqual(["garmin_777"]);
+
+      // Stream wurde als gültiges GZIP in users/orbit_u1/streams/garmin_777.json.gz geschrieben
+      const restoredGz = savedStreams["users/orbit_u1/streams/garmin_777.json.gz"];
+      expect(restoredGz).toBeDefined();
+      const restoredJson = JSON.parse(zlib.gunzipSync(restoredGz).toString("utf-8"));
+      expect(restoredJson.heartRate).toEqual([148, 152, 156]);
+      expect(restoredJson.positionLat).toEqual([50.1109, 50.1112, 50.1115]);
+
+      // Genau 1 Merge-Update auf das bestehende Dokument (0 Duplikate, bestehende Laps bleiben unberührt!)
+      expect(mergedUpdates).toHaveLength(1);
+      expect(mergedUpdates[0].id).toBe("garmin_777");
+      expect(mergedUpdates[0].options).toEqual({ merge: true });
+      expect(mergedUpdates[0].data.streamsPath).toBe("users/orbit_u1/streams/garmin_777.json.gz");
+      expect(mergedUpdates[0].data.rawFilePath).toBe("users/orbit_u1/rawActivities/garmin_777.fit");
+      expect(mergedUpdates[0].data.gpxPreviewPoints).toHaveLength(3);
+      expect(mergedUpdates[0].data.laps).toBeUndefined();
+      assertNoUndefinedDeep(mergedUpdates[0].data);
+
+      parseSpy.mockRestore();
     });
   });
 });

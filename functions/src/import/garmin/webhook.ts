@@ -626,22 +626,39 @@ export function extractGarminStreamsAndLaps(
   }
 
   const rawLaps = Array.isArray(act?.laps) ? act.laps : [];
-  const laps: ActivityLap[] = rawLaps.map((lap: any, idx: number) => ({
-    index: idx + 1,
-    startTimeUtcSec: typeof lap.startTimeInSeconds === "number" ? lap.startTimeInSeconds : baseStartSec,
-    durationSec: Math.round(lap.durationInSeconds ?? lap.totalTimerTimeInSeconds ?? 0),
-    distanceM: Math.round(lap.distanceInMeters ?? lap.totalDistanceInMeters ?? 0),
-    avgHr: lap.averageHeartRateInBeatsPerMinute ?? lap.avgHr,
-    maxHr: lap.maxHeartRateInBeatsPerMinute ?? lap.maxHr,
-    avgPowerW: lap.averagePowerInWatts ?? lap.avgPowerW,
-    maxPowerW: lap.maxPowerInWatts ?? lap.maxPowerW,
-    avgCadence:
+  const laps: ActivityLap[] = rawLaps.map((lap: any, idx: number) => {
+    const avgHr = lap.averageHeartRateInBeatsPerMinute ?? lap.avgHr;
+    const maxHr = lap.maxHeartRateInBeatsPerMinute ?? lap.maxHr;
+    const avgPowerW = lap.averagePowerInWatts ?? lap.avgPowerW;
+    const maxPowerW = lap.maxPowerInWatts ?? lap.maxPowerW;
+    const avgCadence =
       lap.averageBikeCadenceInRoundsPerMinute ??
       lap.averageRunCadenceInStepsPerMinute ??
-      lap.avgCadence,
-    avgSpeedMps: lap.averageSpeedInMetersPerSecond ?? lap.avgSpeedMps,
-    elevationGainM: lap.totalElevationGainInMeters ?? lap.elevationGainM,
-  }));
+      lap.avgCadence;
+    const avgSpeedMps = lap.averageSpeedInMetersPerSecond ?? lap.avgSpeedMps;
+    const elevationGainM = lap.totalElevationGainInMeters ?? lap.elevationGainM;
+
+    const cleanLap: ActivityLap = {
+      index: idx + 1,
+      startTimeUtcSec:
+        typeof lap.startTimeInSeconds === "number" ? lap.startTimeInSeconds : baseStartSec,
+      durationSec: Math.round(lap.durationInSeconds ?? lap.totalTimerTimeInSeconds ?? 0),
+      distanceM: Math.round(lap.distanceInMeters ?? lap.totalDistanceInMeters ?? 0),
+    };
+
+    // Nur definierte, endliche Sensorwerte übernehmen (verhindert Firestore undefined-Fehler)
+    if (typeof avgHr === "number" && Number.isFinite(avgHr)) cleanLap.avgHr = avgHr;
+    if (typeof maxHr === "number" && Number.isFinite(maxHr)) cleanLap.maxHr = maxHr;
+    if (typeof avgPowerW === "number" && Number.isFinite(avgPowerW)) cleanLap.avgPowerW = avgPowerW;
+    if (typeof maxPowerW === "number" && Number.isFinite(maxPowerW)) cleanLap.maxPowerW = maxPowerW;
+    if (typeof avgCadence === "number" && Number.isFinite(avgCadence)) cleanLap.avgCadence = avgCadence;
+    if (typeof avgSpeedMps === "number" && Number.isFinite(avgSpeedMps)) cleanLap.avgSpeedMps = avgSpeedMps;
+    if (typeof elevationGainM === "number" && Number.isFinite(elevationGainM)) {
+      cleanLap.elevationGainM = elevationGainM;
+    }
+
+    return cleanLap;
+  });
 
   return {
     streams,
@@ -655,6 +672,47 @@ export function extractGarminStreamsAndLaps(
       elevationGainM: elevationGain > 0 ? Math.round(elevationGain) : undefined,
     },
   };
+}
+
+/**
+ * Entfernt rekursiv alle `undefined`-Properties aus Plain-Objects und Arrays vor
+ * Firestore-Schreibzugriffen.
+ *
+ * Was: Bereinigt verschachtelte Payloads (z. B. `laps[]` ohne Puls/Leistung),
+ * ohne spezielle Firestore-Objekte (`Timestamp`, `FieldValue`, `Date`, `Buffer`)
+ * zu beschädigen.
+ * Warum: Firestore lehnt Schreibzugriffe mit explizitem `undefined` hart ab
+ * (`Cannot use "undefined" as a Firestore value`), was sonst den gesamten
+ * `processGarminWebhook`-Trigger abbrechen lässt.
+ *
+ * @param value Beliebiger zu bereinigender Wert
+ * @returns Bereinigter Wert ohne `undefined`-Felder
+ */
+export function stripUndefinedDeep<T>(value: T): T {
+  if (value === null || value === undefined || typeof value !== "object") {
+    return value;
+  }
+
+  // Arrays rekursiv bereinigen und nackte undefined-Einträge entfernen
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+
+  // Spezielle Instanzen (Firestore Timestamp, FieldValue, Date, Buffer etc.) unverändert belassen
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    return value;
+  }
+
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (entry !== undefined) {
+      out[key] = stripUndefinedDeep(entry);
+    }
+  }
+  return out as T;
 }
 
 /**
@@ -1270,6 +1328,27 @@ export async function handleGarminActivity(act: any) {
 
   const activeCoachId = await getActiveCoachIdForActivities(uid);
 
+  // Vor jedem Stream- oder Firestore-Write prüfen, ob bereits eine hochauflösende .fit-Datei
+  // (via `handleGarminActivityFile`) für diese Aktivität verarbeitet wurde.
+  // Hintergrund: `activityDetails`-Webhooks treffen oft Millisekunden nach `.fit` ein und dürfen
+  // niemals die vollständigen .fit-1-Hz-Streams, `gpxPreviewPoints`, `rawFilePath` oder `.fit`-Laps überschreiben.
+  let existingData: Record<string, any> | undefined;
+  if (typeof activityDocRef.get === "function") {
+    try {
+      const existingSnap = await activityDocRef.get();
+      if (existingSnap?.exists) {
+        existingData = existingSnap.data();
+      }
+    } catch (_) {
+      // Fallback für vereinfachte Test-Mocks
+    }
+  }
+  const existingRaw = existingData?.rawFilePath;
+  const preserveFitData =
+    typeof existingRaw === "string" && existingRaw.toLowerCase().endsWith(".fit");
+  const existingLaps = existingData?.laps;
+  const hasExistingLaps = Array.isArray(existingLaps) && existingLaps.length > 0;
+
   const activityData: Record<string, any> = {
     athleteId: uid,
     coachId: activeCoachId,
@@ -1292,13 +1371,15 @@ export async function handleGarminActivity(act: any) {
     activityData.subSport = subSport;
   }
 
-  if (laps.length > 0) {
+  // Laps nur schreiben, wenn noch keine .fit-Laps vorhanden sind
+  if (laps.length > 0 && !(preserveFitData && hasExistingLaps)) {
     activityData.laps = laps;
   }
 
-  // Wenn Sekunden-Streams (samples) aus activityDetails vorliegen, als .json.gz in Storage speichern
+  // Sekunden-Streams (samples) aus activityDetails nur dann in Storage schreiben,
+  // wenn KEINE priorisierte .fit-Datei vorliegt (Schutz vor Stream-/GPS-Überschreibung)
   const bucket = admin.storage().bucket();
-  if (streams && streams.length > 0) {
+  if (!preserveFitData && streams && streams.length > 0) {
     const streamJson = JSON.stringify(streams);
     const streamGz = zlib.gzipSync(Buffer.from(streamJson, "utf-8"));
     const streamsPath = `users/${uid}/streams/${targetActivityId}.json.gz`;
@@ -1312,7 +1393,7 @@ export async function handleGarminActivity(act: any) {
     activityData.streamsPath = streamsPath;
   }
 
-  // Unveränderte Original-Daten archivieren (ohne bereits gespeicherte .fit-Datei zu überschreiben)
+  // Unveränderte Original-Daten archivieren (separater .json-Pfad, .fit bleibt unberührt)
   const rawPayloadJson = JSON.stringify(act);
   const rawFilePath = `users/${uid}/rawActivities/${targetActivityId}.json`;
   const rawFile = bucket.file(rawFilePath);
@@ -1326,25 +1407,15 @@ export async function handleGarminActivity(act: any) {
     },
   });
 
-  // Falls zuvor bereits ein binäres .fit durch `handleGarminActivityFile` hinterlegt wurde, rawFilePath bewahren
-  let preserveFitPath = false;
-  if (typeof activityDocRef.get === "function") {
-    try {
-      const existingSnap = await activityDocRef.get();
-      const existingRaw = existingSnap?.exists ? existingSnap.data()?.rawFilePath : null;
-      if (typeof existingRaw === "string" && existingRaw.endsWith(".fit")) {
-        preserveFitPath = true;
-      }
-    } catch (_) {
-      // Fallback für vereinfachte Test-Mocks
-    }
-  }
-  if (!preserveFitPath) {
+  if (!preserveFitData) {
     activityData.rawFilePath = rawFilePath;
   }
 
+  // Rekursiv alle `undefined`-Werte strippen (verhindert Firestore-Absturz z. B. bei laps[].avgHr)
+  const sanitizedActivityData = stripUndefinedDeep(activityData);
+
   // Kanonische Ablage ausschließlich in der Top-Level-Collection `activities/{id}` (kein Doppel-Spiegel)
-  await activityDocRef.set(activityData, { merge: true });
+  await activityDocRef.set(sanitizedActivityData, { merge: true });
 
   // Falls Backfill aktiv ist, Zähler hochzählen
   await db.collection("users").doc(uid).collection("integrationStatus").doc("garmin").set({
