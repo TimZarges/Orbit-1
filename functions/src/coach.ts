@@ -1301,16 +1301,30 @@ export const respondToCoachLinkRequest = onCall(async (request) => {
 });
 
 /**
- * Konfiguriert die CORS-Policy (GET, HEAD, PUT, POST, OPTIONS) auf dem
- * ORBIT Firebase Cloud Storage Bucket (`orbit-app-mvp.firebasestorage.app`),
- * sodass Flutter Web (Safari, Chrome) `.FIT`-Dateien ohne CORS-Blockade
- * hoch- und herunterladen kann.
+ * Explizite Origin-Whitelist für Firebase Cloud Storage CORS (`orbit-app-mvp.firebasestorage.app`).
+ * Keine Wildcard `*`! Die lokalen Dev-Origins (`127.0.0.1:5055`, `localhost:5055`) sind
+ * temporär für die lokale Testphase aktiv — TODO(REMOVE_BEFORE_PROD_GATE): vor März 2027 entfernen.
+ */
+export const STORAGE_CORS_ALLOWED_ORIGINS: string[] = [
+  "https://orbit-app-mvp.web.app",
+  "https://orbit-app-mvp.firebaseapp.com",
+  "https://app.orbit.training",
+  // TODO(REMOVE_BEFORE_PROD_GATE): Lokale Dev-Origins vor dem Production-Gate (März 2027) entfernen
+  "http://127.0.0.1:5055",
+  "http://localhost:5055",
+];
+
+/**
+ * Konfiguriert die CORS-Policy (GET, HEAD, OPTIONS) auf dem
+ * ORBIT Firebase Cloud Storage Bucket (`orbit-app-mvp.firebasestorage.app`)
+ * mit strikter Origin-Whitelist (keine Wildcard `*`), sodass Flutter Web (Safari, Chrome)
+ * 1-Hz-Streams (`.json.gz`) und `.FIT`-Dateien ohne CORS-Blockade laden kann.
  *
  * Sicherheit (Block 1.3): Strikt ausschließlich für Administratoren (`isAdmin === true`)
  * freigegeben — reguläre Coaches oder Athleten dürfen keine Bucket-CORS-Regeln überschreiben.
  *
  * @param request - Erfordert einen authentifizierten Administrator (`isAdmin === true`).
- * @returns Statusobjekt mit dem konfigurierten Bucket-Namen.
+ * @returns Statusobjekt mit dem konfigurierten Bucket-Namen und den whitelisted Origins.
  */
 export const ensureStorageCors = onCall(async (request) => {
   const uid = request.auth?.uid;
@@ -1328,26 +1342,27 @@ export const ensureStorageCors = onCall(async (request) => {
     }
   }
 
-  // Feste, DSGVO- und Web-kompatible CORS-Policy gemäß cors.json anwenden
+  // Strikt whitelisted, DSGVO- und Safari-kompatible CORS-Policy gemäß config/storage-cors.json
   const bucket = admin.storage().bucket("orbit-app-mvp.firebasestorage.app");
   await bucket.setCorsConfiguration([
     {
-      origin: ["*"],
-      method: ["GET", "HEAD", "PUT", "POST", "OPTIONS"],
+      origin: STORAGE_CORS_ALLOWED_ORIGINS,
+      method: ["GET", "HEAD", "OPTIONS"],
       responseHeader: [
         "Content-Type",
-        "Authorization",
+        "Content-Encoding",
         "Content-Length",
-        "User-Agent",
-        "x-goog-resumable",
-        "X-Firebase-Storage-Version",
-        "X-Firebase-Storage-XSRF",
+        "Accept-Ranges",
       ],
       maxAgeSeconds: 3600,
     },
   ]);
 
-  return { success: true, bucket: bucket.name };
+  return {
+    success: true,
+    bucket: bucket.name,
+    origins: STORAGE_CORS_ALLOWED_ORIGINS,
+  };
 });
 
 /**
