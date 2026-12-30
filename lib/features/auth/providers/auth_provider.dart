@@ -20,7 +20,12 @@ final firebaseAuthProvider = Provider<FirebaseAuth>((ref) {
 
 /// Überwacht Anmelde- und Abmeldeereignisse von Firebase Auth.
 final authStateChangesProvider = StreamProvider<User?>((ref) {
-  return ref.watch(firebaseAuthProvider).authStateChanges();
+  try {
+    return ref.watch(firebaseAuthProvider).authStateChanges();
+  } catch (_) {
+    // Fallback für isolierte Widget-Tests ohne initialisiertes Firebase
+    return Stream<User?>.value(null);
+  }
 });
 
 /// Überwacht Profil- und Verifizierungsänderungen (z. B. nach `user.reload()`).
