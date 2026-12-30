@@ -656,7 +656,42 @@ class _WorkoutTemplateLibraryScreenState
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (durationMin > 0)
+                if (template.normalizedCode != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    key: Key('library_card_code_${template.id}'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: subtleBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppColors.cardBorderFor(isDark: isDark),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.insert_drive_file_outlined,
+                          size: 12,
+                          color: secondaryText,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          template.normalizedCode!,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: primaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (durationMin > 0) ...[
+                  const SizedBox(width: 6),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -673,6 +708,7 @@ class _WorkoutTemplateLibraryScreenState
                       ),
                     ),
                   ),
+                ],
                 IconButton(
                   key: Key('library_card_edit_${template.id}'),
                   icon: Icon(
@@ -890,7 +926,7 @@ class _WorkoutTemplateLibraryScreenState
       backgroundColor:
           isDark ? AppColors.darkElevatedSurface : AppColors.lightCardSurface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(
@@ -969,6 +1005,37 @@ class _WorkoutTemplateLibraryScreenState
                 ),
               ),
             ),
+            if (template.normalizedCode != null) ...[
+              const SizedBox(width: 8),
+              Container(
+                key: Key('library_detail_code_${template.id}'),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.insert_drive_file_outlined,
+                      size: 13,
+                      color: secondaryText,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      template.normalizedCode!,
+                      style: TextStyle(
+                        color: primaryText,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const Spacer(),
             if (durationMin > 0)
               Text(
