@@ -90,8 +90,13 @@ class WorkoutTemplate {
   String get displayTitleWithCode => displayTitle;
 
   /// Normalisiert das optionale Vorlagen-Kürzel kompakt ohne Leerzeichen
-  /// (z. B. `"R 01"` → `"R01"`, `"l 14"` → `"L14"`).
-  String? get normalizedCode => normalizeCode(code);
+  /// (z. B. `"R 01"` → `"R01"`, `"l 14"` → `"L14"`), inkl. Fallback-Ableitung
+  /// aus Dokument-ID (`pdf_r_01`) oder historischem Titel-Präfix.
+  String? get normalizedCode => resolveCode(
+        code: code,
+        id: id,
+        rawTitle: title,
+      );
 
   /// Normalisiert ein Kürzel (`"R 01"` → `"R01"`) oder gibt `null` zurück.
   static String? normalizeCode(String? rawCode) {
@@ -99,6 +104,45 @@ class WorkoutTemplate {
     if (trimmed.isEmpty) return null;
     final compact = trimmed.toUpperCase().replaceAll(RegExp(r'\s+'), '');
     return compact.isEmpty ? null : compact;
+  }
+
+  /// Ermittelt ein normalisiertes `L01`–`R41`-Kürzel robust aus explizitem `code`,
+  /// Katalog-Dokument-ID (`pdf_r_01`, `pdf_l_11`) oder historischem Titel-Präfix.
+  static String? resolveCode({
+    String? code,
+    String? id,
+    String? rawTitle,
+  }) {
+    final direct = normalizeCode(code);
+    if (direct != null) return direct;
+
+    // Fallback 1: Katalog-ID-Muster wie `pdf_r_01` oder `pdf_l_11`
+    if (id != null && id.trim().isNotEmpty) {
+      final idMatch = RegExp(
+        r'(?:^|_)([rl])_?(\d{1,2})(?:$|_)',
+        caseSensitive: false,
+      ).firstMatch(id.trim());
+      if (idMatch != null) {
+        final letter = idMatch.group(1)!.toUpperCase();
+        final numStr = idMatch.group(2)!.padLeft(2, '0');
+        return '$letter$numStr';
+      }
+    }
+
+    // Fallback 2: Historisches Präfix im gespeicherten Roh-Titel (`R 01 – ...`, `[L 11] ...`)
+    if (rawTitle != null && rawTitle.trim().isNotEmpty) {
+      final titleMatch = RegExp(
+        r'^\s*\[?([RL])\s?(\d{1,2})\]?(?=\s|[-–—:|·]|$)',
+        caseSensitive: false,
+      ).firstMatch(rawTitle);
+      if (titleMatch != null) {
+        final letter = titleMatch.group(1)!.toUpperCase();
+        final numStr = titleMatch.group(2)!.padLeft(2, '0');
+        return '$letter$numStr';
+      }
+    }
+
+    return null;
   }
 
   /// Erzeugt einen sauberen, eindeutigen Export-Dateinamen, in dem das

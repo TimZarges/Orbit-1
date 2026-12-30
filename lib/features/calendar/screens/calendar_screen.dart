@@ -29,6 +29,7 @@ import '../../workout_builder/models/workout_template.dart';
 import '../../workout_builder/providers/workout_templates_provider.dart';
 import '../../workout_builder/repositories/workout_template_repository.dart';
 import '../../workout_builder/screens/workout_template_library_screen.dart';
+import '../../workout_builder/widgets/orbit_workout_code_badge.dart';
 import '../../workout_builder/widgets/v2_schedule_workout_dialog.dart';
 import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../models/planned_workout.dart';
@@ -188,7 +189,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       languageCode: isEn ? 'en' : 'de',
       onCreateOverride: (planned) => ref
           .read(plannedWorkoutRepositoryProvider)
-          .create(planned.copyWith(templateCode: template.code)),
+          .create(planned.copyWith(templateCode: template.normalizedCode)),
     );
 
     if (result == null || !mounted) return;
@@ -1126,15 +1127,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
               ),
               const SizedBox(width: 5),
-              if (workout.templateCode != null &&
-                  workout.templateCode!.trim().isNotEmpty) ...[
-                Text(
-                  workout.templateCode!.trim(),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: accent,
-                  ),
+              if (workout.effectiveTemplateCode != null) ...[
+                OrbitWorkoutCodeBadge(
+                  key: Key('desktop_workout_code_${workout.id}'),
+                  code: workout.effectiveTemplateCode!,
+                  compact: true,
                 ),
                 const SizedBox(width: 4),
               ],
@@ -1153,7 +1150,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            workout.title,
+            workout.cleanTitle,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -1404,6 +1401,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           children: [
                             Row(
                               children: [
+                                if (tmpl.normalizedCode != null) ...[
+                                  OrbitWorkoutCodeBadge(
+                                    key: Key('sidebar_template_code_${tmpl.id}'),
+                                    code: tmpl.normalizedCode!,
+                                    compact: true,
+                                  ),
+                                  const SizedBox(width: 5),
+                                ],
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 6,
@@ -1437,29 +1442,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                     ),
                                   ),
                                 ),
-                                if (tmpl.normalizedCode != null) ...[
-                                  const SizedBox(width: 5),
-                                  Container(
-                                    key: Key('sidebar_template_code_${tmpl.id}'),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: subtleBg,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: borderColor),
-                                    ),
-                                    child: Text(
-                                      tmpl.normalizedCode!,
-                                      style: TextStyle(
-                                        color: primaryText,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 11.5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(

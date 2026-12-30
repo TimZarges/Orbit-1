@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../workout_builder/models/workout_nutrition.dart';
+import '../../workout_builder/models/workout_template.dart';
 
 /// Repräsentiert eine geplante Trainingseinheit im Kalender (`plannedWorkouts/{workoutId}`).
 class PlannedWorkout {
@@ -96,6 +97,17 @@ class PlannedWorkout {
 
   /// Liefert die effektive verknüpfte Aktivitäts-ID (`completedActivityId` bevorzugt, Fallback `activityId`).
   String? get linkedActivityId => completedActivityId ?? activityId;
+
+  /// Liefert das normalisierte Vorlagen-Kürzel (`R01`, `L11`, …) aus `templateCode`,
+  /// `templateId` (`pdf_r_01`) oder einem historischen Präfix im Roh-Titel.
+  String? get effectiveTemplateCode => WorkoutTemplate.resolveCode(
+        code: templateCode,
+        id: templateId,
+        rawTitle: title,
+      );
+
+  /// Liefert den bereinigten Titel ohne doppeltes `L01`–`R41`-Präfix.
+  String get cleanTitle => WorkoutTemplate.cleanDisplayTitle(title);
 
   bool get isCompleted => status == 'COMPLETED';
   bool get isSkipped => status == 'SKIPPED';

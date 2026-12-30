@@ -22,6 +22,7 @@ import '../models/workout_block.dart';
 import '../models/workout_template.dart';
 import '../providers/workout_templates_provider.dart';
 import '../repositories/workout_template_repository.dart';
+import '../widgets/orbit_workout_code_badge.dart';
 import '../widgets/v2_schedule_workout_dialog.dart';
 import '../widgets/workout_profile_chart.dart';
 import 'workout_builder_screen.dart';
@@ -625,9 +626,16 @@ class _WorkoutTemplateLibraryScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Zeile 1: Sportart-Badge (lokalisiert), sprechender Titel, Dauer & Favorit (ohne Legacy-Code-Präfixe)
+            // Zeile 1: Kontrastreiches Code-Badge (ganz vorne!), Sportart-Badge, sauberer Titel, Dauer & Favorit
             Row(
               children: [
+                if (template.normalizedCode != null) ...[
+                  OrbitWorkoutCodeBadge(
+                    key: Key('library_card_code_${template.id}'),
+                    code: template.normalizedCode!,
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
@@ -649,44 +657,10 @@ class _WorkoutTemplateLibraryScreenState
                     ),
                   ),
                 ),
-                if (template.normalizedCode != null) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    key: Key('library_card_code_${template.id}'),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: subtleBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: AppColors.cardBorderFor(isDark: isDark),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.insert_drive_file_outlined,
-                          size: 12,
-                          color: secondaryText,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          template.normalizedCode!,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: primaryText,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    template.title,
+                    template.displayTitle,
                     style: AppTypography.title.copyWith(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -995,6 +969,13 @@ class _WorkoutTemplateLibraryScreenState
         // Kopfzeile mit Sportart-Badge & Dauer (ohne Legacy-Code-Präfixe)
         Row(
           children: [
+            if (template.normalizedCode != null) ...[
+              OrbitWorkoutCodeBadge(
+                key: Key('library_detail_code_${template.id}'),
+                code: template.normalizedCode!,
+              ),
+              const SizedBox(width: 8),
+            ],
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -1014,37 +995,6 @@ class _WorkoutTemplateLibraryScreenState
                 ),
               ),
             ),
-            if (template.normalizedCode != null) ...[
-              const SizedBox(width: 8),
-              Container(
-                key: Key('library_detail_code_${template.id}'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: subtleBg,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.insert_drive_file_outlined,
-                      size: 13,
-                      color: secondaryText,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      template.normalizedCode!,
-                      style: TextStyle(
-                        color: primaryText,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             const Spacer(),
             if (durationMin > 0)
               Text(
@@ -1466,7 +1416,7 @@ class _WorkoutTemplateLibraryScreenState
       languageCode: isEn ? 'en' : 'de',
       onCreateOverride: (planned) => ref
           .read(plannedWorkoutRepositoryProvider)
-          .create(planned.copyWith(templateCode: template.code)),
+          .create(planned.copyWith(templateCode: template.normalizedCode)),
     );
 
     if (result != null && mounted) {

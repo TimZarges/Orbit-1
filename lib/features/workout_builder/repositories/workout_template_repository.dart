@@ -29,27 +29,49 @@ class WorkoutTemplateRepository {
   CollectionReference<Map<String, dynamic>> get _collection =>
       _firestore.collection('workoutTemplates');
 
-  /// Führt Nutzer-/Coach-Vorlagen aus Firestore dedupliziert mit dem 52er-ORBIT-Katalog zusammen.
+  /// Führt Nutzer-/Coach-Vorlagen aus Firestore dedupliziert mit dem 52er-ORBIT-Katalog zusammen
+  /// und reichert bestehende Firestore-Dokumente ohne `code`-Feld sauber aus dem Katalog an.
   List<WorkoutTemplate> _mergeWithCatalog(List<WorkoutTemplate> firestoreList) {
     if (!includeSystemCatalog) return firestoreList;
 
+    final catalogAll = OrbitPdfWorkoutCatalog.getAllTemplates();
+    final catalogCodeById = <String, String>{};
+    final catalogCodeBySportTitle = <String, String>{};
+    for (final sys in catalogAll) {
+      final sysCode = sys.normalizedCode;
+      if (sysCode == null) continue;
+      catalogCodeById[sys.id] = sysCode;
+      final key =
+          '${sys.sport.toUpperCase()}|${WorkoutTemplate.cleanDisplayTitle(sys.title).toLowerCase()}';
+      catalogCodeBySportTitle[key] = sysCode;
+    }
+
+    final enrichedFirestore = <WorkoutTemplate>[];
     final existingCodes = <String>{};
     final existingIds = <String>{};
     for (final t in firestoreList) {
       existingIds.add(t.id);
-      if (t.code != null && t.code!.trim().isNotEmpty) {
-        existingCodes.add(t.code!.trim().toUpperCase());
+      var resolvedCode = t.normalizedCode;
+      resolvedCode ??= catalogCodeById[t.id];
+      resolvedCode ??= catalogCodeBySportTitle[
+          '${t.sport.toUpperCase()}|${WorkoutTemplate.cleanDisplayTitle(t.title).toLowerCase()}'];
+      final enriched = (resolvedCode != null && t.code == null)
+          ? t.copyWith(code: resolvedCode)
+          : t;
+      enrichedFirestore.add(enriched);
+      if (resolvedCode != null) {
+        existingCodes.add(resolvedCode);
       }
     }
 
-    final catalog = OrbitPdfWorkoutCatalog.getAllTemplates().where((sys) {
-      final sysCode = sys.code?.trim().toUpperCase();
+    final catalog = catalogAll.where((sys) {
+      final sysCode = sys.normalizedCode;
       if (existingIds.contains(sys.id)) return false;
       if (sysCode != null && existingCodes.contains(sysCode)) return false;
       return true;
     });
 
-    return [...firestoreList, ...catalog];
+    return [...enrichedFirestore, ...catalog];
   }
 
   /// Parst Firestore-Vorlagen fehlertolerant, sodass ein einzelnes fehlerhaftes Dokument

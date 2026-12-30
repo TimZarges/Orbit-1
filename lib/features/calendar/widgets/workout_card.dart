@@ -7,8 +7,10 @@ library;
 
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/orbit_date_formatter.dart';
 import '../../workout_builder/models/workout_builder_models.dart';
+import '../../workout_builder/widgets/orbit_workout_code_badge.dart';
 import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../domain/workout_block_extractor.dart';
 import '../models/planned_workout.dart';
@@ -98,6 +100,16 @@ class WorkoutCard extends StatelessWidget {
                       children: [
                         Row(
                           children: [
+                            if (workout.effectiveTemplateCode != null) ...[
+                              OrbitWorkoutCodeBadge(
+                                key: Key(
+                                  'workout_card_code_${workout.id}',
+                                ),
+                                code: workout.effectiveTemplateCode!,
+                                compact: true,
+                              ),
+                              const SizedBox(width: 6),
+                            ],
                             Icon(
                               _getSportIcon(workout.sport),
                               size: 16,
@@ -105,44 +117,12 @@ class WorkoutCard extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              workout.sport,
+                              AppStrings.sportLabel(workout.sport),
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: sportColor,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            if (workout.templateCode != null &&
-                                workout.templateCode!.trim().isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                key: Key(
-                                  'workout_card_code_${workout.id}',
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryAccent(isDark: isDark)
-                                      .withValues(alpha: isDark ? 0.18 : 0.10),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color:
-                                        AppColors.primaryAccent(isDark: isDark)
-                                            .withValues(alpha: 0.45),
-                                  ),
-                                ),
-                                child: Text(
-                                  workout.templateCode!.trim(),
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    color:
-                                        AppColors.primaryAccent(isDark: isDark),
-                                  ),
-                                ),
-                              ),
-                            ],
                             if (showDate) ...[
                               const SizedBox(width: 8),
                               Text(
@@ -188,7 +168,7 @@ class WorkoutCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          workout.title,
+                          workout.cleanTitle,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: primaryText,

@@ -28,7 +28,7 @@ import '../../home/providers/home_dashboard_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../workout_builder/domain/workout_calculator.dart';
 import '../../workout_builder/models/workout_structure.dart';
-import '../../workout_builder/models/workout_template.dart';
+import '../../workout_builder/widgets/orbit_workout_code_badge.dart';
 import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../domain/workout_block_extractor.dart';
 import '../services/calendar_ics_service.dart';
@@ -229,6 +229,13 @@ class WorkoutDetailSheet extends ConsumerWidget {
               // Header mit Sportart, Datum (dd.mm.yy), Löschen, Bug-Report & Schließen
               Row(
                 children: [
+                  if (workout.effectiveTemplateCode != null) ...[
+                    OrbitWorkoutCodeBadge(
+                      key: const Key('planned_workout_header_code_badge'),
+                      code: workout.effectiveTemplateCode!,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -261,44 +268,6 @@ class WorkoutDetailSheet extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (WorkoutTemplate.normalizeCode(workout.templateCode) !=
-                      null) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      key: const Key('planned_workout_header_code_badge'),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: isDark ? 0.18 : 0.10),
-                        borderRadius: BorderRadius.circular(10),
-                        border:
-                            Border.all(color: accent.withValues(alpha: 0.45)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.insert_drive_file_outlined,
-                            size: 13,
-                            color: accent,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            WorkoutTemplate.normalizeCode(
-                              workout.templateCode,
-                            )!,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: accent,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                   const SizedBox(width: 10),
                   Text(
                     _formatDdMmYy(workout.localDate),
