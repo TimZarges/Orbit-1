@@ -67,6 +67,93 @@ class V2GpxTrackCard extends ConsumerStatefulWidget {
   static const String lightOsmUrlTemplate =
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
+  /// Schwellenwert, ab dem eine sehr lange 1-Hz-Route schonend per Douglas-Peucker
+  /// vereinfacht wird (darunter bleibt die 1-Hz-Geometrie zu 100 % 1:1 erhalten).
+  static const int maxExactRoutePoints = 4000;
+
+  /// Ziel-Obergrenze nach Douglas-Peucker-Vereinfachung bei sehr langen Routen (> 4.000 Punkte).
+  static const int targetSimplifiedMaxPoints = 2800;
+
+  /// Gibt bei Routen <= 4.000 Punkten die exakte 1-Hz-Geometrie unverändert zurück.
+  /// Erst bei sehr langen Aktivitäten (> 4.000 GPS-Punkte) wird eine geometrie-erhaltende
+  /// Douglas-Peucker-Vereinfachung auf ~2.000–2.800 Punkte angewandt.
+  static List<LatLng> simplifyRouteIfVeryLong(List<LatLng> route) {
+    if (route.length <= maxExactRoutePoints) return route;
+    double epsilon = 0.00001; // ~1,1 m in Breite
+    List<LatLng> simplified = _douglasPeucker(route, epsilon);
+    int guard = 0;
+    while (simplified.length > targetSimplifiedMaxPoints && guard < 12) {
+      epsilon *= 1.6;
+      simplified = _douglasPeucker(route, epsilon);
+      guard++;
+    }
+    return simplified.length >= 2 ? simplified : route;
+  }
+
+  /// Iterative Douglas-Peucker-Vereinfachung (verhindert Stack-Overflows bei 30.000+ Punkten).
+  static List<LatLng> _douglasPeucker(List<LatLng> points, double epsilon) {
+    final n = points.length;
+    if (n <= 2) return points;
+
+    final keep = List<bool>.filled(n, false);
+    keep[0] = true;
+    keep[n - 1] = true;
+
+    final stack = <int>[0, n - 1];
+    while (stack.isNotEmpty) {
+      final end = stack.removeLast();
+      final start = stack.removeLast();
+
+      double maxDist = -1.0;
+      int maxIdx = start;
+      final a = points[start];
+      final b = points[end];
+
+      for (int i = start + 1; i < end; i++) {
+        final d = _perpendicularDistanceDeg(points[i], a, b);
+        if (d > maxDist) {
+          maxDist = d;
+          maxIdx = i;
+        }
+      }
+
+      if (maxDist > epsilon && maxIdx != start && maxIdx != end) {
+        keep[maxIdx] = true;
+        stack.add(start);
+        stack.add(maxIdx);
+        stack.add(maxIdx);
+        stack.add(end);
+      }
+    }
+
+    final result = <LatLng>[];
+    for (int i = 0; i < n; i++) {
+      if (keep[i]) result.add(points[i]);
+    }
+    return result;
+  }
+
+  /// Berechnet den senkrechten Abstand eines Punktes [p] zur Strecke [a]-[b] in Grad.
+  static double _perpendicularDistanceDeg(LatLng p, LatLng a, LatLng b) {
+    final dx = b.longitude - a.longitude;
+    final dy = b.latitude - a.latitude;
+    final denomSq = dx * dx + dy * dy;
+    if (denomSq == 0.0) {
+      final px = p.longitude - a.longitude;
+      final py = p.latitude - a.latitude;
+      return math.sqrt(px * px + py * py);
+    }
+    final t = (((p.longitude - a.longitude) * dx) +
+            ((p.latitude - a.latitude) * dy)) /
+        denomSq;
+    final clampedT = t.clamp(0.0, 1.0);
+    final projLng = a.longitude + clampedT * dx;
+    final projLat = a.latitude + clampedT * dy;
+    final px = p.longitude - projLng;
+    final py = p.latitude - projLat;
+    return math.sqrt(px * px + py * py);
+  }
+
   @override
   ConsumerState<V2GpxTrackCard> createState() => _V2GpxTrackCardState();
 }
@@ -101,8 +188,13 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
   @override
   void didUpdateWidget(covariant V2GpxTrackCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.points != widget.points) {
+    final pointsChanged = oldWidget.points != widget.points ||
+        oldWidget.points.length != widget.points.length;
+    if (pointsChanged) {
       _rebuildGeometry(widget.points);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fitRouteToCamera();
+      });
     }
   }
 
@@ -112,14 +204,23 @@ class _V2GpxTrackCardState extends ConsumerState<V2GpxTrackCard> {
     super.dispose();
   }
 
-  /// Extrahiert gültige GPS-Punkte, Routen-Bounds und Kilometer-Splits einmalig je Stream.
+  /// Extrahiert gültige 1-Hz-GPS-Punkte, wendet erst ab > 4.000 Punkten eine
+  /// geometrie-erhaltende Douglas-Peucker-Vereinfachung (Ziel ~2.000–3.000 Punkte)
+  /// an und berechnet Bounds sowie Kilometer-Splits einmalig je Stream.
   void _rebuildGeometry(List<ActivityStreamPoint> points) {
     _gpsPoints = points
-        .where((p) => p.lat != null && p.lng != null)
+        .where(
+          (p) =>
+              p.lat != null &&
+              p.lng != null &&
+              p.lat!.isFinite &&
+              p.lng!.isFinite,
+        )
         .toList(growable: false);
-    _latLngRoute = _gpsPoints
+    final rawRoute = _gpsPoints
         .map((p) => LatLng(p.lat!, p.lng!))
         .toList(growable: false);
+    _latLngRoute = V2GpxTrackCard.simplifyRouteIfVeryLong(rawRoute);
     _routeBounds = _computeBounds(_latLngRoute);
     _kmSplits = _computeKilometerSplits(_gpsPoints);
   }

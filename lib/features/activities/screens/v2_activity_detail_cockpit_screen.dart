@@ -1177,11 +1177,23 @@ class _V2ActivityDetailCockpitScreenState
     );
   }
 
-  /// Liefert die GPS-Punkte für [V2GpxTrackCard]: bevorzugt den vollständigen
-  /// 1-Hz-Stream und fällt bei fehlendem/verzögertem Storage-Stream sauber auf
-  /// die in Firestore gespeicherten `gpxPreviewPoints` zurück.
+  /// Liefert die GPS-Punkte für [V2GpxTrackCard]: bevorzugt zwingend den
+  /// hochauflösenden 1-Hz-Stream (sobald mindestens 2 gültige Koordinaten vorhanden sind)
+  /// und nutzt die 48 `gpxPreviewPoints` ausschließlich als Vorab-Vorschau oder für
+  /// Alt-Einheiten ohne geladenen Stream.
   List<ActivityStreamPoint> _resolveGpxTrackPoints(ActivityStream stream) {
-    if (stream.hasGps) return stream.points;
+    final streamGpsPoints = stream.points
+        .where(
+          (p) =>
+              p.lat != null &&
+              p.lng != null &&
+              p.lat!.isFinite &&
+              p.lng!.isFinite,
+        )
+        .toList(growable: false);
+    if (streamGpsPoints.length >= 2) {
+      return streamGpsPoints;
+    }
     final preview = widget.activity.gpxPreviewPoints;
     if (preview == null || preview.length < 2) return stream.points;
     return [
