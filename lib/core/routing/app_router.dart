@@ -35,12 +35,31 @@ final rootNavigatorKey =
 /// Verwaltet die Navigation, Deep-Link-Normalisierung (z. B. `orbit://oauth/garmin`),
 /// Authentifizierungs-Guards und den automatischen Onboarding-First-Flow für Neunutzer.
 final goRouterProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authStateChangesProvider);
-  final userDocState = ref.watch(userDocumentProvider);
+  // Stabiler Refresh-Trigger statt Neu-Erzeugung der GoRouter-Instanz bei jedem
+  // Auth-/Firestore-Event (verhindert Flacker-Redirects auf `/login` mitten im Signup).
+  final refreshNotifier = ValueNotifier<int>(0);
+  void triggerRefresh() {
+    refreshNotifier.value = refreshNotifier.value + 1;
+  }
 
-  return GoRouter(
+  ref.listen<AsyncValue<User?>>(
+    authStateChangesProvider,
+    (_, __) => triggerRefresh(),
+  );
+  ref.listen<AsyncValue<Map<String, dynamic>?>>(
+    userDocumentProvider,
+    (_, __) => triggerRefresh(),
+  );
+  ref.listen<bool>(
+    registrationInProgressProvider,
+    (_, __) => triggerRefresh(),
+  );
+  ref.onDispose(refreshNotifier.dispose);
+
+  final router = GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: '/login',
+    refreshListenable: refreshNotifier,
     redirect: (context, state) {
       // 1. Eigene Scheme-Deep-Links (z. B. orbit://oauth/garmin?oauth_token=...&oauth_verifier=...) normalisieren
       if (state.uri.scheme == 'orbit') {
@@ -50,6 +69,15 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         final query = state.uri.hasQuery ? '?${state.uri.query}' : '';
         return '$cleanPath$query';
       }
+
+      // Während des aktiven Registrierungs-Abschlusses (`createUser` -> `setInitialRole`)
+      // keinerlei Zwischen-Redirects auslösen; der Wizard navigiert am Ende genau 1× direkt.
+      if (ref.read(registrationInProgressProvider)) {
+        return null;
+      }
+
+      final authState = ref.read(authStateChangesProvider);
+      final userDocState = ref.read(userDocumentProvider);
 
       // Wenn der AuthState noch lädt, bleiben wir erst mal stehen
       if (authState.isLoading) return null;
@@ -288,4 +316,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 });

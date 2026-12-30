@@ -232,6 +232,11 @@ final emailVerificationControllerProvider =
 );
 
 /// Stellt den [AuthService] als Provider bereit.
+/// Sperrt während des aktiven Registrierungs-Abschlusses (`createUser` → `setInitialRole`)
+/// zwischenzeitliche `GoRouter`-Redirects, sodass keine Flacker-Screens oder
+/// abgebrochenen Onboarding-Übergänge entstehen (V2.0.3).
+final registrationInProgressProvider = StateProvider<bool>((ref) => false);
+
 final authServiceProvider = Provider<AuthService>((ref) {
   return AuthService(ref.watch(firebaseAuthProvider), ref);
 });
@@ -256,14 +261,18 @@ class AuthService {
     }
   }
 
-  /// Registriert ein neues Konto und stößt einmalig die Bestätigungs-E-Mail an.
-  Future<void> signUpWithEmail(String email, String password) async {
+  /// Registriert ein neues Konto und stößt optional die Bestätigungs-E-Mail an.
+  Future<void> signUpWithEmail(
+    String email,
+    String password, {
+    bool triggerVerificationEmail = true,
+  }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
       email: email,
       password: password,
     );
     // Verifizierungs-E-Mail sicher anstoßen, ohne bei Fehlern abzubrechen
-    if (cred.user != null) {
+    if (triggerVerificationEmail && cred.user != null) {
       await AuthGuardService.triggerVerificationEmailSafely(cred.user!);
     }
   }

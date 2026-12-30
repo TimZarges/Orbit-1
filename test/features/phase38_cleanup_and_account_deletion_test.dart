@@ -16,7 +16,11 @@ class _MockAuthService implements AuthService {
   Future<void> signInWithEmail(String email, String password) async {}
 
   @override
-  Future<void> signUpWithEmail(String email, String password) async {}
+  Future<void> signUpWithEmail(
+    String email,
+    String password, {
+    bool triggerVerificationEmail = true,
+  }) async {}
 
   @override
   Future<void> resetPassword(String email) async {}

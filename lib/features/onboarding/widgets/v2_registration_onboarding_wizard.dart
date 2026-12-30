@@ -295,6 +295,8 @@ class _V2RegistrationOnboardingWizardState
     });
 
     final submission = _buildSubmission(skippedOptional: skippedOptional);
+    // Blockiert zwischenzeitliche GoRouter-Redirects bis setInitialRole abgeschlossen ist
+    ref.read(registrationInProgressProvider.notifier).state = true;
 
     try {
       if (widget.onSubmitOverride != null) {
@@ -305,22 +307,20 @@ class _V2RegistrationOnboardingWizardState
         return;
       }
 
-      // 1. Firebase-Auth-Konto erstellen (falls noch nicht angemeldet)
-      var verificationTriggeredOnSignup = false;
+      // 1. Firebase-Auth-Konto erstellen (Verifizierungs-Mail läuft parallel zu setInitialRole)
       if (FirebaseAuth.instance.currentUser == null) {
         await ref.read(authServiceProvider).signUpWithEmail(
               submission.email,
               _passwordCtrl.text.trim(),
+              triggerVerificationEmail: false,
             );
-        verificationTriggeredOnSignup = true;
       }
 
       final activeUser = FirebaseAuth.instance.currentUser;
-      if (activeUser != null &&
-          !verificationTriggeredOnSignup &&
-          !activeUser.emailVerified) {
-        await AuthGuardService.triggerVerificationEmailSafely(activeUser);
-      }
+      final Future<void> verificationFuture =
+          (activeUser != null && !activeUser.emailVerified)
+              ? AuthGuardService.triggerVerificationEmailSafely(activeUser)
+              : Future<void>.value();
 
       final uid = activeUser?.uid;
       final effectiveName = submission.displayName.isNotEmpty
@@ -351,23 +351,26 @@ class _V2RegistrationOnboardingWizardState
           'coachMode': submission.coachMode.name,
       };
 
-      // 2. Autoritatives serverseitiges Setup (Rolle, Profil, Settings & Consent)
+      // 2. Autoritatives serverseitiges Setup (parallel zur Bestätigungs-Mail)
       try {
-        await FirebaseFunctions.instanceFor(region: 'europe-west3')
-            .httpsCallable('setInitialRole')
-            .call({
-          'role': submission.role,
-          'profile': profilePayload,
-          'settings': settingsPayload,
-          'consents': {
-            'healthData': {
-              'at': DateTime.now().toUtc().toIso8601String(),
-              'version': 'v2.0',
+        await Future.wait<void>([
+          verificationFuture,
+          FirebaseFunctions.instanceFor(region: 'europe-west3')
+              .httpsCallable('setInitialRole')
+              .call({
+            'role': submission.role,
+            'profile': profilePayload,
+            'settings': settingsPayload,
+            'consents': {
+              'healthData': {
+                'at': DateTime.now().toUtc().toIso8601String(),
+                'version': 'v2.0',
+              },
+              'privacyVersion': 'v2.0',
+              'termsVersion': 'v2.0',
             },
-            'privacyVersion': 'v2.0',
-            'termsVersion': 'v2.0',
-          },
-        });
+          }).then((_) {}),
+        ]);
       } on FirebaseFunctionsException catch (e) {
         if (e.code != 'already-exists') {
           rethrow;
@@ -393,6 +396,8 @@ class _V2RegistrationOnboardingWizardState
         settingsNotifier.setCoachMode(submission.coachMode);
       }
 
+      // Sperre freigeben und genau 1× direkt zum Ziel-Screen wechseln
+      ref.read(registrationInProgressProvider.notifier).state = false;
       if (!mounted) return;
       final refreshedUser = FirebaseAuth.instance.currentUser;
       if (refreshedUser != null &&
@@ -402,11 +407,16 @@ class _V2RegistrationOnboardingWizardState
         context.go('/');
       }
     } catch (e) {
+      ref.read(registrationInProgressProvider.notifier).state = false;
       if (mounted) {
         setState(() {
           _errorMessage = _localizeError(e, isEn: isEn);
           _isSubmitting = false;
         });
+      }
+    } finally {
+      if (ref.read(registrationInProgressProvider)) {
+        ref.read(registrationInProgressProvider.notifier).state = false;
       }
     }
   }
