@@ -29,6 +29,7 @@ import '../../workout_builder/models/workout_template.dart';
 import '../../workout_builder/providers/workout_templates_provider.dart';
 import '../../workout_builder/repositories/workout_template_repository.dart';
 import '../../workout_builder/screens/workout_template_library_screen.dart';
+import '../../workout_builder/widgets/v2_schedule_workout_dialog.dart';
 import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../models/planned_workout.dart';
 import '../providers/calendar_provider.dart';
@@ -156,7 +157,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
-  /// Plant eine [WorkoutTemplate] per Drag & Drop oder 1-Klick direkt auf einem Wochentag ein.
+  /// Öffnet beim Zuweisen einer [WorkoutTemplate] (Drag & Drop oder 1-Klick aus
+  /// der Kalender-Seitenleiste) den [V2ScheduleWorkoutDialog], sodass Serien/Sets,
+  /// Intervall-Wiederholungen und Block-/Gesamtdauer per Copy-on-Schedule für
+  /// diese Instanz angepasst werden können, ohne die Vorlage zu verändern.
   Future<void> _handleAssignTemplateToDay({
     required WorkoutTemplate template,
     required DateTime targetDay,
@@ -167,62 +171,47 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final currentUid = _resolveCurrentUid(activeAthleteId);
     final effectiveAthleteId =
         activeAthleteId == 'me' ? currentUid : activeAthleteId;
-    final isCoachPlanning = currentUid != effectiveAthleteId;
 
-    final planned = PlannedWorkout(
-      id: '',
-      athleteId: effectiveAthleteId,
-      coachId: isCoachPlanning ? currentUid : null,
-      createdBy: currentUid,
-      localDate: targetIso,
-      sport: template.sport.toUpperCase(),
+    final result = await V2ScheduleWorkoutDialog.show(
+      context,
       title: template.title,
+      sport: template.sport,
       description: template.description,
+      structure: template.structure,
+      nutrition: template.nutrition,
       plannedDurationSec: template.effectiveDurationSec > 0
           ? template.effectiveDurationSec
           : 1800,
-      structure: template.structure.toJson(),
-      nutrition: template.nutrition,
-      status: 'PLANNED',
       templateId: template.id,
-      templateCode: template.code,
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
+      preselectedAthleteId: effectiveAthleteId,
+      initialLocalDate: targetIso,
+      languageCode: isEn ? 'en' : 'de',
+      onCreateOverride: (planned) => ref
+          .read(plannedWorkoutRepositoryProvider)
+          .create(planned.copyWith(templateCode: template.code)),
     );
 
-    try {
-      final repo = ref.read(plannedWorkoutRepositoryProvider);
-      await repo.create(planned);
-      _invalidateAthleteWorkouts(activeAthleteId);
-      if (effectiveAthleteId != activeAthleteId) {
-        _invalidateAthleteWorkouts(effectiveAthleteId);
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 2),
-            content: Text(
-              isEn
-                  ? 'Scheduled "${template.displayTitleWithCode}" on ${_formatDdMmYy(targetDay)}.'
-                  : '„${template.displayTitleWithCode}“ am ${_formatDdMmYy(targetDay)} eingeplant.',
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      debugPrint('[CalendarScreen] Vorlage einplanen fehlgeschlagen: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              isEn
-                  ? 'Could not schedule template: $e'
-                  : 'Vorlage konnte nicht eingeplant werden: $e',
-            ),
-          ),
-        );
-      }
+    if (result == null || !mounted) return;
+
+    _invalidateAthleteWorkouts(activeAthleteId);
+    if (effectiveAthleteId != activeAthleteId) {
+      _invalidateAthleteWorkouts(effectiveAthleteId);
     }
+    if (result.athleteId != activeAthleteId &&
+        result.athleteId != effectiveAthleteId) {
+      _invalidateAthleteWorkouts(result.athleteId);
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 2),
+        content: Text(
+          isEn
+              ? 'Scheduled "${template.title}" for ${result.athleteName} (${result.localDate}).'
+              : '„${template.title}“ für ${result.athleteName} (${result.localDate}) eingeplant.',
+        ),
+      ),
+    );
   }
 
   @override
