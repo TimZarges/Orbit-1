@@ -9,10 +9,12 @@ library;
 
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/design/app_colors.dart';
 import '../../activities/providers/activities_provider.dart';
@@ -191,6 +193,17 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
       _verifierController.text = code!.trim();
       _pendingOauthState = state ?? _pendingOauthState;
       _pendingIsOAuth2 = true;
+      // Nach Same-Tab-Redirect auf Web ggf. kurz warten, bis FirebaseAuth-Persistence bereit ist
+      if (kIsWeb) {
+        try {
+          if (FirebaseAuth.instance.currentUser == null) {
+            await FirebaseAuth.instance
+                .authStateChanges()
+                .firstWhere((u) => u != null)
+                .timeout(const Duration(seconds: 5));
+          }
+        } catch (_) {}
+      }
       await _submitVerifier(forceOAuth2: true);
       return;
     }
@@ -501,6 +514,12 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
           ),
         ),
       );
+      // URL im Web sauber von OAuth-Parametern (`code`/`state`) bereinigen
+      if (kIsWeb && mounted) {
+        try {
+          GoRouter.of(context).go('/settings/garmin?garmin=connected');
+        } catch (_) {}
+      }
     } catch (e) {
       if (!mounted) return;
       final currentStatus = ref.read(garminStatusStreamProvider).valueOrNull;
@@ -964,10 +983,13 @@ class _GarminConnectionScreenState extends ConsumerState<GarminConnectionScreen>
                                       vertical: 5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: successColor.withValues(alpha: 0.12),
+                                      color:
+                                          successColor.withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
-                                        color: successColor.withValues(alpha: 0.35),
+                                        color: successColor.withValues(
+                                          alpha: 0.35,
+                                        ),
                                       ),
                                     ),
                                     child: Text(

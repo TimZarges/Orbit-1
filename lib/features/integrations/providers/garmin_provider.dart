@@ -68,29 +68,79 @@ class GarminAuthStartResult {
   });
 }
 
+/// Signatur für einen injizierbaren URL-Launcher (ermöglicht deterministische Unit-Tests).
+typedef GarminUrlLauncher = Future<bool> Function(
+  Uri uri, {
+  LaunchMode mode,
+  String? webOnlyWindowName,
+});
+
 /// Service zur Kommunikation mit den Garmin-Cloud-Functions in `europe-west3`.
 class GarminService {
   final FirebaseFunctions? _functionsOverride;
+  final GarminUrlLauncher? _urlLauncherOverride;
+  final bool? _isWebOverride;
 
-  /// Erzeugt einen [GarminService] optional mit injizierter [FirebaseFunctions]-Instanz für Tests.
-  GarminService({FirebaseFunctions? functions})
-      : _functionsOverride = functions;
+  /// Erzeugt einen [GarminService] optional mit injizierter [FirebaseFunctions]-Instanz
+  /// und optionalem URL-Launcher für automatisierte Tests.
+  GarminService({
+    FirebaseFunctions? functions,
+    GarminUrlLauncher? urlLauncher,
+    bool? isWebOverride,
+  })  : _functionsOverride = functions,
+        _urlLauncherOverride = urlLauncher,
+        _isWebOverride = isWebOverride;
 
   /// Lazy-Zugriff auf die `europe-west3`-Functions-Instanz, damit Mocks ohne Firebase-Init lauffähig bleiben.
   FirebaseFunctions get _functions =>
       _functionsOverride ??
       FirebaseFunctions.instanceFor(region: 'europe-west3');
 
-  /// Öffnet eine Garmin-Autorisierungs-URL im externen Browser (oder In-App-Browser-Fallback).
+  /// Öffnet eine Garmin-Autorisierungs-URL ohne Popup-Blocker:
+  /// - Auf Flutter Web (`kIsWeb`): Same-Tab-Redirect (`webOnlyWindowName: '_self'`),
+  ///   damit Browser nach dem `await garminAuthStart` niemals ein Popup blockieren.
+  /// - Auf Android/iOS: `LaunchMode.externalApplication` mit `inAppBrowserView`-Fallback.
   Future<void> launchAuthUrl(String authUrl) async {
     final uri = Uri.parse(authUrl);
-    if (kIsWeb) {
-      GarminWebCallbackBridge.markWebOAuthStart();
+    final useWebSameTab = _isWebOverride ?? kIsWeb;
+    final launcher = _urlLauncherOverride ??
+        (
+          Uri target, {
+          LaunchMode mode = LaunchMode.platformDefault,
+          String? webOnlyWindowName,
+        }) =>
+            launchUrl(
+              target,
+              mode: mode,
+              webOnlyWindowName: webOnlyWindowName,
+            );
+
+    if (useWebSameTab) {
+      if (kIsWeb) {
+        GarminWebCallbackBridge.markWebOAuthStart();
+      }
+      final redirected = await launcher(
+        uri,
+        mode: LaunchMode.platformDefault,
+        webOnlyWindowName: '_self',
+      );
+      if (!redirected) {
+        throw Exception(
+          'Weiterleitung zu Garmin Connect konnte nicht gestartet werden.',
+        );
+      }
+      return;
     }
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+
+    final launched = await launcher(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
     if (!launched) {
-      final fallbackLaunched =
-          await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+      final fallbackLaunched = await launcher(
+        uri,
+        mode: LaunchMode.inAppBrowserView,
+      );
       if (!fallbackLaunched) {
         throw Exception(
           'Browser für Garmin-Login konnte nicht geöffnet werden.',

@@ -84,10 +84,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
       final isAuth = authState.valueOrNull != null;
       final isLoggingIn = state.matchedLocation == '/login';
+      final isGarminCallback = state.matchedLocation == '/callback/garmin' ||
+          state.matchedLocation == '/oauth/garmin';
       final isRegisterPath = state.matchedLocation == '/register' ||
           (isLoggingIn && state.uri.queryParameters['mode'] == 'register');
 
       if (!isAuth) {
+        // OAuth-2.0-Same-Tab-Callback nicht während Auth-Wiederherstellung auf /login verwerfen
+        if (isGarminCallback) return null;
         if (isRegisterPath) return '/onboarding';
         final isOnboarding = state.matchedLocation == '/onboarding';
         return (isLoggingIn || isOnboarding) ? null : '/login';

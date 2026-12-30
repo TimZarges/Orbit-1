@@ -372,13 +372,20 @@
                                 window.opener.focus();
                                 window.close();
                             } catch (e) {}
-                        }, 450);
+                        }, 300);
                     } else {
-                        subtitle.innerText = 'Du wirst automatisch zurück zu ORBIT Web geleitet…';
-                        hint.innerText = 'Falls keine Weiterleitung erfolgt, klicke auf „Zurück zu ORBIT Web“.';
+                        // Same-Tab-OAuth-2.0-Flow: Code-Box standardmäßig ausblenden und
+                        // sofort automatisch zurück zu ORBIT Web leiten (kein manuelles Kopieren!).
+                        const codeBox = document.querySelector('.code-container');
+                        if (codeBox) codeBox.style.display = 'none';
+                        subtitle.innerText = 'Garmin-Verbindung wird automatisch abgeschlossen…';
+                        hint.innerText = 'Du wirst sofort zu ORBIT weitergeleitet.';
+                        window.location.replace(webCallbackUrl);
+                        // Nur als Notfall-Fallback nach 3 s anzeigen, falls Browser-Redirect blockiert wurde
                         setTimeout(function () {
-                            window.location.replace(webCallbackUrl);
-                        }, 650);
+                            if (codeBox) codeBox.style.display = 'block';
+                            hint.innerText = 'Falls keine automatische Weiterleitung erfolgte, klicke auf „Zurück zu ORBIT Web“.';
+                        }, 3000);
                     }
                 }
             } else if (isExplicitCancel) {
