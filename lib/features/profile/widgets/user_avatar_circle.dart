@@ -77,20 +77,21 @@ class UserAvatarCircle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final String? effectiveUrl;
+    String? initials;
     if (photoUrlOverride != null) {
       effectiveUrl = photoUrlOverride;
     } else {
       final authUser = ref.watch(
         authStateChangesProvider.select((s) => s.valueOrNull),
       );
-      effectiveUrl = ref.watch(
-        userDocumentProvider.select(
-          (docAsync) => ProfileAvatarService.resolveAvatarUrl(
-            docAsync.valueOrNull,
-            authUser: authUser,
-          ),
-        ),
+      final userDoc = ref.watch(
+        userDocumentProvider.select((docAsync) => docAsync.valueOrNull),
       );
+      effectiveUrl = ProfileAvatarService.resolveAvatarUrl(
+        userDoc,
+        authUser: authUser,
+      );
+      initials = _resolveInitials(userDoc, authEmail: authUser?.email, authName: authUser?.displayName);
     }
 
     final ImageProvider? imageProvider = buildImageProvider(
@@ -102,19 +103,70 @@ class UserAvatarCircle extends ConsumerWidget {
         AppColors.subtleSurface(isDark: isDark);
     final Color fallbackIcon =
         iconColor ?? AppColors.primaryAccent(isDark: isDark);
+    final Color borderColor = AppColors.cardBorderFor(isDark: isDark);
 
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: fallbackBg,
-      backgroundImage: imageProvider,
-      onBackgroundImageError: imageProvider != null ? (_, __) {} : null,
-      child: imageProvider == null
-          ? Icon(
-              Icons.person,
-              size: radius,
-              color: fallbackIcon,
-            )
-          : null,
+    return Container(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: CircleAvatar(
+        radius: radius,
+        backgroundColor: fallbackBg,
+        backgroundImage: imageProvider,
+        onBackgroundImageError: imageProvider != null ? (_, __) {} : null,
+        child: imageProvider == null
+            ? (initials != null
+                ? Text(
+                    initials,
+                    style: TextStyle(
+                      fontSize: radius >= 18 ? 13 : 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: fallbackIcon,
+                      height: 1.0,
+                    ),
+                  )
+                : Icon(
+                    Icons.person,
+                    size: radius,
+                    color: fallbackIcon,
+                  ))
+            : null,
+      ),
     );
+  }
+
+  /// Ermittelt kompakte 1- bis 2-stellige Initialen aus Profildaten oder E-Mail
+  /// als ruhigen Fallback, wenn noch kein Profilbild hinterlegt ist.
+  static String? _resolveInitials(
+    Map<String, dynamic>? doc, {
+    String? authName,
+    String? authEmail,
+  }) {
+    final profile = doc?['profile'] is Map
+        ? Map<String, dynamic>.from(doc!['profile'] as Map)
+        : const <String, dynamic>{};
+    final first = (profile['firstName'] as String? ?? doc?['firstName'] as String? ?? '').trim();
+    final last = (profile['lastName'] as String? ?? doc?['lastName'] as String? ?? '').trim();
+    if (first.isNotEmpty && last.isNotEmpty) {
+      return '${first[0]}${last[0]}'.toUpperCase();
+    }
+    final displayName = (profile['displayName'] as String? ??
+            doc?['displayName'] as String? ??
+            authName ??
+            '')
+        .trim();
+    if (displayName.isNotEmpty) {
+      final parts = displayName.split(RegExp(r'\s+'));
+      if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
+        return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+      }
+      return displayName[0].toUpperCase();
+    }
+    final email = (doc?['email'] as String? ?? authEmail ?? '').trim();
+    if (email.isNotEmpty) {
+      return email[0].toUpperCase();
+    }
+    return null;
   }
 }

@@ -24,6 +24,7 @@ import '../../home/providers/home_dashboard_provider.dart';
 import '../../home/widgets/home_recent_activity_card.dart';
 import '../../notifications/widgets/notification_bell_icon_button.dart';
 import '../../profile/models/athlete_training_context.dart';
+import '../../profile/widgets/user_avatar_circle.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../workout_builder/models/workout_template.dart';
 import '../../workout_builder/providers/workout_templates_provider.dart';
@@ -394,6 +395,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               onPressed: () => context.push('/chats'),
             ),
           if (isV2Enabled) const NotificationBellIconButton(),
+          // Konsistentes Top-Bar-Profilbild (identisches UserAvatarCircle, >= 48x48 dp Tippfläche)
+          IconButton(
+            key: const Key('calendar_avatar_button'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            tooltip: isEn ? 'Profile & Settings' : 'Profil & Einstellungen',
+            icon: const UserAvatarCircle(radius: 16),
+            onPressed: () => context.push('/profile'),
+          ),
         ],
       ),
       body: Column(

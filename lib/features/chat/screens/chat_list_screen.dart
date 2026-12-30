@@ -15,6 +15,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../profile/widgets/user_avatar_circle.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/chat_conversation.dart';
 import '../providers/chat_providers.dart';
@@ -174,6 +175,15 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
         backgroundColor: cardBg,
         foregroundColor: primaryText,
         elevation: 0,
+        actions: [
+          IconButton(
+            key: const Key('chat_list_avatar_button'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            tooltip: isEn ? 'Profile & Settings' : 'Profil & Einstellungen',
+            icon: const UserAvatarCircle(radius: 16),
+            onPressed: () => context.push('/profile'),
+          ),
+        ],
       ),
       body: Column(
         children: [
