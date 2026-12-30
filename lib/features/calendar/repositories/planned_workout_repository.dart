@@ -128,6 +128,22 @@ class PlannedWorkoutRepository {
     });
   }
 
+  /// Speichert die neue Reihenfolge geplanter Einheiten innerhalb desselben
+  /// Kalendertags atomar per Firestore-Batch (`sortOrder: 0, 1, 2, ...`).
+  Future<void> reorderWithinDay(List<PlannedWorkout> orderedWorkouts) async {
+    if (orderedWorkouts.isEmpty) return;
+    final batch = _firestore.batch();
+    for (int i = 0; i < orderedWorkouts.length; i++) {
+      final workout = orderedWorkouts[i];
+      if (workout.id.isEmpty) continue;
+      batch.update(_collection.doc(workout.id), {
+        'sortOrder': i,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+
   /// Streamt alle geplanten Einheiten eines Athleten in einem Datumsintervall (`startDate` bis `endDate`).
   Stream<List<PlannedWorkout>> watchWorkoutsForAthlete({
     required String athleteId,
@@ -143,7 +159,11 @@ class PlannedWorkoutRepository {
       return snapshot.docs
           .map((doc) => PlannedWorkout.fromFirestore(doc))
           .toList()
-        ..sort((a, b) => a.localDate.compareTo(b.localDate));
+        ..sort((a, b) {
+          final dateCmp = a.localDate.compareTo(b.localDate);
+          if (dateCmp != 0) return dateCmp;
+          return PlannedWorkout.compareWithinDay(a, b);
+        });
     });
   }
 }

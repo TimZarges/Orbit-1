@@ -31,12 +31,20 @@ class WorkoutCard extends StatelessWidget {
   /// Ob das Datum zusätzlich angezeigt werden soll (z. B. in Listenansichten).
   final bool showDate;
 
+  /// Optionaler Callback zum Nach-oben-Verschieben innerhalb desselben Tages.
+  final VoidCallback? onMoveUp;
+
+  /// Optionaler Callback zum Nach-unten-Verschieben innerhalb desselben Tages.
+  final VoidCallback? onMoveDown;
+
   /// Erstellt eine [WorkoutCard].
   const WorkoutCard({
     super.key,
     required this.workout,
     this.onTap,
     this.showDate = false,
+    this.onMoveUp,
+    this.onMoveDown,
   });
 
   @override
@@ -164,6 +172,41 @@ class WorkoutCard extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            if (onMoveUp != null || onMoveDown != null) ...[
+                              const SizedBox(width: 4),
+                              if (onMoveUp != null)
+                                IconButton(
+                                  key: Key('workout_move_up_${workout.id}'),
+                                  icon: Icon(
+                                    Icons.keyboard_arrow_up,
+                                    size: 18,
+                                    color: secondaryText,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 26,
+                                    minHeight: 26,
+                                  ),
+                                  tooltip: 'Nach oben verschieben',
+                                  onPressed: onMoveUp,
+                                ),
+                              if (onMoveDown != null)
+                                IconButton(
+                                  key: Key('workout_move_down_${workout.id}'),
+                                  icon: Icon(
+                                    Icons.keyboard_arrow_down,
+                                    size: 18,
+                                    color: secondaryText,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 26,
+                                    minHeight: 26,
+                                  ),
+                                  tooltip: 'Nach unten verschieben',
+                                  onPressed: onMoveDown,
+                                ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 6),

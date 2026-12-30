@@ -158,6 +158,53 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
+  /// Verschiebt eine geplante Einheit innerhalb desselben Kalendertags um
+  /// `delta` (`-1` = nach oben, `+1` = nach unten) und persistiert die neuen
+  /// `sortOrder`-Werte atomar per Firestore-Batch.
+  Future<void> _handleReorderWorkoutWithinDay({
+    required List<PlannedWorkout> dayWorkouts,
+    required int index,
+    required int delta,
+    required String activeAthleteId,
+    required bool isEn,
+  }) async {
+    final targetIndex = index + delta;
+    if (index < 0 ||
+        index >= dayWorkouts.length ||
+        targetIndex < 0 ||
+        targetIndex >= dayWorkouts.length) {
+      return;
+    }
+
+    final reordered = List<PlannedWorkout>.from(dayWorkouts);
+    final moved = reordered.removeAt(index);
+    reordered.insert(targetIndex, moved);
+
+    try {
+      await ref
+          .read(plannedWorkoutRepositoryProvider)
+          .reorderWithinDay(reordered);
+      _invalidateAthleteWorkouts(activeAthleteId);
+      final effectiveId = _resolveCurrentUid(activeAthleteId);
+      if (effectiveId != activeAthleteId) {
+        _invalidateAthleteWorkouts(effectiveId);
+      }
+    } catch (e) {
+      debugPrint('[CalendarScreen] Umsortieren fehlgeschlagen: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn
+                  ? 'Could not reorder workouts: $e'
+                  : 'Reihenfolge konnte nicht gespeichert werden: $e',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   /// Öffnet beim Zuweisen einer [WorkoutTemplate] (Drag & Drop oder 1-Klick aus
   /// der Kalender-Seitenleiste) den [V2ScheduleWorkoutDialog], sodass Serien/Sets,
   /// Intervall-Wiederholungen und Block-/Gesamtdauer per Copy-on-Schedule für
@@ -1021,48 +1068,74 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         secondaryText: secondaryText,
                         borderColor: borderColor,
                       ),
-                    for (final w in dayWorkouts)
-                      Draggable<PlannedWorkout>(
-                        data: w,
-                        feedback: Material(
-                          elevation: 6,
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 190,
-                            child: _buildCompactDesktopWorkoutCard(
-                              w,
-                              isDark: isDark,
-                              accent: accent,
-                              primaryText: primaryText,
-                              secondaryText: secondaryText,
-                              borderColor: borderColor,
+                    for (int wIdx = 0; wIdx < dayWorkouts.length; wIdx++) ...[
+                      Builder(
+                        builder: (ctx) {
+                          final w = dayWorkouts[wIdx];
+                          final moveUp = wIdx > 0
+                              ? () => _handleReorderWorkoutWithinDay(
+                                    dayWorkouts: dayWorkouts,
+                                    index: wIdx,
+                                    delta: -1,
+                                    activeAthleteId: activeAthleteId,
+                                    isEn: isEn,
+                                  )
+                              : null;
+                          final moveDown = wIdx < dayWorkouts.length - 1
+                              ? () => _handleReorderWorkoutWithinDay(
+                                    dayWorkouts: dayWorkouts,
+                                    index: wIdx,
+                                    delta: 1,
+                                    activeAthleteId: activeAthleteId,
+                                    isEn: isEn,
+                                  )
+                              : null;
+                          return Draggable<PlannedWorkout>(
+                            data: w,
+                            feedback: Material(
+                              elevation: 6,
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                width: 190,
+                                child: _buildCompactDesktopWorkoutCard(
+                                  w,
+                                  isDark: isDark,
+                                  accent: accent,
+                                  primaryText: primaryText,
+                                  secondaryText: secondaryText,
+                                  borderColor: borderColor,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        childWhenDragging: Opacity(
-                          opacity: 0.35,
-                          child: _buildCompactDesktopWorkoutCard(
-                            w,
-                            isDark: isDark,
-                            accent: accent,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            borderColor: borderColor,
-                          ),
-                        ),
-                        child: InkWell(
-                          onTap: () => showWorkoutDetailSheet(context, w),
-                          borderRadius: BorderRadius.circular(10),
-                          child: _buildCompactDesktopWorkoutCard(
-                            w,
-                            isDark: isDark,
-                            accent: accent,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            borderColor: borderColor,
-                          ),
-                        ),
+                            childWhenDragging: Opacity(
+                              opacity: 0.35,
+                              child: _buildCompactDesktopWorkoutCard(
+                                w,
+                                isDark: isDark,
+                                accent: accent,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                borderColor: borderColor,
+                              ),
+                            ),
+                            child: InkWell(
+                              onTap: () => showWorkoutDetailSheet(context, w),
+                              borderRadius: BorderRadius.circular(10),
+                              child: _buildCompactDesktopWorkoutCard(
+                                w,
+                                isDark: isDark,
+                                accent: accent,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                borderColor: borderColor,
+                                onMoveUp: moveUp,
+                                onMoveDown: moveDown,
+                              ),
+                            ),
+                          );
+                        },
                       ),
+                    ],
                     if (dayWorkouts.isEmpty && dayActivities.isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
@@ -1098,6 +1171,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required Color primaryText,
     required Color secondaryText,
     required Color borderColor,
+    VoidCallback? onMoveUp,
+    VoidCallback? onMoveDown,
   }) {
     final sportColor =
         AppColors.resolveSportColor(workout.sport, isDark: isDark);
@@ -1149,15 +1224,52 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            workout.cleanTitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.bold,
-              color: primaryText,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  workout.cleanTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: primaryText,
+                  ),
+                ),
+              ),
+              if (onMoveUp != null || onMoveDown != null) ...[
+                const SizedBox(width: 2),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onMoveUp != null)
+                      InkWell(
+                        key: Key('desktop_workout_move_up_${workout.id}'),
+                        onTap: onMoveUp,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Icon(
+                          Icons.keyboard_arrow_up,
+                          size: 16,
+                          color: secondaryText,
+                        ),
+                      ),
+                    if (onMoveDown != null)
+                      InkWell(
+                        key: Key('desktop_workout_move_down_${workout.id}'),
+                        onTap: onMoveDown,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Icon(
+                          Icons.keyboard_arrow_down,
+                          size: 16,
+                          color: secondaryText,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ],
           ),
         ],
       ),
@@ -1811,48 +1923,74 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         secondaryText: secondaryText,
                         borderColor: borderColor,
                       ),
-                    for (final w in dayWorkouts)
-                      Draggable<PlannedWorkout>(
-                        data: w,
-                        feedback: Material(
-                          elevation: 6,
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 190,
-                            child: _buildCompactDesktopWorkoutCard(
-                              w,
-                              isDark: isDark,
-                              accent: accent,
-                              primaryText: primaryText,
-                              secondaryText: secondaryText,
-                              borderColor: borderColor,
+                    for (int wIdx = 0; wIdx < dayWorkouts.length; wIdx++) ...[
+                      Builder(
+                        builder: (ctx) {
+                          final w = dayWorkouts[wIdx];
+                          final moveUp = wIdx > 0
+                              ? () => _handleReorderWorkoutWithinDay(
+                                    dayWorkouts: dayWorkouts,
+                                    index: wIdx,
+                                    delta: -1,
+                                    activeAthleteId: activeAthleteId,
+                                    isEn: isEn,
+                                  )
+                              : null;
+                          final moveDown = wIdx < dayWorkouts.length - 1
+                              ? () => _handleReorderWorkoutWithinDay(
+                                    dayWorkouts: dayWorkouts,
+                                    index: wIdx,
+                                    delta: 1,
+                                    activeAthleteId: activeAthleteId,
+                                    isEn: isEn,
+                                  )
+                              : null;
+                          return Draggable<PlannedWorkout>(
+                            data: w,
+                            feedback: Material(
+                              elevation: 6,
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                width: 190,
+                                child: _buildCompactDesktopWorkoutCard(
+                                  w,
+                                  isDark: isDark,
+                                  accent: accent,
+                                  primaryText: primaryText,
+                                  secondaryText: secondaryText,
+                                  borderColor: borderColor,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        childWhenDragging: Opacity(
-                          opacity: 0.35,
-                          child: _buildCompactDesktopWorkoutCard(
-                            w,
-                            isDark: isDark,
-                            accent: accent,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            borderColor: borderColor,
-                          ),
-                        ),
-                        child: InkWell(
-                          onTap: () => showWorkoutDetailSheet(context, w),
-                          borderRadius: BorderRadius.circular(10),
-                          child: _buildCompactDesktopWorkoutCard(
-                            w,
-                            isDark: isDark,
-                            accent: accent,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            borderColor: borderColor,
-                          ),
-                        ),
+                            childWhenDragging: Opacity(
+                              opacity: 0.35,
+                              child: _buildCompactDesktopWorkoutCard(
+                                w,
+                                isDark: isDark,
+                                accent: accent,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                borderColor: borderColor,
+                              ),
+                            ),
+                            child: InkWell(
+                              onTap: () => showWorkoutDetailSheet(context, w),
+                              borderRadius: BorderRadius.circular(10),
+                              child: _buildCompactDesktopWorkoutCard(
+                                w,
+                                isDark: isDark,
+                                accent: accent,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                borderColor: borderColor,
+                                onMoveUp: moveUp,
+                                onMoveDown: moveDown,
+                              ),
+                            ),
+                          );
+                        },
                       ),
+                    ],
                     if (dayWorkouts.isEmpty && dayActivities.isEmpty && isHovered)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -2440,10 +2578,28 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     : null,
               ),
             if (isV2Enabled)
-              for (final w in workouts)
+              for (int wIdx = 0; wIdx < workouts.length; wIdx++)
                 WorkoutCard(
-                  workout: w,
-                  onTap: () => showWorkoutDetailSheet(context, w),
+                  workout: workouts[wIdx],
+                  onTap: () => showWorkoutDetailSheet(context, workouts[wIdx]),
+                  onMoveUp: wIdx > 0
+                      ? () => _handleReorderWorkoutWithinDay(
+                            dayWorkouts: workouts,
+                            index: wIdx,
+                            delta: -1,
+                            activeAthleteId: athleteId,
+                            isEn: lang == 'en',
+                          )
+                      : null,
+                  onMoveDown: wIdx < workouts.length - 1
+                      ? () => _handleReorderWorkoutWithinDay(
+                            dayWorkouts: workouts,
+                            index: wIdx,
+                            delta: 1,
+                            activeAthleteId: athleteId,
+                            isEn: lang == 'en',
+                          )
+                      : null,
                 ),
           ],
         ],

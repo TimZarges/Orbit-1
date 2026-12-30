@@ -64,6 +64,10 @@ class PlannedWorkout {
   /// Optionaler Einheits-Kurzcode aus der Vorlagen-Datenbank (z. B. `"R 14"` oder `"L 27"`).
   final String? templateCode;
 
+  /// Optionale Sortierposition innerhalb desselben Kalendertags (0 = ganz oben;
+  /// Fallback auf [createdAt] für bestehende Alt-Daten ohne `sortOrder`).
+  final int? sortOrder;
+
   /// Zeitstempel der Erstellung.
   final DateTime? createdAt;
 
@@ -91,6 +95,7 @@ class PlannedWorkout {
     this.completedActivityId,
     this.templateId,
     this.templateCode,
+    this.sortOrder,
     this.createdAt,
     this.updatedAt,
   });
@@ -108,6 +113,26 @@ class PlannedWorkout {
 
   /// Liefert den bereinigten Titel ohne doppeltes `L01`–`R41`-Präfix.
   String get cleanTitle => WorkoutTemplate.cleanDisplayTitle(title);
+
+  /// Vergleicht zwei geplante Einheiten desselben Tages anhand von `sortOrder`
+  /// (aufsteigend, `null` hinter expliziten Werten) mit stabilem Fallback auf
+  /// `createdAt` (älteste zuerst) und Dokument-ID.
+  static int compareWithinDay(PlannedWorkout a, PlannedWorkout b) {
+    final aOrder = a.sortOrder;
+    final bOrder = b.sortOrder;
+    if (aOrder != null && bOrder != null && aOrder != bOrder) {
+      return aOrder.compareTo(bOrder);
+    }
+    if (aOrder != null && bOrder == null) return -1;
+    if (aOrder == null && bOrder != null) return 1;
+    final aCreated = a.createdAt;
+    final bCreated = b.createdAt;
+    if (aCreated != null && bCreated != null) {
+      final cmp = aCreated.compareTo(bCreated);
+      if (cmp != 0) return cmp;
+    }
+    return a.id.compareTo(b.id);
+  }
 
   bool get isCompleted => status == 'COMPLETED';
   bool get isSkipped => status == 'SKIPPED';
@@ -192,6 +217,7 @@ class PlannedWorkout {
           (map['activityId'] as String?),
       templateId: map['templateId'] as String?,
       templateCode: map['templateCode'] as String?,
+      sortOrder: (map['sortOrder'] as num?)?.toInt(),
       createdAt: created,
       updatedAt: updated,
     );
@@ -222,6 +248,7 @@ class PlannedWorkout {
       'templateId': templateId,
       if (templateCode != null && templateCode!.trim().isNotEmpty)
         'templateCode': templateCode!.trim(),
+      if (sortOrder != null) 'sortOrder': sortOrder,
       'createdAt': createdAt != null
           ? Timestamp.fromDate(createdAt!)
           : FieldValue.serverTimestamp(),
@@ -250,6 +277,7 @@ class PlannedWorkout {
     String? completedActivityId,
     String? templateId,
     String? templateCode,
+    int? sortOrder,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -274,6 +302,7 @@ class PlannedWorkout {
       completedActivityId: completedActivityId ?? this.completedActivityId,
       templateId: templateId ?? this.templateId,
       templateCode: templateCode ?? this.templateCode,
+      sortOrder: sortOrder ?? this.sortOrder,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
