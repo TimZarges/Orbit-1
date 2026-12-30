@@ -64,6 +64,33 @@ class CalendarScreen extends ConsumerStatefulWidget {
     this.hideSafeAreaTop = false,
   });
 
+  /// Filtert und sortiert alle absolvierten Einheiten eines Kalendertags
+  /// strikt chronologisch aufsteigend nach Startzeit (`startTimeUtc` ASC):
+  /// morgens/früheste Einheit oben, spätere/abends unten.
+  static List<Activity> sortActivitiesForDay(
+    Iterable<Activity> activities,
+    String dayIso,
+  ) {
+    final list = activities.where((a) => a.localDate == dayIso).toList();
+    list.sort((a, b) {
+      final timeCmp = a.startTimeUtc.compareTo(b.startTimeUtc);
+      if (timeCmp != 0) return timeCmp;
+      return a.id.compareTo(b.id);
+    });
+    return list;
+  }
+
+  /// Filtert und sortiert alle geplanten Einheiten eines Kalendertags nach
+  /// persistenter Tages-Reihenfolge (`sortOrder` ASC, Fallback `createdAt`).
+  static List<PlannedWorkout> sortPlannedWorkoutsForDay(
+    Iterable<PlannedWorkout> workouts,
+    String dayIso,
+  ) {
+    final list = workouts.where((w) => w.localDate == dayIso).toList();
+    list.sort(PlannedWorkout.compareWithinDay);
+    return list;
+  }
+
   @override
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
 }
@@ -867,12 +894,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       context,
                       day: days[i],
                       weekdayShort: weekdayLabels[i],
-                      dayWorkouts: workouts
-                          .where((w) => w.localDate == _toIsoDateKey(days[i]))
-                          .toList(),
-                      dayActivities: activities
-                          .where((a) => a.localDate == _toIsoDateKey(days[i]))
-                          .toList(),
+                      dayWorkouts: CalendarScreen.sortPlannedWorkoutsForDay(
+                        workouts,
+                        _toIsoDateKey(days[i]),
+                      ),
+                      dayActivities: CalendarScreen.sortActivitiesForDay(
+                        activities,
+                        _toIsoDateKey(days[i]),
+                      ),
                       isToday: _toIsoDateKey(days[i]) == todayIso,
                       isSelected: _toIsoDateKey(days[i]) == selectedIso,
                       activeAthleteId: activeAthleteId,
@@ -1804,9 +1833,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final dayIso = _toIsoDateKey(day);
     final isToday = dayIso == todayIso;
     final isSelected = dayIso == selectedIso;
-    final dayWorkouts = workouts.where((w) => w.localDate == dayIso).toList();
+    final dayWorkouts =
+        CalendarScreen.sortPlannedWorkoutsForDay(workouts, dayIso);
     final dayActivities =
-        activities.where((a) => a.localDate == dayIso).toList();
+        CalendarScreen.sortActivitiesForDay(activities, dayIso);
 
     return DragTarget<Object>(
       key: Key('calendar_month_day_$dayIso'),
@@ -2081,9 +2111,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               final weekdayShort =
                   weekdayLabels[(day.weekday - 1).clamp(0, 6)];
               final dayWorkouts =
-                  workouts.where((w) => w.localDate == dayIso).toList();
+                  CalendarScreen.sortPlannedWorkoutsForDay(workouts, dayIso);
               final dayActivities =
-                  activities.where((a) => a.localDate == dayIso).toList();
+                  CalendarScreen.sortActivitiesForDay(activities, dayIso);
 
               return DragTarget<Object>(
                 key: Key('calendar_desktop_list_day_$dayIso'),
@@ -2387,10 +2417,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         final day = monday.add(Duration(days: index));
         final dayStr = _toIsoDateKey(day);
         final dayWorkouts = isV2Enabled
-            ? workouts.where((w) => w.localDate == dayStr).toList()
+            ? CalendarScreen.sortPlannedWorkoutsForDay(workouts, dayStr)
             : const <PlannedWorkout>[];
         final dayActivities =
-            activities.where((a) => a.localDate == dayStr).toList();
+            CalendarScreen.sortActivitiesForDay(activities, dayStr);
         final isToday = todayIso == dayStr;
 
         return _buildDaySection(
@@ -2634,10 +2664,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     final selectedDayStr = _toIsoDateKey(selectedDate);
     final selectedDayWorkouts = isV2Enabled
-        ? workouts.where((w) => w.localDate == selectedDayStr).toList()
+        ? CalendarScreen.sortPlannedWorkoutsForDay(workouts, selectedDayStr)
         : const <PlannedWorkout>[];
     final selectedDayActivities =
-        activities.where((a) => a.localDate == selectedDayStr).toList();
+        CalendarScreen.sortActivitiesForDay(activities, selectedDayStr);
     final weekdayLabels = AppStrings.weekdayShortLabels(lang: lang);
     final todayStr = _toIsoDateKey(DateTime.now());
 
@@ -2677,10 +2707,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               final isToday = dayStr == todayStr;
               final isSelected = dayStr == selectedDayStr;
               final dayWorkouts = isV2Enabled
-                  ? workouts.where((w) => w.localDate == dayStr).toList()
+                  ? CalendarScreen.sortPlannedWorkoutsForDay(workouts, dayStr)
                   : const <PlannedWorkout>[];
               final dayActivities =
-                  activities.where((a) => a.localDate == dayStr).toList();
+                  CalendarScreen.sortActivitiesForDay(activities, dayStr);
 
               Color cellBg;
               Border cellBorder;
