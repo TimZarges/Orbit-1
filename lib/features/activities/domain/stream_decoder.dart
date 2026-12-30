@@ -106,22 +106,178 @@ class StreamDecoder {
   }
 }
 
+/// Hilfsklasse zur Normalisierung und geordneten Ermittlung aller möglichen
+/// Cloud-Storage-Pfade für aktuelle und ältere (Legacy-)Aktivitäts-Streams.
+class ActivityStreamPathResolver {
+  const ActivityStreamPathResolver._();
+
+  /// Normalisiert einen Storage-Pfad (entfernt `gs://<bucket>/` sowie führende `/`).
+  static String? normalizeStoragePath(String? rawPath) {
+    if (rawPath == null) return null;
+    var path = rawPath.trim();
+    if (path.isEmpty) return null;
+    if (path.startsWith('gs://')) {
+      final slashIdx = path.indexOf('/', 5);
+      if (slashIdx <= 0 || slashIdx + 1 >= path.length) return null;
+      path = path.substring(slashIdx + 1);
+    }
+    while (path.startsWith('/')) {
+      path = path.substring(1);
+    }
+    return path.isEmpty ? null : path;
+  }
+
+  /// Liefert die geordnete, deduplizierte Kandidaten-Liste von Storage-Pfaden
+  /// für eine Aktivität (aktuelles `.json.gz`, Legacy-`.json`, ggf. Legacy-ID
+  /// aus `rawFilePath` sowie `.json`/`.gpx`-Rohdateien als Fallback).
+  static List<String> buildCandidatePaths({
+    required String athleteId,
+    required String activityId,
+    String? streamsPath,
+    String? rawFilePath,
+  }) {
+    final candidates = <String>[];
+    void addUnique(String? p) {
+      final norm = normalizeStoragePath(p);
+      if (norm != null && !candidates.contains(norm)) {
+        candidates.add(norm);
+      }
+    }
+
+    // 1. Explizit im Dokument hinterlegter Stream-Pfad
+    addUnique(streamsPath);
+
+    // 2. Kanonischer 1-Hz-Stream-Pfad (.json.gz) und unkomprimierter Legacy-Pfad (.json)
+    if (athleteId.isNotEmpty && activityId.isNotEmpty) {
+      addUnique('users/$athleteId/streams/$activityId.json.gz');
+      addUnique('users/$athleteId/streams/$activityId.json');
+    }
+
+    // 3. Falls `rawFilePath` eine abweichende Datei-ID nutzt oder selbst JSON/GPX ist
+    final normRaw = normalizeStoragePath(rawFilePath);
+    if (normRaw != null) {
+      final baseName = normRaw.split('/').last;
+      final legacyId = baseName
+          .replaceAll(RegExp(r'\.(fit|tcx|gpx|json)(\.gz)?$', caseSensitive: false), '');
+      if (athleteId.isNotEmpty &&
+          legacyId.isNotEmpty &&
+          legacyId != activityId) {
+        addUnique('users/$athleteId/streams/$legacyId.json.gz');
+        addUnique('users/$athleteId/streams/$legacyId.json');
+      }
+      final lowerRaw = normRaw.toLowerCase();
+      if (lowerRaw.endsWith('.json') ||
+          lowerRaw.endsWith('.json.gz') ||
+          lowerRaw.endsWith('.gpx') ||
+          lowerRaw.endsWith('.gpx.gz')) {
+        addUnique(normRaw);
+      }
+    }
+
+    return candidates;
+  }
+}
+
 /// Plattformunabhängige Dekodierung von GZIP-komprimierten oder rohen
-/// JSON-Telemetrie-Streams (Web, Android, iOS & Desktop ohne `dart:io`).
+/// JSON-/GPX-Telemetrie-Streams (Web, Android, iOS & Desktop ohne `dart:io`).
 ActivityStream _decodeBytesIsolate(List<int> bytes) {
   try {
     List<int> uncompressed = bytes;
-    // GZIP Magic Bytes prüfen (0x1F, 0x8B) und rein in Dart entpacken,
-    // da `dart:io` `gzip.decode` in Flutter Web `UnsupportedError` wirft.
-    if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
-      uncompressed = const GZipDecoder().decodeBytes(bytes);
+    // Bis zu 2× GZIP-Magic-Bytes prüfen (0x1F, 0x8B) für einfach oder doppelt
+    // komprimierte Dateien, rein in Dart ohne `dart:io`.
+    for (int pass = 0; pass < 2; pass++) {
+      if (uncompressed.length >= 2 &&
+          uncompressed[0] == 0x1f &&
+          uncompressed[1] == 0x8b) {
+        uncompressed = const GZipDecoder().decodeBytes(uncompressed);
+      } else {
+        break;
+      }
     }
 
-    final jsonString = utf8.decode(uncompressed);
-    final map = json.decode(jsonString) as Map<String, dynamic>;
-    return ActivityStream.fromJsonMap(map);
+    // Optionales UTF-8 BOM entfernen
+    if (uncompressed.length >= 3 &&
+        uncompressed[0] == 0xef &&
+        uncompressed[1] == 0xbb &&
+        uncompressed[2] == 0xbf) {
+      uncompressed = uncompressed.sublist(3);
+    }
+
+    final text = utf8.decode(uncompressed, allowMalformed: true).trimLeft();
+    if (text.isEmpty) {
+      return const ActivityStream(lengthSec: 0, points: []);
+    }
+
+    // Legacy-GPX-Fallback (z. B. ältere `.gpx`-Rohdateien ohne erzeugtes `.json.gz`)
+    if (text.startsWith('<') && text.contains('<trkpt')) {
+      return _decodeLegacyGpxXml(text);
+    }
+
+    final decoded = json.decode(text);
+    if (decoded is Map<String, dynamic>) {
+      return ActivityStream.fromJsonMap(decoded);
+    }
+    if (decoded is List) {
+      return ActivityStream.fromJsonMap({'samples': decoded});
+    }
+    return const ActivityStream(lengthSec: 0, points: []);
   } catch (e) {
     debugPrint('[StreamDecoder] Fehler beim Dekodieren des 1-Hz-Streams: $e');
     return const ActivityStream(lengthSec: 0, points: []);
   }
+}
+
+/// Parst `<trkpt lat="..." lon="...">`-Elemente aus einer Legacy-GPX-Datei in einen [ActivityStream].
+ActivityStream _decodeLegacyGpxXml(String xml) {
+  final trkptRegex = RegExp(
+    r'<trkpt\b[^>]*?lat="([^"]+)"[^>]*?lon="([^"]+)"[^>]*>([\s\S]*?)</trkpt>',
+    caseSensitive: false,
+  );
+  final eleRegex = RegExp(r'<ele>([^<]+)</ele>', caseSensitive: false);
+  final hrRegex = RegExp(r'<(?:\w+:)?hr>([^<]+)</(?:\w+:)?hr>', caseSensitive: false);
+  final cadRegex = RegExp(r'<(?:\w+:)?cad>([^<]+)</(?:\w+:)?cad>', caseSensitive: false);
+  final timeRegex = RegExp(r'<time>([^<]+)</time>', caseSensitive: false);
+
+  final points = <ActivityStreamPoint>[];
+  DateTime? firstTime;
+  int idx = 0;
+
+  for (final match in trkptRegex.allMatches(xml)) {
+    final lat = double.tryParse(match.group(1) ?? '');
+    final lng = double.tryParse(match.group(2) ?? '');
+    if (lat == null || lng == null || (lat == 0.0 && lng == 0.0)) continue;
+    final body = match.group(3) ?? '';
+
+    final ele = double.tryParse(eleRegex.firstMatch(body)?.group(1)?.trim() ?? '');
+    final hr = double.tryParse(hrRegex.firstMatch(body)?.group(1)?.trim() ?? '');
+    final cad = double.tryParse(cadRegex.firstMatch(body)?.group(1)?.trim() ?? '');
+    final timeStr = timeRegex.firstMatch(body)?.group(1)?.trim();
+    final parsedTime = timeStr != null ? DateTime.tryParse(timeStr) : null;
+
+    int timeSec = idx;
+    if (parsedTime != null) {
+      firstTime ??= parsedTime;
+      timeSec = parsedTime.difference(firstTime).inSeconds.clamp(0, 172800);
+    }
+
+    points.add(
+      ActivityStreamPoint(
+        timeSec: timeSec,
+        lat: lat,
+        lng: lng,
+        altitudeM: ele,
+        hr: hr,
+        cadence: cad,
+      ),
+    );
+    idx++;
+  }
+
+  final totalSec = points.isNotEmpty ? points.last.timeSec + 1 : 0;
+  return ActivityStream(
+    version: 1,
+    sampleRateSec: 1,
+    lengthSec: totalSec,
+    points: points,
+  );
 }

@@ -119,22 +119,87 @@ class ActivityStream {
   double get maxSpeedMps =>
       points.map((p) => p.speedMps ?? 0.0).fold(0.0, (a, b) => a > b ? a : b);
 
-  factory ActivityStream.fromJsonMap(Map<String, dynamic> json) {
+  /// Normalisiert einen Koordinatenwert (inkl. automatischer Umrechnung roher
+  /// Garmin-FIT-Semicircles `|v| > 180` in Dezimalgrad) und filtert ungültige Werte.
+  static double? _normalizeCoord(dynamic raw, {required bool isLat}) {
+    final val = (raw as num?)?.toDouble();
+    if (val == null || !val.isFinite) return null;
+    double deg = val;
+    // Rohe Garmin-Semicircles erkennen (Dezimalgrad liegt immer in [-90..90] / [-180..180])
+    if (deg.abs() > 180.0) {
+      deg = deg * (180.0 / 2147483648.0);
+    }
+    final maxAbs = isLat ? 90.0 : 180.0;
+    if (deg.abs() > maxAbs) return null;
+    return deg;
+  }
+
+  /// Parst einen [ActivityStream] aus dem aktuellen ORBIT-Spaltenformat sowie
+  /// aus älteren Legacy-Schemas (`samples[]`, `points[]`, `records[]`, `latlng`,
+  /// `position_lat`/`position_long`, Semicircles oder verschachteltem `streams:{}`).
+  factory ActivityStream.fromJsonMap(Map<String, dynamic> rawJson) {
+    // Verschachtelte Wrapper (`{ "streams": { ... } }`) transparent entpacken
+    final Map<String, dynamic> json = rawJson['streams'] is Map
+        ? Map<String, dynamic>.from(rawJson['streams'] as Map)
+        : rawJson;
+
     final version = (json['version'] as num?)?.toInt() ?? 1;
     final sampleRateSec = (json['sampleRateSec'] as num?)?.toInt() ?? 1;
     final length = (json['length'] as num?)?.toInt() ??
         (json['lengthSec'] as num?)?.toInt() ??
         0;
 
+    // Legacy-Objekt-Listen (`samples[]`, `points[]`, `records[]`) wie bei Garmin activityDetails
+    final rawObjectList = (json['samples'] ??
+        json['points'] ??
+        json['records']) as List<dynamic>?;
+    if (rawObjectList != null &&
+        rawObjectList.isNotEmpty &&
+        rawObjectList.first is Map &&
+        json['time'] == null &&
+        json['heartRate'] == null) {
+      return _fromLegacyObjectList(
+        rawObjectList,
+        version: version,
+        sampleRateSec: sampleRateSec,
+      );
+    }
+
     final timeList = json['time'] as List<dynamic>? ?? const [];
-    final hrList = (json['heartRate'] ?? json['hr']) as List<dynamic>?;
+    final hrList =
+        (json['heartRate'] ?? json['heart_rate'] ?? json['hr']) as List<dynamic>?;
     final powerList = (json['power'] ?? json['watts']) as List<dynamic>?;
     final cadList = json['cadence'] as List<dynamic>?;
-    final speedList = json['speed'] as List<dynamic>?;
-    final altList = json['altitude'] as List<dynamic>?;
-    final latList = (json['positionLat'] ?? json['lat']) as List<dynamic>?;
-    final lngList = (json['positionLng'] ?? json['positionLong'] ?? json['lng'])
-        as List<dynamic>?;
+    final speedList =
+        (json['speed'] ?? json['enhanced_speed']) as List<dynamic>?;
+    final altList =
+        (json['altitude'] ?? json['enhanced_altitude'] ?? json['elevation'])
+            as List<dynamic>?;
+
+    List<dynamic>? latList = (json['positionLat'] ??
+        json['position_lat'] ??
+        json['lat'] ??
+        json['latitude'] ??
+        json['latitudeInDegree']) as List<dynamic>?;
+    List<dynamic>? lngList = (json['positionLng'] ??
+        json['positionLong'] ??
+        json['position_long'] ??
+        json['lng'] ??
+        json['lon'] ??
+        json['longitude'] ??
+        json['longitudeInDegree']) as List<dynamic>?;
+
+    // Legacy `latlng: [[lat, lng], ...]`-Format unterstützen
+    if ((latList == null || lngList == null) && json['latlng'] is List) {
+      final pairs = json['latlng'] as List<dynamic>;
+      latList = pairs
+          .map((e) => (e is List && e.length >= 2) ? e[0] : null)
+          .toList(growable: false);
+      lngList = pairs
+          .map((e) => (e is List && e.length >= 2) ? e[1] : null)
+          .toList(growable: false);
+    }
+
     final tempList = json['temperature'] as List<dynamic>?;
     final coreTempList = json['coreTemperature'] as List<dynamic>?;
 
@@ -163,20 +228,41 @@ class ActivityStream {
         cumulativeDist += s * sampleRateSec;
       }
 
+      final rawLat = (latList != null && i < latList.length)
+          ? _normalizeCoord(latList[i], isLat: true)
+          : null;
+      final rawLng = (lngList != null && i < lngList.length)
+          ? _normalizeCoord(lngList[i], isLat: false)
+          : null;
+      // Null-Insel (0.0, 0.0) herausfiltern
+      final hasValidCoords =
+          rawLat != null && rawLng != null && (rawLat != 0.0 || rawLng != 0.0);
+
       points.add(
-        ActivityStreamPoint.fromArrays(
-          index: i,
-          time: effectiveTimeList,
-          heartRate: hrList,
-          power: powerList,
-          cadence: cadList,
-          speed: speedList,
-          altitude: altList,
-          positionLat: latList,
-          positionLng: lngList,
-          temperature: tempList,
-          coreTemperature: coreTempList,
-          cumulativeDistance: cumulativeDist,
+        ActivityStreamPoint(
+          timeSec: (effectiveTimeList[i] as num?)?.toInt() ?? i,
+          hr: hrList != null && i < hrList.length
+              ? (hrList[i] as num?)?.toDouble()
+              : null,
+          power: powerList != null && i < powerList.length
+              ? (powerList[i] as num?)?.toDouble()
+              : null,
+          cadence: cadList != null && i < cadList.length
+              ? (cadList[i] as num?)?.toDouble()
+              : null,
+          speedMps: s,
+          altitudeM: altList != null && i < altList.length
+              ? (altList[i] as num?)?.toDouble()
+              : null,
+          lat: hasValidCoords ? rawLat : null,
+          lng: hasValidCoords ? rawLng : null,
+          tempC: tempList != null && i < tempList.length
+              ? (tempList[i] as num?)?.toDouble()
+              : null,
+          coreTempC: coreTempList != null && i < coreTempList.length
+              ? (coreTempList[i] as num?)?.toDouble()
+              : null,
+          distanceM: cumulativeDist,
         ),
       );
     }
@@ -185,6 +271,99 @@ class ActivityStream {
       version: version,
       sampleRateSec: sampleRateSec,
       lengthSec: count * sampleRateSec,
+      points: points,
+    );
+  }
+
+  /// Konvertiert ein Legacy-Array von Sample-/Point-Objekten (z. B. Garmin `samples[]`).
+  static ActivityStream _fromLegacyObjectList(
+    List<dynamic> list, {
+    required int version,
+    required int sampleRateSec,
+  }) {
+    final points = <ActivityStreamPoint>[];
+    int? firstTimestampSec;
+    double cumulativeDist = 0.0;
+
+    for (int i = 0; i < list.length; i++) {
+      final raw = list[i];
+      if (raw is! Map) continue;
+      final m = Map<String, dynamic>.from(raw);
+
+      int timeSec;
+      final explicitOffset =
+          (m['timerDurationInSeconds'] ?? m['timeSec'] ?? m['elapsedSec'])
+              as num?;
+      final absStart = (m['startTimeInSeconds'] ?? m['timestamp']) as num?;
+      if (explicitOffset != null) {
+        timeSec = explicitOffset.toInt();
+      } else if (absStart != null) {
+        firstTimestampSec ??= absStart.toInt();
+        timeSec = (absStart.toInt() - firstTimestampSec).clamp(0, 172800);
+      } else {
+        timeSec = i * sampleRateSec;
+      }
+
+      final hr = (m['heartRate'] ?? m['hr'] ?? m['heart_rate']) as num?;
+      final power = (m['powerInWatts'] ?? m['power'] ?? m['watts']) as num?;
+      final cadence = (m['bikeCadenceInRPM'] ??
+          m['stepsPerMinute'] ??
+          m['cadence']) as num?;
+      final speed = (m['speedMetersPerSecond'] ??
+          m['speedMps'] ??
+          m['speed'] ??
+          m['enhancedSpeed']) as num?;
+      final altitude = (m['elevationInMeters'] ??
+          m['altitudeM'] ??
+          m['altitude'] ??
+          m['ele']) as num?;
+      final lat = _normalizeCoord(
+        m['latitudeInDegree'] ?? m['positionLat'] ?? m['position_lat'] ?? m['lat'] ?? m['latitude'],
+        isLat: true,
+      );
+      final lng = _normalizeCoord(
+        m['longitudeInDegree'] ??
+            m['positionLng'] ??
+            m['positionLong'] ??
+            m['position_long'] ??
+            m['lng'] ??
+            m['lon'] ??
+            m['longitude'],
+        isLat: false,
+      );
+      final hasValidCoords =
+          lat != null && lng != null && (lat != 0.0 || lng != 0.0);
+
+      final speedD = speed?.toDouble();
+      if (speedD != null && speedD > 0) {
+        cumulativeDist += speedD * sampleRateSec;
+      }
+      final distM =
+          (m['totalDistanceInMeters'] ?? m['distanceM'] ?? cumulativeDist)
+              as num;
+
+      points.add(
+        ActivityStreamPoint(
+          timeSec: timeSec,
+          hr: hr?.toDouble(),
+          power: power?.toDouble(),
+          cadence: cadence?.toDouble(),
+          speedMps: speedD,
+          altitudeM: altitude?.toDouble(),
+          lat: hasValidCoords ? lat : null,
+          lng: hasValidCoords ? lng : null,
+          tempC: (m['airTemperatureCelcius'] ?? m['tempC'] ?? m['temperature'])
+              ?.toDouble(),
+          distanceM: distM.toDouble(),
+        ),
+      );
+    }
+
+    final totalSec = points.isNotEmpty ? points.last.timeSec + 1 : 0;
+    return ActivityStream(
+      version: version,
+      sampleRateSec: sampleRateSec,
+      lengthSec: totalSec,
       points: points,
     );
   }

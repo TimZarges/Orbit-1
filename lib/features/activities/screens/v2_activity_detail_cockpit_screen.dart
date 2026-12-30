@@ -120,6 +120,7 @@ class _V2ActivityDetailCockpitScreenState
   String? _expandedMetricKey;
   ActivityStreamPoint? _scrubbedPoint;
   bool _isDownloadingFit = false;
+  String? _streamLoadErrorCode;
 
   // Zwischengespeicherte 1-Hz-Analyse-Ergebnisse (verhindert teure O(N)-Neuberechnung bei jedem build())
   V2TrimpExpResult? _cachedTrimp;
@@ -270,24 +271,43 @@ class _V2ActivityDetailCockpitScreenState
       }
     }
 
-    // 2. Echten GZIP-1-Hz-Stream aus Cloud Storage laden (bevorzugt `activity.streamsPath`)
+    // 2. Echten 1-Hz-Stream aus Cloud Storage laden (inkl. Legacy-Pfad- & Format-Fallbacks)
+    String? lastStreamErrorCode;
     if (athleteId.isNotEmpty && activityId.isNotEmpty) {
-      try {
-        final explicitPath = widget.activity.streamsPath?.trim();
-        final streamPath = (explicitPath != null && explicitPath.isNotEmpty)
-            ? explicitPath
-            : 'users/$athleteId/streams/$activityId.json.gz';
-        final bytes = await FirebaseStorage.instance
-            .ref(streamPath)
-            .getData(15 * 1024 * 1024);
-        if (bytes != null && bytes.isNotEmpty) {
-          final decoded = await StreamDecoder.decodeBytes(bytes);
-          if (decoded.points.isNotEmpty) {
-            loadedStream = decoded;
+      final candidatePaths = ActivityStreamPathResolver.buildCandidatePaths(
+        athleteId: athleteId,
+        activityId: activityId,
+        streamsPath: widget.activity.streamsPath,
+        rawFilePath: widget.activity.rawFilePath,
+      );
+      for (final streamPath in candidatePaths) {
+        try {
+          final bytes = await FirebaseStorage.instance
+              .ref(streamPath)
+              .getData(15 * 1024 * 1024);
+          if (bytes != null && bytes.isNotEmpty) {
+            final decoded = await StreamDecoder.decodeBytes(bytes);
+            if (decoded.points.isNotEmpty) {
+              loadedStream = decoded;
+              lastStreamErrorCode = null;
+              break;
+            }
+            lastStreamErrorCode = 'empty-or-invalid-stream';
+            debugPrint(
+              '[V2ActivityCockpit] Stream leer/nicht dekodierbar (path=$streamPath)',
+            );
           }
+        } on FirebaseException catch (e) {
+          lastStreamErrorCode = e.code;
+          debugPrint(
+            '[V2ActivityCockpit] Stream-Abruf fehlgeschlagen (path=$streamPath, code=${e.code})',
+          );
+        } catch (e) {
+          lastStreamErrorCode = 'download-error';
+          debugPrint(
+            '[V2ActivityCockpit] Stream-Abruf fehlgeschlagen (path=$streamPath, error=$e)',
+          );
         }
-      } catch (e) {
-        debugPrint('[Phase 2.4] 1-Hz-Stream nicht aus Storage geladen: $e');
       }
     }
 
@@ -295,6 +315,10 @@ class _V2ActivityDetailCockpitScreenState
       setState(() {
         _stream =
             loadedStream ?? const ActivityStream(lengthSec: 0, points: []);
+        _streamLoadErrorCode =
+            (loadedStream == null || loadedStream.points.isEmpty)
+                ? (lastStreamErrorCode ?? 'object-not-found')
+                : null;
         _restingHrBpm = widget.restingHrOverride ?? restingHr;
         _maxHrBpm = widget.maxHrOverride ?? maxHr;
         _lthrBpm = widget.lthrOverride ?? lthr;
@@ -898,6 +922,54 @@ class _V2ActivityDetailCockpitScreenState
                             distanceM: widget.activity.distanceM,
                             languageCode: lang,
                             scrubbedPoint: _scrubbedPoint,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
+                        // Ehrlicher Hinweis bei älteren Aktivitäten ohne 1-Hz-Rohdaten in Storage
+                        if (stream.points.isEmpty &&
+                            (viewConfig.showOneHzCharts ||
+                                viewConfig.showGpxPreview) &&
+                            _resolveGpxTrackPoints(stream).isEmpty) ...[
+                          Container(
+                            key: const Key('v2_legacy_no_stream_notice'),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: subtleBg,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.cardBorderFor(isDark: isDark),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.info_outline,
+                                  size: 18,
+                                  color: secondaryText,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _streamLoadErrorCode == 'unauthorized' ||
+                                            _streamLoadErrorCode ==
+                                                'permission-denied'
+                                        ? (isEn
+                                            ? 'No permission to load 1-Hz telemetry files for this activity.'
+                                            : 'Keine Berechtigung zum Laden der 1-Hz-Rohdaten dieser Aktivität.')
+                                        : (isEn
+                                            ? 'No 1-Hz telemetry or GPS track file is stored for this older activity. Saved summary metrics and laps remain available.'
+                                            : 'Für diese ältere Aktivität liegen keine 1-Hz-Rohdaten oder GPS-Spuren in der Datenbank vor. Gespeicherte Kennzahlen und Runden bleiben vollständig erhalten.'),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: secondaryText,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 14),
                         ],

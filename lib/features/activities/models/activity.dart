@@ -485,7 +485,10 @@ class Activity {
       matchStatus: data['matchStatus'] as String?,
       rawFilePath:
           (data['rawFilePath'] as String?) ?? (data['storagePath'] as String?),
-      streamsPath: data['streamsPath'] as String?,
+      streamsPath: (data['streamsPath'] as String?) ??
+          (data['streamPath'] as String?) ??
+          (data['streamsUrl'] as String?) ??
+          (data['gpxPath'] as String?),
       rpe2d: data['rpe2d'] is Map
           ? ActivityRpe2d.fromMap(
               Map<String, dynamic>.from(data['rpe2d'] as Map),
