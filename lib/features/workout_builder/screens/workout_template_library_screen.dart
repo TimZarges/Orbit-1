@@ -148,6 +148,8 @@ class _WorkoutTemplateLibraryScreenState
       settingsControllerProvider.select((s) => s.languageCode),
     );
     final isEn = lang == 'en';
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
@@ -571,6 +573,8 @@ class _WorkoutTemplateLibraryScreenState
   }) {
     final sportColor =
         AppColors.resolveSportColor(template.sport, isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final cardBg = AppColors.cardBg(isDark: isDark);
@@ -923,6 +927,8 @@ class _WorkoutTemplateLibraryScreenState
     required bool isEn,
     bool closeSheetBeforeAction = false,
   }) {
+    final accent = AppColors.primaryAccent(isDark: isDark);
+    final onAccent = isDark ? AppColors.navy : AppColors.white;
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
