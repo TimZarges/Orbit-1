@@ -137,11 +137,11 @@ export function buildGarminOAuth2AuthorizeUrl(params: {
 }): string {
   const url = new URL(GARMIN_OAUTH2_AUTHORIZE_URL);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("client_id", params.clientId);
-  url.searchParams.set("redirect_uri", params.redirectUri);
-  url.searchParams.set("code_challenge", params.codeChallenge);
+  url.searchParams.set("client_id", params.clientId.trim());
+  url.searchParams.set("redirect_uri", params.redirectUri.trim());
+  url.searchParams.set("code_challenge", params.codeChallenge.trim());
   url.searchParams.set("code_challenge_method", "S256");
-  url.searchParams.set("state", params.state);
+  url.searchParams.set("state", params.state.trim());
   return url.toString();
 }
 
@@ -213,13 +213,14 @@ export async function exchangeGarminAuthCodeForTokens(params: {
   clientId: string;
   clientSecret: string;
 }): Promise<GarminOAuth2TokenResponse> {
+  // Geheimnisse und Parameter strikt trimmen, um 401 durch Trailing-Newlines (\n) auszuschließen
   const body = new URLSearchParams({
     grant_type: "authorization_code",
-    client_id: params.clientId,
-    client_secret: params.clientSecret,
-    code: params.code,
-    code_verifier: params.codeVerifier,
-    redirect_uri: params.redirectUri,
+    client_id: params.clientId.trim(),
+    client_secret: params.clientSecret.trim(),
+    code: params.code.trim(),
+    code_verifier: params.codeVerifier.trim(),
+    redirect_uri: params.redirectUri.trim(),
   });
 
   const response = await axios.post(GARMIN_OAUTH2_TOKEN_URL, body.toString(), {
@@ -246,11 +247,12 @@ export async function refreshGarminOAuth2Tokens(params: {
   clientId: string;
   clientSecret: string;
 }): Promise<GarminOAuth2TokenResponse> {
+  // Geheimnisse und Refresh-Token strikt trimmen (Schutz vor Trailing-Newlines aus Secret Manager)
   const body = new URLSearchParams({
     grant_type: "refresh_token",
-    client_id: params.clientId,
-    client_secret: params.clientSecret,
-    refresh_token: params.refreshToken,
+    client_id: params.clientId.trim(),
+    client_secret: params.clientSecret.trim(),
+    refresh_token: params.refreshToken.trim(),
   });
 
   const response = await axios.post(GARMIN_OAUTH2_TOKEN_URL, body.toString(), {

@@ -50,6 +50,40 @@ function isSafeOAuthStateId(raw: string | null | undefined): raw is string {
 }
 
 /**
+ * Liest einen Secret-Wert robust aus und entfernt führende/nachgestellte Leerzeichen sowie `\r`/`\n`.
+ */
+function readTrimmedSecret(secretParam: { value: () => string }): string {
+  const raw = secretParam.value();
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+/**
+ * Strukturierter Fehler-Wrapper mit exakter OAuth-2.0-Phase (`stage`) und HTTP-Status,
+ * ohne jemals Secrets, Tokens oder Query-Strings zu loggen.
+ */
+class GarminOAuthStageError extends Error {
+  readonly stage: "token_exchange" | "user_id" | "firestore_write";
+  readonly httpStatus: number | null;
+  readonly garminErrorCode: string | null;
+
+  constructor(
+    stage: "token_exchange" | "user_id" | "firestore_write",
+    cause: any
+  ) {
+    const status = typeof cause?.response?.status === "number" ? cause.response.status : null;
+    const rawData = cause?.response?.data;
+    const garminErrorCode =
+      rawData && typeof rawData === "object" && typeof rawData.error === "string"
+        ? rawData.error
+        : null;
+    super(cause?.message || `Garmin OAuth 2.0 Fehler in Phase ${stage}`);
+    this.stage = stage;
+    this.httpStatus = status;
+    this.garminErrorCode = garminErrorCode;
+  }
+}
+
+/**
  * Zentraler serverseitiger Abschluss einer Garmin-OAuth-2.0-PKCE-Sitzung.
  *
  * Wird sowohl vom automatischen HTTP-Callback (`garminOAuthHttpCallback`, HTTP 302)
@@ -67,21 +101,34 @@ async function completeGarminOAuth2ForUser(params: {
   garminUserId: string;
   permissions: string[];
 }> {
-  const { db, uid, code, codeVerifier, redirectUri, clientId, clientSecret } = params;
+  const { db, uid, code, codeVerifier, redirectUri } = params;
+  const clientId = params.clientId.trim();
+  const clientSecret = params.clientSecret.trim();
 
-  const tokens = await exchangeGarminAuthCodeForTokens({
-    code,
-    codeVerifier,
-    redirectUri,
-    clientId,
-    clientSecret,
-  });
+  let tokens;
+  try {
+    tokens = await exchangeGarminAuthCodeForTokens({
+      code,
+      codeVerifier,
+      redirectUri,
+      clientId,
+      clientSecret,
+    });
+  } catch (err: any) {
+    throw new GarminOAuthStageError("token_exchange", err);
+  }
 
   // Stabile Garmin-API-User-ID & erteilte Berechtigungen abrufen (kein Fake-Hash!)
-  const [garminUserId, permissions] = await Promise.all([
-    fetchGarminOAuth2UserId(tokens.accessToken),
-    fetchGarminOAuth2Permissions(tokens.accessToken),
-  ]);
+  let garminUserId: string;
+  let permissions: string[];
+  try {
+    [garminUserId, permissions] = await Promise.all([
+      fetchGarminOAuth2UserId(tokens.accessToken),
+      fetchGarminOAuth2Permissions(tokens.accessToken),
+    ]);
+  } catch (err: any) {
+    throw new GarminOAuthStageError("user_id", err);
+  }
 
   const nowMs = Date.now();
   await db
@@ -282,8 +329,8 @@ export const garminAuthStart = onCall(
       throw new HttpsError("unauthenticated", "Nutzer ist nicht authentifiziert.");
     }
 
-    const clientId = garminConsumerKey.value();
-    const clientSecret = garminConsumerSecret.value();
+    const clientId = readTrimmedSecret(garminConsumerKey);
+    const clientSecret = readTrimmedSecret(garminConsumerSecret);
 
     if (!clientId || !clientSecret) {
       throw new HttpsError(
@@ -657,8 +704,8 @@ export const garminDisconnect = onCall(
     // 1. Offizielle Deregistrierung bei Garmin (best-effort, blockiert niemals das lokale Trennen)
     try {
       await callGarminDeregisterEndpoint(uid, garminCreds, {
-        key: garminConsumerKey.value(),
-        secret: garminConsumerSecret.value(),
+        key: readTrimmedSecret(garminConsumerKey),
+        secret: readTrimmedSecret(garminConsumerSecret),
       });
     } catch (deregErr: any) {
       console.warn(`Hinweis bei Garmin-Deregistrierung für ${uid}:`, deregErr.message);
@@ -835,7 +882,24 @@ export async function handleGarminOAuthHttpCallbackRequest(
 
     res.redirect(302, `${GARMIN_APP_RETURN_URL}?garmin=connected`);
   } catch (error: any) {
-    console.error("Garmin OAuth2 HTTP Callback Error:", error.response?.data || error.message);
+    const stage = error instanceof GarminOAuthStageError ? error.stage : "unknown";
+    const status =
+      error instanceof GarminOAuthStageError
+        ? error.httpStatus
+        : typeof error?.response?.status === "number"
+          ? error.response.status
+          : null;
+    const garminError =
+      error instanceof GarminOAuthStageError ? error.garminErrorCode : null;
+
+    // Strukturiertes Fehler-Log ohne Secrets, Tokens oder Query-Strings
+    console.error("Garmin OAuth2 HTTP Callback Error", {
+      stage,
+      status,
+      garminError,
+      message: typeof error?.message === "string" ? error.message : "unknown_error",
+    });
+
     await stateRef.delete().catch(() => undefined);
     await updateNonConnectedGarminStatus(db, uid, {
       state: "ERROR",

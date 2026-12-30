@@ -1184,5 +1184,79 @@ describe("Garmin Webhook, 3x30d Backfill Chunking, Ping/Push & ActivityDetails S
       );
       expect(redirectSpy2).toHaveBeenCalledWith(302, `${GARMIN_APP_RETURN_URL}?garmin=connected`);
     });
+
+    it("trimmt GARMIN_CONSUMER_KEY/SECRET (inkl. Trailing-Newline) und loggt stage/status strukturiert ohne Secrets", async () => {
+      jest.spyOn(garminConsumerKey, "value").mockReturnValue("  oa2_client_id_trimmed\n");
+      jest.spyOn(garminConsumerSecret, "value").mockReturnValue("  oa2_client_secret_trimmed\r\n ");
+
+      const oauthStates = new Map<string, Record<string, any>>();
+      const mockCollection = jest.fn((colName: string) => {
+        if (colName === "garminOAuthStates") {
+          return {
+            doc: jest.fn((docId: string) => ({
+              set: jest.fn(async (data: Record<string, any>) => {
+                oauthStates.set(docId, data);
+              }),
+              get: jest.fn(async () => ({
+                exists: oauthStates.has(docId),
+                data: () => oauthStates.get(docId),
+              })),
+              delete: jest.fn(async () => {
+                oauthStates.delete(docId);
+              }),
+            })),
+          };
+        }
+        return {
+          doc: jest.fn(() => ({
+            collection: jest.fn(() => ({
+              doc: jest.fn(() => ({
+                get: jest.fn().mockResolvedValue({ exists: false, data: () => ({}) }),
+                set: jest.fn().mockResolvedValue(undefined),
+                delete: jest.fn().mockResolvedValue(undefined),
+              })),
+            })),
+          })),
+        };
+      });
+
+      jest.spyOn(admin, "firestore").mockReturnValue({ collection: mockCollection } as any);
+
+      const startRes = await (garminAuthStart as any).run({
+        auth: { uid: "athlete_trim_check" },
+        data: {},
+      });
+      const authUrl = new URL(startRes.authUrl);
+      expect(authUrl.searchParams.get("client_id")).toBe("oa2_client_id_trimmed");
+
+      // Simuliere 401 beim Token-Exchange und prüfe getrimmten Request-Body + strukturiertes Stage-Log
+      const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      mockedAxios.post.mockRejectedValueOnce({
+        message: "Request failed with status code 401",
+        response: { status: 401, data: "<html>401 Unauthorized</html>" },
+      });
+
+      const redirectSpy = jest.fn();
+      await handleGarminOAuthHttpCallbackRequest(
+        { query: { code: "code_401_test", state: startRes.state } },
+        { redirect: redirectSpy }
+      );
+
+      const postedBody = mockedAxios.post.mock.calls[0][1] as string;
+      const bodyParams = new URLSearchParams(postedBody);
+      expect(bodyParams.get("client_id")).toBe("oa2_client_id_trimmed");
+      expect(bodyParams.get("client_secret")).toBe("oa2_client_secret_trimmed");
+      expect(redirectSpy).toHaveBeenCalledWith(
+        302,
+        `${GARMIN_APP_RETURN_URL}?garmin=error&reason=exchange_failed`
+      );
+
+      // Prüfe strukturiertes Log: enthält stage & status, aber NIEMALS das Secret!
+      const loggedArgs = errorSpy.mock.calls.flat().map((a) => JSON.stringify(a)).join(" ");
+      expect(loggedArgs).toContain("token_exchange");
+      expect(loggedArgs).toContain("401");
+      expect(loggedArgs).not.toContain("oa2_client_secret_trimmed");
+      errorSpy.mockRestore();
+    });
   });
 });
