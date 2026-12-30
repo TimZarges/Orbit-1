@@ -148,7 +148,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   static const Map<String, (String, IconData)> _sportOptions = {
     'TRIATHLON': ('Triathlon', Icons.emoji_events_outlined),
-    'BIKE': ('Radsport', Icons.directions_bike),
+    'BIKE': ('Radfahren', Icons.directions_bike),
     'RUN': ('Laufen', Icons.directions_run),
     'SWIM': ('Schwimmen', Icons.pool),
     'STRENGTH': ('Kraft & Athletik', Icons.fitness_center),

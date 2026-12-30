@@ -1437,6 +1437,29 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                     ),
                                   ),
                                 ),
+                                if (tmpl.normalizedCode != null) ...[
+                                  const SizedBox(width: 5),
+                                  Container(
+                                    key: Key('sidebar_template_code_${tmpl.id}'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: subtleBg,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: borderColor),
+                                    ),
+                                    child: Text(
+                                      tmpl.normalizedCode!,
+                                      style: TextStyle(
+                                        color: primaryText,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(

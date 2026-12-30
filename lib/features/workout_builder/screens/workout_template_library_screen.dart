@@ -232,27 +232,33 @@ class _WorkoutTemplateLibraryScreenState
                       ),
                       _buildSportFilterChip(
                         'BIKE',
-                        isEn ? 'Bike' : 'Rad',
+                        AppStrings.sportLabel('BIKE', lang: isEn ? 'en' : 'de'),
                         isDark: isDark,
                       ),
                       _buildSportFilterChip(
                         'RUN',
-                        isEn ? 'Run' : 'Lauf',
+                        AppStrings.sportLabel('RUN', lang: isEn ? 'en' : 'de'),
                         isDark: isDark,
                       ),
                       _buildSportFilterChip(
                         'SWIM',
-                        isEn ? 'Swim' : 'Schwimmen',
+                        AppStrings.sportLabel('SWIM', lang: isEn ? 'en' : 'de'),
                         isDark: isDark,
                       ),
                       _buildSportFilterChip(
                         'TRIATHLON',
-                        'Triathlon',
+                        AppStrings.sportLabel(
+                          'TRIATHLON',
+                          lang: isEn ? 'en' : 'de',
+                        ),
                         isDark: isDark,
                       ),
                       _buildSportFilterChip(
                         'STRENGTH',
-                        isEn ? 'Strength' : 'Kraft',
+                        AppStrings.sportLabel(
+                          'STRENGTH',
+                          lang: isEn ? 'en' : 'de',
+                        ),
                         isDark: isDark,
                       ),
                       const SizedBox(width: 6),
@@ -643,19 +649,6 @@ class _WorkoutTemplateLibraryScreenState
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    template.title,
-                    style: AppTypography.title.copyWith(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                      color: primaryText,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
                 if (template.normalizedCode != null) ...[
                   const SizedBox(width: 6),
                   Container(
@@ -690,6 +683,19 @@ class _WorkoutTemplateLibraryScreenState
                     ),
                   ),
                 ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    template.title,
+                    style: AppTypography.title.copyWith(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: primaryText,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 if (durationMin > 0) ...[
                   const SizedBox(width: 6),
                   Container(
@@ -997,7 +1003,10 @@ class _WorkoutTemplateLibraryScreenState
                 border: Border.all(color: sportColor.withValues(alpha: 0.45)),
               ),
               child: Text(
-                template.sport,
+                AppStrings.sportLabel(
+                  template.sport,
+                  lang: isEn ? 'en' : 'de',
+                ),
                 style: TextStyle(
                   color: sportColor,
                   fontWeight: FontWeight.bold,

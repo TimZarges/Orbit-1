@@ -18,6 +18,7 @@ import '../../../core/config/feature_flags.dart';
 import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../activities/models/activity.dart';
 import '../../activities/providers/activities_provider.dart';
 import '../../auth/providers/user_provider.dart';
@@ -27,6 +28,7 @@ import '../../home/providers/home_dashboard_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../workout_builder/domain/workout_calculator.dart';
 import '../../workout_builder/models/workout_structure.dart';
+import '../../workout_builder/models/workout_template.dart';
 import '../../workout_builder/widgets/workout_profile_chart.dart';
 import '../domain/workout_block_extractor.dart';
 import '../services/calendar_ics_service.dart';
@@ -246,7 +248,10 @@ class WorkoutDetailSheet extends ConsumerWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          workout.sport,
+                          AppStrings.sportLabel(
+                            workout.sport,
+                            lang: isEn ? 'en' : 'de',
+                          ),
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: sportColor,
@@ -256,10 +261,11 @@ class WorkoutDetailSheet extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (workout.templateCode != null &&
-                      workout.templateCode!.trim().isNotEmpty) ...[
+                  if (WorkoutTemplate.normalizeCode(workout.templateCode) !=
+                      null) ...[
                     const SizedBox(width: 8),
                     Container(
+                      key: const Key('planned_workout_header_code_badge'),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 4,
@@ -270,13 +276,26 @@ class WorkoutDetailSheet extends ConsumerWidget {
                         border:
                             Border.all(color: accent.withValues(alpha: 0.45)),
                       ),
-                      child: Text(
-                        workout.templateCode!.trim(),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: accent,
-                          fontSize: 12,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.insert_drive_file_outlined,
+                            size: 13,
+                            color: accent,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            WorkoutTemplate.normalizeCode(
+                              workout.templateCode,
+                            )!,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: accent,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

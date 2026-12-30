@@ -138,15 +138,18 @@ class AppStrings {
     }
   }
 
-  /// Liefert die lokalisierte Bezeichnung einer Sportart.
+  /// Liefert die lokalisierte Bezeichnung einer Sportart (einheitlich DE/EN).
   static String sportLabel(String sport, {String lang = 'de'}) {
     // Übersetzt Radfahren, Laufen, Schwimmen, Triathlon und Kraft
     switch (sport.toUpperCase()) {
       case 'BIKE':
-        return _isEn(lang) ? 'Cycling' : 'Radsport';
+      case 'CYCLING':
+        return _isEn(lang) ? 'Cycling' : 'Radfahren';
       case 'RUN':
+      case 'RUNNING':
         return _isEn(lang) ? 'Running' : 'Laufen';
       case 'SWIM':
+      case 'SWIMMING':
         return _isEn(lang) ? 'Swimming' : 'Schwimmen';
       case 'TRIATHLON':
         return 'Triathlon';

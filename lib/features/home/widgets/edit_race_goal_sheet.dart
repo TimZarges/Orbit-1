@@ -309,7 +309,7 @@ class _EditRaceGoalSheetState extends State<EditRaceGoalSheet> {
                         ),
                         DropdownMenuItem(
                           value: 'BIKE',
-                          child: Text('Radsport'),
+                          child: Text('Radfahren'),
                         ),
                         DropdownMenuItem(value: 'RUN', child: Text('Laufen')),
                         DropdownMenuItem(
