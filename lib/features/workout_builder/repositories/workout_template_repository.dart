@@ -50,6 +50,10 @@ class WorkoutTemplateRepository {
     final existingCodes = <String>{};
     final existingIds = <String>{};
     for (final t in firestoreList) {
+      // Generische Alt-Seeds (`seed_*` / alte Starter-Vorlagen) sauber ausblenden
+      if (TemplateSeedData.isLegacySeedTemplate(t)) {
+        continue;
+      }
       existingIds.add(t.id);
       var resolvedCode = t.normalizedCode;
       resolvedCode ??= catalogCodeById[t.id];
@@ -320,25 +324,7 @@ class WorkoutTemplateRepository {
     });
   }
 
-  /// Befüllt die Vorlagenbibliothek initial mit den Startvorlagen, falls noch keine eigenen existieren.
-  Future<int> seedInitialTemplatesIfEmpty(String userId) async {
-    final existing =
-        await _collection.where('ownerId', isEqualTo: userId).limit(1).get();
-
-    if (existing.docs.isNotEmpty) {
-      return 0;
-    }
-
-    final seeds = TemplateSeedData.getInitialTemplates(currentUserId: userId);
-    final batch = _firestore.batch();
-
-    for (final template in seeds) {
-      final docRef = _collection.doc();
-      final toSave = template.copyWith(id: docRef.id);
-      batch.set(docRef, toSave.toFirestore());
-    }
-
-    await batch.commit();
-    return seeds.length;
-  }
+  /// Deaktivierter Legacy-Hook: Generische Dummy-Vorlagen werden nicht mehr geseedet;
+  /// die Datenbank nutzt ausschließlich den kuratierten Datei-Katalog + eigene Vorlagen.
+  Future<int> seedInitialTemplatesIfEmpty(String userId) async => 0;
 }

@@ -148,8 +148,6 @@ class _WorkoutTemplateLibraryScreenState
       settingsControllerProvider.select((s) => s.languageCode),
     );
     final isEn = lang == 'en';
-    final accent = AppColors.primaryAccent(isDark: isDark);
-    final onAccent = isDark ? AppColors.navy : AppColors.white;
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
@@ -164,15 +162,6 @@ class _WorkoutTemplateLibraryScreenState
         backgroundColor: AppColors.cardBg(isDark: isDark),
         foregroundColor: primaryText,
         title: Text(isEn ? 'Workout Library' : 'Trainings-Datenbank'),
-        actions: [
-          if (widget.templatesOverride == null)
-            IconButton(
-              key: const Key('library_seed_templates_btn'),
-              icon: const Icon(Icons.download_outlined),
-              tooltip: isEn ? 'Load starter templates' : 'Startvorlagen laden',
-              onPressed: () => _seedInitialTemplates(ownerUid, isEn: isEn),
-            ),
-        ],
       ),
       body: Column(
         children: [
@@ -391,8 +380,6 @@ class _WorkoutTemplateLibraryScreenState
     required bool isEn,
     required bool isDesktop,
   }) {
-    final accent = AppColors.primaryAccent(isDark: isDark);
-    final onAccent = isDark ? AppColors.navy : AppColors.white;
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final borderColor = AppColors.cardBorderFor(isDark: isDark);
@@ -425,20 +412,6 @@ class _WorkoutTemplateLibraryScreenState
                 textAlign: TextAlign.center,
                 style: TextStyle(color: secondaryText, fontSize: 13),
               ),
-              if (widget.templatesOverride == null) ...[
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: onAccent,
-                  ),
-                  icon: const Icon(Icons.download),
-                  label: Text(
-                    isEn ? 'Load starter templates' : 'Startvorlagen laden',
-                  ),
-                  onPressed: () => _seedInitialTemplates(ownerUid, isEn: isEn),
-                ),
-              ],
             ],
           ),
         ),
@@ -598,8 +571,6 @@ class _WorkoutTemplateLibraryScreenState
   }) {
     final sportColor =
         AppColors.resolveSportColor(template.sport, isDark: isDark);
-    final accent = AppColors.primaryAccent(isDark: isDark);
-    final onAccent = isDark ? AppColors.navy : AppColors.white;
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final cardBg = AppColors.cardBg(isDark: isDark);
@@ -952,8 +923,6 @@ class _WorkoutTemplateLibraryScreenState
     required bool isEn,
     bool closeSheetBeforeAction = false,
   }) {
-    final accent = AppColors.primaryAccent(isDark: isDark);
-    final onAccent = isDark ? AppColors.navy : AppColors.white;
     final primaryText = AppColors.primaryText(isDark: isDark);
     final secondaryText = AppColors.secondaryText(isDark: isDark);
     final subtleBg = AppColors.subtleSurface(isDark: isDark);
@@ -1268,30 +1237,6 @@ class _WorkoutTemplateLibraryScreenState
       );
     } catch (e) {
       debugPrint('[WorkoutTemplateLibraryScreen] Favorit-Toggle Fehler: $e');
-    }
-  }
-
-  /// Lädt die Startvorlagen in Firestore, falls der Nutzer noch keine eigenen hat.
-  Future<void> _seedInitialTemplates(
-    String userId, {
-    required bool isEn,
-  }) async {
-    final repo = ref.read(workoutTemplateRepositoryProvider);
-    final count = await repo.seedInitialTemplatesIfEmpty(userId);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            count > 0
-                ? (isEn
-                    ? 'Loaded $count starter templates.'
-                    : '$count Startvorlagen erfolgreich geladen!')
-                : (isEn
-                    ? 'Templates already exist.'
-                    : 'Vorlagen sind bereits vorhanden.'),
-          ),
-        ),
-      );
     }
   }
 
