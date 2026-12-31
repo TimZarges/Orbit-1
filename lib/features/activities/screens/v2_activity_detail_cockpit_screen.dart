@@ -21,17 +21,21 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/view_level/view_level_config.dart';
 import '../../../core/widgets/term_info_icon.dart';
 import '../../chat/models/chat_message.dart';
 import '../../chat/widgets/v2_training_comments_section.dart';
+import '../../home/providers/home_dashboard_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../domain/stream_decoder.dart';
 import '../domain/v2_activity_analytics.dart';
 import '../models/activity.dart';
 import '../models/activity_stream.dart';
+import '../providers/activities_provider.dart';
+import '../providers/activity_actions_provider.dart';
 import '../services/fit_download_service.dart';
 import '../widgets/v2_gpx_track_card.dart';
 import '../widgets/v2_lap_blocks_card.dart';
@@ -148,6 +152,7 @@ class _V2ActivityDetailCockpitScreenState
   List<V2ZoneTimeBucket> _cachedHrZones = const [];
   List<V2SlidingWindowPr> _cachedSlidingPrs = const [];
   bool? _cachedIsEn;
+  bool _isDeleting = false;
 
   /// Berechnet alle 1-Hz-Kennzahlen einmalig bei Stream-, Schwellen- oder Sprachänderung neu.
   void _recomputeCachedAnalytics({required bool isEn}) {
@@ -461,6 +466,105 @@ class _V2ActivityDetailCockpitScreenState
     } catch (e) {
       debugPrint('[Phase 2.4] Rollenprüfung im Cockpit übersprungen: $e');
       return false;
+    }
+  }
+
+  /// Öffnet den Bestätigungsdialog und löscht die absolvierte Einheit dauerhaft
+  /// über `deleteActivity` (nur für den Eigentümer-Athleten).
+  Future<void> _confirmAndDeleteActivity({required bool isEn}) async {
+    if (_isDeleting || _isCoachReadOnly()) return;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final errorColor = AppColors.statusError(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark
+            ? AppColors.darkElevatedSurface
+            : AppColors.lightCardSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.cardBorderFor(isDark: isDark)),
+        ),
+        title: Text(
+          isEn ? 'Delete workout?' : 'Einheit dauerhaft löschen?',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: primaryText,
+          ),
+        ),
+        content: Text(
+          isEn
+              ? 'This workout, its comments, and all associated time-series data will be permanently removed. This cannot be undone.'
+              : 'Diese Einheit, alle Kommentare und die zugehörigen Verlaufsdaten werden dauerhaft entfernt. Dies kann nicht rückgängig gemacht werden.',
+          style: TextStyle(fontSize: 13.5, height: 1.45, color: secondaryText),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(isEn ? 'Cancel' : 'Abbrechen'),
+          ),
+          ElevatedButton(
+            key: const Key('v2_activity_delete_confirm_button'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: errorColor,
+              foregroundColor: AppColors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(isEn ? 'Delete permanently' : 'Endgültig löschen'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await ref
+          .read(activityActionsProvider)
+          .deleteActivity(widget.activity.id);
+      ref.invalidate(activitiesProvider);
+      if (widget.activity.athleteId.isNotEmpty) {
+        ref.invalidate(homeDashboardProvider(widget.activity.athleteId));
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isEn ? 'Workout deleted.' : 'Einheit wurde gelöscht.',
+          ),
+        ),
+      );
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      } else {
+        try {
+          GoRouter.of(context).go('/calendar');
+        } catch (_) {
+          // Isolierter Widget-Test ohne GoRouter
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: errorColor,
+          content: Text(
+            isEn
+                ? 'Could not delete workout. Please try again.'
+                : 'Einheit konnte nicht gelöscht werden. Bitte erneut versuchen.',
+          ),
+        ),
+      );
     }
   }
 
@@ -1168,6 +1272,48 @@ class _V2ActivityDetailCockpitScreenState
                               _extractStreamGpxPreview(stream.points),
                         ),
                       ),
+                      // 10. Einheit löschen (ausschließlich für den Eigentümer-Athleten, nicht für Coaches)
+                      if (!isCoachReadOnly) ...[
+                        const SizedBox(height: 20),
+                        OutlinedButton.icon(
+                          key: const Key('v2_activity_delete_button'),
+                          onPressed: _isDeleting
+                              ? null
+                              : () => _confirmAndDeleteActivity(isEn: isEn),
+                          icon: _isDeleting
+                              ? SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.statusError(isDark: isDark),
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: AppColors.statusError(isDark: isDark),
+                                ),
+                          label: Text(
+                            isEn ? 'Delete workout' : 'Einheit löschen',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.statusError(isDark: isDark),
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            side: BorderSide(
+                              color: AppColors.statusError(isDark: isDark)
+                                  .withValues(alpha: 0.55),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 24),
                     ],
                   ),

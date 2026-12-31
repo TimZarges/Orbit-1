@@ -103,9 +103,42 @@ export async function handleActivityWrittenEvent(params: {
     beforeData?.uid;
   if (!uid) return { skipped: true, reason: "missing_uid" };
 
-  // Wenn gelöscht -> inkrementelle Aggregation ab dem gelöschten Datum
+  // Wenn gelöscht -> inkrementelle Aggregation ab dem gelöschten Datum + Coach-Dashboard aktualisieren
   if (!afterExists) {
     await updateAggregates(uid, beforeData?.localDate);
+    try {
+      const { syncCoachDashboardAthlete } = await import("../coach/dashboard");
+      const coachIds = new Set<string>();
+      const prevCoachId = beforeData?.coachId as string | undefined;
+      if (prevCoachId && prevCoachId !== uid) {
+        coachIds.add(prevCoachId);
+      }
+      // Auch aktive coachLinks prüfen, falls coachId auf der gelöschten Aktivität fehlte
+      try {
+        const linksSnap = await admin
+          .firestore()
+          .collection("coachLinks")
+          .where("athleteId", "==", uid)
+          .get();
+        for (const linkDoc of linksSnap.docs) {
+          const linkData = linkDoc.data();
+          if (
+            linkData?.status === "ACTIVE" &&
+            typeof linkData?.coachId === "string" &&
+            linkData.coachId !== uid
+          ) {
+            coachIds.add(linkData.coachId);
+          }
+        }
+      } catch (_) {
+        // Fallback auf prevCoachId bleibt erhalten
+      }
+      for (const cid of coachIds) {
+        await syncCoachDashboardAthlete(cid, uid);
+      }
+    } catch (_) {
+      // Dashboard-Sync blockiert niemals den Lösch-Trigger
+    }
     return { skipped: false };
   }
 
