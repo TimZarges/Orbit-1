@@ -10,13 +10,20 @@
     "method": [
       "GET",
       "HEAD",
+      "POST",
+      "PUT",
+      "DELETE",
       "OPTIONS"
     ],
     "responseHeader": [
       "Content-Type",
       "Content-Encoding",
       "Content-Length",
-      "Accept-Ranges"
+      "Accept-Ranges",
+      "Authorization",
+      "x-goog-resumable",
+      "X-Firebase-Storage-Version",
+      "X-Firebase-Storage-XSRF"
     ],
     "maxAgeSeconds": 3600
   }

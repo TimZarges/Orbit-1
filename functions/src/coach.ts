@@ -1343,16 +1343,21 @@ export const ensureStorageCors = onCall(async (request) => {
   }
 
   // Strikt whitelisted, DSGVO- und Safari-kompatible CORS-Policy gemäß config/storage-cors.json
+  // Enthält GET/HEAD für 1-Hz-Streams sowie POST/PUT/DELETE für Browser-Avatar-Uploads (keine Wildcard *).
   const bucket = admin.storage().bucket("orbit-app-mvp.firebasestorage.app");
   await bucket.setCorsConfiguration([
     {
       origin: STORAGE_CORS_ALLOWED_ORIGINS,
-      method: ["GET", "HEAD", "OPTIONS"],
+      method: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"],
       responseHeader: [
         "Content-Type",
         "Content-Encoding",
         "Content-Length",
         "Accept-Ranges",
+        "Authorization",
+        "x-goog-resumable",
+        "X-Firebase-Storage-Version",
+        "X-Firebase-Storage-XSRF",
       ],
       maxAgeSeconds: 3600,
     },
