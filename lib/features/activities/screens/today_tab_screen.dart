@@ -38,6 +38,7 @@ import '../models/activity.dart';
 import '../providers/activities_provider.dart';
 import '../providers/activity_upload_provider.dart';
 import 'activity_detail_screen.dart';
+import 'v2_activity_detail_cockpit_screen.dart';
 
 /// Der Haupt-Tab „Heute" (Home-Dashboard) für Athleten.
 ///
@@ -321,7 +322,8 @@ class TodayTabScreen extends ConsumerWidget {
     );
   }
 
-  /// Rendert das V2/V3-Dashboard basierend auf den von [HomeCardResolver] aufgelösten Karten.
+  /// Rendert das V2/V3-Dashboard basierend auf den von [HomeCardResolver] aufgelösten Karten
+  /// sowie einer reaktiven Sektion „Heute absolviert“ direkt aus [activitiesProvider].
   Widget _buildDashboardContent(
     BuildContext context,
     WidgetRef ref,
@@ -332,8 +334,22 @@ class TodayTabScreen extends ConsumerWidget {
     required bool isV2Enabled,
     required bool isV3Enabled,
   }) {
+    final now = DateTime.now();
+    final todayIsoKey =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    // Reaktive Liste aller heute absolvierten Einheiten (morgens oben -> abends unten)
+    final allActivities = ref.watch(
+          activitiesProvider.select((asyncList) => asyncList.valueOrNull),
+        ) ??
+        const <Activity>[];
+    final List<Activity> completedToday = allActivities
+        .where((a) => a.localDate == todayIsoKey)
+        .toList()
+      ..sort((a, b) => a.startTimeUtc.compareTo(b.startTimeUtc));
+
     final cardContext = HomeCardContext(
-      isBrandNewUser: data.isBrandNewUser,
+      isBrandNewUser: data.isBrandNewUser && completedToday.isEmpty,
       isDemo: data.isDemo,
       hasTodayPlan: data.todayPlannedWorkout != null,
       isRestDay: data.isRestDay,
@@ -342,7 +358,8 @@ class TodayTabScreen extends ConsumerWidget {
       unreadChatMessages: data.unreadMessagesCount,
       pendingThresholdProposals: data.pendingThresholdProposalsCount,
       unmatchedActivitiesCount: data.unmatchedActivitiesCount,
-      hasRecentActivity: data.latestActivity != null,
+      hasRecentActivity:
+          data.latestActivity != null || completedToday.isNotEmpty,
       hasFormOrReadiness: data.formTrafficLight != null,
       raceGoal: data.raceGoal,
     );
@@ -423,6 +440,15 @@ class TodayTabScreen extends ConsumerWidget {
                       ),
                     ),
                   ],
+                  // Reaktive V2-Sektion „Heute absolviert“ (morgens -> abends, 0 Leer-Box bei 0 Einheiten)
+                  if (completedToday.isNotEmpty) ...[
+                    _buildCompletedTodaySection(
+                      context,
+                      completedToday: completedToday,
+                      lang: lang,
+                    ),
+                    const SizedBox(height: AppSpacing.p16),
+                  ],
                   if (uploadState.isUploading)
                     _buildUploadProgressBanner(context, uploadState),
                   if (uploadState.error != null) ...[
@@ -462,6 +488,163 @@ class TodayTabScreen extends ConsumerWidget {
               ),
         );
       },
+    );
+  }
+
+  /// Rendert die reaktive Option-A+-Sektion „Heute absolviert“ mit allen
+  /// heutigen Einheiten (chronologisch morgens -> abends) und Direktklick ins V2-Cockpit.
+  Widget _buildCompletedTodaySection(
+    BuildContext context, {
+    required List<Activity> completedToday,
+    required String lang,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isEn = lang == 'en';
+    final cardBg = AppColors.cardBg(isDark: isDark);
+    final borderColor = AppColors.cardBorderFor(isDark: isDark);
+    final primaryText = AppColors.primaryText(isDark: isDark);
+    final secondaryText = AppColors.secondaryText(isDark: isDark);
+    final accent = AppColors.primaryAccent(isDark: isDark);
+
+    return Column(
+      key: const Key('v2_today_completed_section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            isEn ? 'Completed Today' : 'Heute absolviert',
+            key: const Key('v2_today_completed_section_title'),
+            style: AppTypography.label.copyWith(
+              fontWeight: FontWeight.w700,
+              color: secondaryText,
+            ),
+          ),
+        ),
+        for (int i = 0; i < completedToday.length; i++) ...[
+          _buildCompletedTodayCard(
+            context,
+            activity: completedToday[i],
+            isDark: isDark,
+            isEn: isEn,
+            cardBg: cardBg,
+            borderColor: borderColor,
+            primaryText: primaryText,
+            secondaryText: secondaryText,
+            accent: accent,
+          ),
+          if (i < completedToday.length - 1) const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  /// Rendert eine einzelne klickbare Option-A+-Karte für eine heute absolvierte Einheit.
+  Widget _buildCompletedTodayCard(
+    BuildContext context, {
+    required Activity activity,
+    required bool isDark,
+    required bool isEn,
+    required Color cardBg,
+    required Color borderColor,
+    required Color primaryText,
+    required Color secondaryText,
+    required Color accent,
+  }) {
+    final localTime = activity.startTimeUtc.toLocal();
+    final timeStr =
+        '${localTime.hour.toString().padLeft(2, '0')}:${localTime.minute.toString().padLeft(2, '0')}';
+    final durationMin = (activity.durationSec / 60).round();
+    final durationStr = durationMin >= 60
+        ? '${durationMin ~/ 60}h ${(durationMin % 60).toString().padLeft(2, '0')}m'
+        : '${durationMin}m';
+    final distanceKm = activity.distanceM / 1000.0;
+    final metaParts = <String>[
+      timeStr,
+      durationStr,
+      if (distanceKm >= 0.1) '${distanceKm.toStringAsFixed(1)} km',
+      if (activity.summary?.avgHr != null && activity.summary!.avgHr! > 0)
+        '${activity.summary!.avgHr!.round()} bpm',
+    ];
+
+    final IconData sportIcon;
+    switch (activity.sport.toUpperCase()) {
+      case 'RUN':
+        sportIcon = Icons.directions_run_rounded;
+        break;
+      case 'BIKE':
+        sportIcon = Icons.directions_bike_rounded;
+        break;
+      case 'SWIM':
+        sportIcon = Icons.pool_rounded;
+        break;
+      default:
+        sportIcon = Icons.fitness_center_rounded;
+    }
+
+    return Material(
+      color: cardBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: borderColor),
+      ),
+      child: InkWell(
+        key: Key('v2_today_completed_card_${activity.id}'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => V2ActivityDetailCockpitScreen(activity: activity),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.subtleSurface(isDark: isDark),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Icon(sportIcon, size: 20, color: accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      activity.title.trim().isNotEmpty
+                          ? activity.title
+                          : (isEn ? 'Workout' : 'Trainingseinheit'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      metaParts.join(' · '),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 20, color: secondaryText),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
