@@ -231,9 +231,68 @@ function timingSafeEqualString(a: string, b: string): boolean {
 }
 
 /**
+ * Extrahiert ein einzelnes Pfad-Segment als Webhook-Secret aus `req.path` (z. B. `/abc` oder `/abc/` -> `"abc"`).
+ *
+ * Warum: Das Garmin Developer Portal streicht `?secret=...`-Query-Parameter beim Speichern;
+ * ein einzelnes Pfad-Segment hinter `/garminWebhook/<secret>` bleibt hingegen 1:1 erhalten.
+ * Leere Pfade (`/`), mehrteilige Pfade (`/abc/extra`) oder URL-codierte Trennzeichen (`%2f`, `%5c`, `%2e`)
+ * werden strikt abgewiesen.
+ */
+function extractSinglePathSecret(rawPath: unknown): string | undefined {
+  if (typeof rawPath !== "string") return undefined;
+  const trimmedOuter = rawPath.trim();
+  if (!trimmedOuter || trimmedOuter === "/") return undefined;
+
+  // Führenden Slash und höchstens einen abschließenden Slash normalisieren
+  const withoutLeading = trimmedOuter.startsWith("/") ? trimmedOuter.slice(1) : trimmedOuter;
+  const normalized = withoutLeading.endsWith("/")
+    ? withoutLeading.slice(0, -1)
+    : withoutLeading;
+
+  if (normalized.length === 0) return undefined;
+
+  // Mehrteilige Pfade (`/abc/extra`) oder codierte Trennzeichen/Traversal strikt ablehnen
+  const lower = normalized.toLowerCase();
+  if (
+    normalized.includes("/") ||
+    normalized.includes("\\") ||
+    normalized.includes("?") ||
+    normalized.includes("#") ||
+    lower.includes("%2f") ||
+    lower.includes("%5c") ||
+    lower.includes("%2e")
+  ) {
+    return undefined;
+  }
+
+  return normalized;
+}
+
+/**
+ * Extrahiert einen Query-Parameter (`secret` oder `token`) als Fallback aus `req.originalUrl`,
+ * falls Express/Proxy `req.query` nicht befüllt hat.
+ */
+function extractOriginalUrlQuerySecret(rawOriginalUrl: unknown): string | undefined {
+  if (typeof rawOriginalUrl !== "string" || rawOriginalUrl.trim().length === 0) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(rawOriginalUrl, "https://placeholder.local");
+    const s = parsed.searchParams.get("secret");
+    if (s !== null && s.length > 0) return s;
+    const t = parsed.searchParams.get("token");
+    if (t !== null && t.length > 0) return t;
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Prüft die Authentifizierung eines eingehenden Garmin-Webhooks über konfiguriertes
- * Shared-Secret (`?secret=...`, `x-garmin-webhook-secret` oder abwärtskompatibel `?token=...`)
- * oder HMAC-SHA256-Signatur (`x-garmin-signature` / `x-hub-signature-256`).
+ * Shared-Secret (`x-garmin-webhook-secret`, `?secret=...`, `?token=...`, `originalUrl`-Query-Fallback
+ * oder genau ein Pfad-Segment `/garminWebhook/<secret>`) oder HMAC-SHA256-Signatur
+ * (`x-garmin-signature` / `x-hub-signature-256`).
  *
  * @param req Eingehender HTTP-Request
  * @param expectedWebhookSecret Konfiguriertes Webhook-Secret (`GARMIN_WEBHOOK_SECRET`)
@@ -244,6 +303,8 @@ export function verifyGarminWebhookAuth(
   req: {
     headers?: Record<string, string | string[] | undefined>;
     query?: Record<string, unknown>;
+    path?: string;
+    originalUrl?: string;
     rawBody?: Buffer | string;
     body?: unknown;
   },
@@ -290,12 +351,15 @@ export function verifyGarminWebhookAuth(
     return { ok: false, status: 500, reason: "webhook_secret_not_configured" };
   }
 
-  // Garmin PING-Webhooks senden keine Custom-Header mit; daher `?secret=...` als Primär-Query-Parameter
-  // unterstützen (sowie `x-garmin-webhook-secret` und abwärtskompatibel `?token=...`).
+  // Garmin PING-Webhooks senden keine Custom-Header mit und das Portal streicht `?secret=...`;
+  // daher Header, Query (`req.query` + `req.originalUrl`-Fallback) und einzelnes Pfad-Segment prüfen.
   const headerSecret = getHeader("x-garmin-webhook-secret");
   const querySecret = getQueryParam("secret");
   const queryToken = getQueryParam("token");
-  const rawProvided = headerSecret ?? querySecret ?? queryToken;
+  const originalUrlSecret = extractOriginalUrlQuerySecret(req.originalUrl);
+  const pathSecret = extractSinglePathSecret(req.path);
+  const rawProvided =
+    headerSecret ?? querySecret ?? queryToken ?? originalUrlSecret ?? pathSecret;
   const trimmedProvided = typeof rawProvided === "string" ? rawProvided.trim() : "";
   if (!trimmedProvided) {
     return { ok: false, status: 401, reason: "missing_webhook_secret" };
@@ -787,9 +851,12 @@ export async function handleGarminWebhookRequest(
       : typeof rawQToken === "string"
       ? rawQToken
       : undefined;
-    const rawProvided = headerStr ?? qSecretStr ?? qTokenStr;
+    const originalUrlSecret = extractOriginalUrlQuerySecret(req.originalUrl);
+    const pathSecret = extractSinglePathSecret(req.path);
+    const rawProvided =
+      headerStr ?? qSecretStr ?? qTokenStr ?? originalUrlSecret ?? pathSecret;
 
-    // Strukturiertes, vollständig secret-freies Reject-Logging (keine Secret-Werte, Hashes, Queries oder UIDs)
+    // Strukturiertes, vollständig secret-freies Reject-Logging (keine Secret-Werte, Hashes, Pfade, originalUrl oder UIDs)
     console.warn(
       JSON.stringify({
         stage: "webhook_auth",
@@ -798,6 +865,9 @@ export async function handleGarminWebhookRequest(
         hasQuerySecret: typeof qSecretStr === "string" && qSecretStr.length > 0,
         hasQueryToken: typeof qTokenStr === "string" && qTokenStr.length > 0,
         hasHeaderSecret: typeof headerStr === "string" && headerStr.length > 0,
+        hasPathSecret: typeof pathSecret === "string" && pathSecret.length > 0,
+        hasOriginalUrlSecret:
+          typeof originalUrlSecret === "string" && originalUrlSecret.length > 0,
         expectedHadWhitespace:
           typeof expectedSecret === "string" && expectedSecret !== expectedSecret.trim(),
         providedHadWhitespace:

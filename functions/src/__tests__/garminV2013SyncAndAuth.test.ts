@@ -79,6 +79,85 @@ describe("v2.0.13 Garmin Webhook Auth, Sync & Backfill", () => {
       hasQuerySecret: true,
       hasQueryToken: false,
       hasHeaderSecret: false,
+      hasPathSecret: false,
+      hasOriginalUrlSecret: false,
+      expectedHadWhitespace: false,
+      providedHadWhitespace: false,
+    });
+    warnSpy.mockRestore();
+  });
+
+  test("v2.0.14: Pfad-Segment-Secret (/abc, /abc/), originalUrl-Fallback & Ablehnung mehrteiliger Pfade", async () => {
+    // 1. Gültiges Pfad-Secret ohne und mit trailing Slash
+    expect(
+      verifyGarminWebhookAuth({ path: "/abc_hex_99" }, "abc_hex_99")
+    ).toEqual({ ok: true });
+    expect(
+      verifyGarminWebhookAuth({ path: "/abc_hex_99/" }, "abc_hex_99\n")
+    ).toEqual({ ok: true });
+
+    // 2. Falsches Pfad-Secret -> 403 invalid_webhook_secret
+    expect(
+      verifyGarminWebhookAuth({ path: "/wrong_hex" }, "abc_hex_99")
+    ).toEqual({ ok: false, status: 403, reason: "invalid_webhook_secret" });
+
+    // 3. Fehlendes Secret (leerer Pfad `/`) -> 401 missing_webhook_secret
+    expect(verifyGarminWebhookAuth({ path: "/" }, "abc_hex_99")).toEqual({
+      ok: false,
+      status: 401,
+      reason: "missing_webhook_secret",
+    });
+
+    // 4. Mehrteiliger Pfad (`/abc_hex_99/extra`) oder URL-codierter Slash -> strikt abgewiesen
+    expect(
+      verifyGarminWebhookAuth({ path: "/abc_hex_99/extra" }, "abc_hex_99")
+    ).toEqual({ ok: false, status: 401, reason: "missing_webhook_secret" });
+    expect(
+      verifyGarminWebhookAuth({ path: "/abc_hex_99%2fextra" }, "abc_hex_99")
+    ).toEqual({ ok: false, status: 401, reason: "missing_webhook_secret" });
+
+    // 5. originalUrl-Query-Fallback funktioniert bei leerem req.query
+    expect(
+      verifyGarminWebhookAuth(
+        { query: {}, path: "/", originalUrl: "/?secret=abc_hex_99" },
+        "abc_hex_99"
+      )
+    ).toEqual({ ok: true });
+
+    // 6. Reject-Log bei falschem Pfad-Secret enthält hasPathSecret: true, aber niemals Secret/Pfad/originalUrl
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const send = jest.fn();
+    const status = jest.fn().mockReturnValue({ send });
+
+    await handleGarminWebhookRequest(
+      {
+        method: "POST",
+        headers: {},
+        query: {},
+        path: "/WRONG_PATH_SECRET_DO_NOT_LOG",
+        originalUrl: "/WRONG_PATH_SECRET_DO_NOT_LOG?foo=bar",
+        body: { activities: [] },
+        ip: "10.0.0.2",
+      },
+      { status },
+      { webhookSecret: "REAL_PATH_SECRET_DO_NOT_LOG" }
+    );
+
+    expect(status).toHaveBeenCalledWith(403);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const logged = String(warnSpy.mock.calls[0][0]);
+    expect(logged).not.toContain("WRONG_PATH_SECRET_DO_NOT_LOG");
+    expect(logged).not.toContain("REAL_PATH_SECRET_DO_NOT_LOG");
+    expect(logged).not.toContain("foo=bar");
+    expect(JSON.parse(logged)).toEqual({
+      stage: "webhook_auth",
+      status: 403,
+      reason: "invalid_webhook_secret",
+      hasQuerySecret: false,
+      hasQueryToken: false,
+      hasHeaderSecret: false,
+      hasPathSecret: true,
+      hasOriginalUrlSecret: false,
       expectedHadWhitespace: false,
       providedHadWhitespace: false,
     });
