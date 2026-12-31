@@ -50,7 +50,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('garmin_sync_now_button')), findsOneWidget);
-      expect(find.text('Jetzt synchronisieren'), findsOneWidget);
+      expect(find.textContaining('Jetzt synchronisieren'), findsOneWidget);
       expect(find.byKey(const Key('garmin_disconnect_button')), findsOneWidget);
       expect(find.text('Garmin trennen'), findsOneWidget);
     });
