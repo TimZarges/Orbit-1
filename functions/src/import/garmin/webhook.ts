@@ -45,8 +45,14 @@ export const ALLOWED_GARMIN_CALLBACK_HOSTS: ReadonlySet<string> = new Set([
 /** Aufbewahrungsdauer (TTL) für rohe Garmin-Webhook-Events in Tagen (30 Tage). */
 export const WEBHOOK_EVENT_TTL_DAYS = 30;
 
-/** Maximale zulässige Payload-Größe eines eingehenden Garmin-Webhooks (1 MiB). */
-export const MAX_WEBHOOK_PAYLOAD_BYTES = 1024 * 1024;
+/** Maximale zulässige Payload-Größe eines eingehenden Garmin-Webhooks (12 MiB für lange 1-Hz-PUSH-Events). */
+export const MAX_WEBHOOK_PAYLOAD_BYTES = 12 * 1024 * 1024;
+
+/** Ab dieser Rohgröße (200 KB) wird der Webhook-Payload Gzip-komprimiert in Cloud Storage ausgelagert. */
+export const WEBHOOK_STORAGE_OFFLOAD_THRESHOLD_BYTES = 200 * 1024;
+
+/** Kanonisches Storage-Präfix für temporär ausgelagerte Garmin-Webhook-Payloads (Clients: Deny-All). */
+export const WEBHOOK_PAYLOAD_STORAGE_PREFIX = "system/webhookPayloads/";
 
 /** Maximale Anzahl zulässiger Webhook-Anfragen pro Quelle innerhalb des Zeitfensters. */
 export const WEBHOOK_RATE_LIMIT_MAX = 120;
@@ -878,15 +884,18 @@ export async function handleGarminWebhookRequest(
     return;
   }
 
-  // Sicherheits-Check 4: Payload-Größenlimit (Schutz vor Memory-/Firestore-DoS)
+  // Sicherheits-Check 4: Payload-Größenlimit (Schutz vor Memory-/Storage-DoS; 12 MiB für lange 1-Hz-Events)
   const maxBytes = options?.maxPayloadBytes ?? MAX_WEBHOOK_PAYLOAD_BYTES;
   const contentLengthHeader = Number(req.headers?.["content-length"] || 0);
-  const rawByteLen = Buffer.isBuffer(req.rawBody)
-    ? req.rawBody.length
+  const rawPayloadBuffer = Buffer.isBuffer(req.rawBody)
+    ? req.rawBody
     : typeof req.rawBody === "string"
-    ? Buffer.byteLength(req.rawBody, "utf8")
+    ? Buffer.from(req.rawBody, "utf8")
+    : null;
+  const initialByteLen = rawPayloadBuffer
+    ? rawPayloadBuffer.length
     : Buffer.byteLength(JSON.stringify(req.body ?? {}), "utf8");
-  if (contentLengthHeader > maxBytes || rawByteLen > maxBytes) {
+  if (contentLengthHeader > maxBytes || initialByteLen > maxBytes) {
     res.status(413).send("Payload Too Large");
     return;
   }
@@ -927,27 +936,147 @@ export async function handleGarminWebhookRequest(
   }
 
   try {
-    // Roh-Payload inkl. TTL-Feld `expiresAt` (30 Tage) in Firestore ablegen für asynchrone Bearbeitung (Antwortzeit <= 3s).
-    // Einmalige Aktivierung der Firestore-TTL-Policy vor Go-Live:
-    // `gcloud firestore fields ttls update expiresAt --collection-group=webhookEvents --enable-ttl --project=orbit-app-mvp`
+    // Roh-Payload inkl. TTL-Feld `expiresAt` (30 Tage) ablegen für asynchrone Bearbeitung (Antwortzeit <= 3s).
+    // Große Payloads (> 200 KB) werden Gzip-komprimiert in Cloud Storage ausgelagert, um das
+    // 1-MiB-Firestore-Dokumentlimit zuverlässig zu umgehen.
     const expiresAt = Timestamp.fromMillis(
       Date.now() + WEBHOOK_EVENT_TTL_DAYS * 24 * 60 * 60 * 1000
     );
-    await admin.firestore().collection("webhookEvents").add({
-      source: "GARMIN",
-      payload: payload,
-      status: "RECEIVED",
-      receivedAt: FieldValue.serverTimestamp(),
-      expiresAt,
-    });
+    const payloadBuffer = rawPayloadBuffer ?? Buffer.from(JSON.stringify(payload), "utf8");
+
+    if (payloadBuffer.length > WEBHOOK_STORAGE_OFFLOAD_THRESHOLD_BYTES) {
+      const eventRef = admin.firestore().collection("webhookEvents").doc();
+      const storagePath = `${WEBHOOK_PAYLOAD_STORAGE_PREFIX}${eventRef.id}.json.gz`;
+      const compressed = zlib.gzipSync(payloadBuffer);
+
+      // 1. Zuerst Gzip-Payload vollständig in Cloud Storage hochladen
+      await admin
+        .storage()
+        .bucket()
+        .file(storagePath)
+        .save(compressed, {
+          contentType: "application/gzip",
+          metadata: {
+            metadata: {
+              source: "GARMIN_WEBHOOK_OFFLOAD",
+            },
+          },
+        });
+
+      // 2. Danach das schlanke Pointer-Dokument (< 1 KB) in Firestore schreiben;
+      // bei Firestore-Fehler die hochgeladene Datei best-effort sofort wieder aufräumen (keine Waisen).
+      try {
+        await eventRef.set({
+          source: "GARMIN",
+          payloadStoragePath: storagePath,
+          payloadBytes: payloadBuffer.length,
+          payloadCompressedBytes: compressed.length,
+          status: "RECEIVED",
+          receivedAt: FieldValue.serverTimestamp(),
+          expiresAt,
+        });
+      } catch (firestoreErr) {
+        await deleteWebhookPayloadFileBestEffort(storagePath);
+        throw firestoreErr;
+      }
+    } else {
+      await admin.firestore().collection("webhookEvents").add({
+        source: "GARMIN",
+        payload: payload,
+        status: "RECEIVED",
+        receivedAt: FieldValue.serverTimestamp(),
+        expiresAt,
+      });
+    }
 
     // Garmin verlangt 200 OK oder 202 Accepted
     res.status(200).send("OK");
-  } catch (error) {
-    console.error("Garmin Webhook Ingestion Error:", error);
-    // Bei internen Speicherfehlern nach bestandener Validierung 200 senden gegen Retry-Stürme
-    res.status(200).send("OK");
+  } catch (error: any) {
+    // Strukturiertes, secret- und payload-freies Fehler-Logging; HTTP 500 ermöglicht sauberen Garmin-Retry
+    console.error(
+      JSON.stringify({
+        stage: "webhook_ingest",
+        errorCode: error?.code ?? "unknown",
+        message: typeof error?.message === "string" ? error.message.slice(0, 200) : "ingestion_failed",
+      })
+    );
+    res.status(500).send("Internal Server Error");
   }
+}
+
+/**
+ * Validiert einen ausgelagerten `payloadStoragePath` strikt gegen Path-Traversal und fremde Buckets/Pfade.
+ * Erlaubt ausschließlich genau eine `.json.gz`-Datei direkt unter `system/webhookPayloads/`.
+ */
+export function isSafeWebhookPayloadStoragePath(rawPath: unknown): rawPath is string {
+  if (typeof rawPath !== "string") return false;
+  const trimmed = rawPath.trim();
+  if (
+    !trimmed.startsWith(WEBHOOK_PAYLOAD_STORAGE_PREFIX) ||
+    !trimmed.endsWith(".json.gz")
+  ) {
+    return false;
+  }
+  const lower = trimmed.toLowerCase();
+  if (
+    trimmed.includes("..") ||
+    trimmed.includes("\\") ||
+    lower.includes("%2e") ||
+    lower.includes("%2f") ||
+    lower.includes("%5c")
+  ) {
+    return false;
+  }
+  const fileName = trimmed.slice(WEBHOOK_PAYLOAD_STORAGE_PREFIX.length);
+  return fileName.length > ".json.gz".length && !fileName.includes("/");
+}
+
+/**
+ * Löscht eine temporär ausgelagerte Webhook-Payload-Datei best-effort aus Cloud Storage.
+ * Fängt `404` / bereits gelöschte Dateien sauber ab.
+ */
+async function deleteWebhookPayloadFileBestEffort(storagePath: string): Promise<void> {
+  if (!isSafeWebhookPayloadStoragePath(storagePath)) return;
+  try {
+    await admin.storage().bucket().file(storagePath).delete({ ignoreNotFound: true });
+  } catch (err: any) {
+    const code = err?.code;
+    const msg = String(err?.message ?? "");
+    if (code === 404 || msg.includes("No such object") || msg.includes("Not Found")) {
+      return;
+    }
+    console.warn(
+      JSON.stringify({
+        stage: "webhook_payload_cleanup",
+        errorCode: code ?? "unknown",
+        message: msg.slice(0, 160),
+      })
+    );
+  }
+}
+
+/**
+ * Lädt den Garmin-Webhook-Payload aus einem `webhookEvents`-Dokument (inline oder
+ * per validiertem `payloadStoragePath` mit Gzip-Bomben-Schutz `maxOutputLength`).
+ */
+export async function resolveWebhookPayloadFromEventData(
+  data: Record<string, unknown>,
+  maxOutputLength: number = MAX_WEBHOOK_PAYLOAD_BYTES
+): Promise<{ payload: any; storagePath?: string }> {
+  const rawStoragePath = data.payloadStoragePath;
+  if (rawStoragePath !== undefined && rawStoragePath !== null && rawStoragePath !== "") {
+    if (!isSafeWebhookPayloadStoragePath(rawStoragePath)) {
+      throw new Error("Invalid payloadStoragePath");
+    }
+    const [compressedBuf] = await admin.storage().bucket().file(rawStoragePath).download();
+    const decompressed = zlib.gunzipSync(compressedBuf, { maxOutputLength });
+    const parsed = JSON.parse(decompressed.toString("utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Invalid offloaded webhook payload JSON");
+    }
+    return { payload: parsed, storagePath: rawStoragePath };
+  }
+  return { payload: data.payload || {} };
 }
 
 /**
@@ -956,7 +1085,11 @@ export async function handleGarminWebhookRequest(
  * Unterstützt auch GET-Pings für die Endpunkt-Verifizierung von Garmin.
  */
 export const garminWebhook = onRequest(
-  { secrets: [garminConsumerKey, garminConsumerSecret, garminWebhookSecret] },
+  {
+    secrets: [garminConsumerKey, garminConsumerSecret, garminWebhookSecret],
+    memory: "512MiB",
+    timeoutSeconds: 120,
+  },
   async (req, res) => {
     let consumerSec: string | undefined;
     try {
@@ -1281,8 +1414,54 @@ export async function handleGarminActivityFile(
 }
 
 /**
+ * Kernverarbeitung eines einzelnen `webhookEvents`-Dokuments (inline oder per Storage-Offload).
+ * Räumt eine ausgelagerte `.json.gz`-Datei ausschließlich nach Erreichen eines terminalen Status
+ * (`PROCESSED` oder `FAILED`) auf.
+ */
+export async function processGarminWebhookEventDoc(
+  docRef: { update: (data: Record<string, unknown>) => Promise<unknown> },
+  data: Record<string, unknown>
+): Promise<void> {
+  if (data.source !== "GARMIN" || data.status !== "RECEIVED") return;
+
+  const rawStoragePath =
+    typeof data.payloadStoragePath === "string" ? data.payloadStoragePath : undefined;
+  let terminalReached = false;
+
+  try {
+    const { payload } = await resolveWebhookPayloadFromEventData(data);
+    await processGarminWebhookPayload(payload);
+
+    // Event als verarbeitet markieren (terminaler Status)
+    await docRef.update({
+      status: "PROCESSED",
+      processedAt: FieldValue.serverTimestamp(),
+    });
+    terminalReached = true;
+  } catch (e: any) {
+    console.error(
+      JSON.stringify({
+        stage: "webhook_worker",
+        errorCode: e?.code ?? "unknown",
+        message: typeof e?.message === "string" ? e.message.slice(0, 200) : "worker_failed",
+      })
+    );
+    await docRef.update({
+      status: "FAILED",
+      error: e?.message || String(e),
+    });
+    terminalReached = true;
+  } finally {
+    // Ausgelagerte Temp-Datei nur bei terminalem Status löschen (und nur bei validem Pfad)
+    if (terminalReached && rawStoragePath && isSafeWebhookPayloadStoragePath(rawStoragePath)) {
+      await deleteWebhookPayloadFileBestEffort(rawStoragePath);
+    }
+  }
+}
+
+/**
  * Asynchrone Hintergrund-Verarbeitung der Webhook-Payloads via Firestore Trigger.
- * Unterstützt sowohl Push-Payloads (inline) als auch Ping-Payloads (callbackURL).
+ * Unterstützt sowohl Push-Payloads (inline oder Storage-Offload) als auch Ping-Payloads (callbackURL).
  */
 export const processGarminWebhook = onDocumentCreated(
   {
@@ -1294,26 +1473,7 @@ export const processGarminWebhook = onDocumentCreated(
   async (event) => {
     const doc = event.data;
     if (!doc) return;
-
-    const data = doc.data();
-    if (data.source !== "GARMIN" || data.status !== "RECEIVED") return;
-
-    try {
-      const payload = data.payload || {};
-      await processGarminWebhookPayload(payload);
-
-      // Event als verarbeitet markieren
-      await doc.ref.update({
-        status: "PROCESSED",
-        processedAt: FieldValue.serverTimestamp(),
-      });
-    } catch (e: any) {
-      console.error("Garmin Webhook Worker Error:", e);
-      await doc.ref.update({
-        status: "FAILED",
-        error: e.message || String(e),
-      });
-    }
+    await processGarminWebhookEventDoc(doc.ref, doc.data());
   }
 );
 

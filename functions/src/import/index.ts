@@ -26,6 +26,11 @@ export const processFitUpload = onObjectFinalized(
     const filePath = event.data.name;
     if (!filePath) return;
 
+    // Interne ausgelagerte Garmin-Webhook-Payloads (`system/webhookPayloads/*.json.gz`) sofort lautlos überspringen
+    if (filePath.startsWith("system/webhookPayloads/")) {
+      return;
+    }
+
     // Unterstützt users/{uid}/fit/{activityId}.ext, users/{uid}/rawActivities/{activityId}.ext oder users/{uid}/uploads/{activityId}.ext
     // Erweiterungen: .fit, .tcx, .gpx (auch komprimiert als .gz)
     const match = filePath.match(/^users\/([^\/]+)\/(?:fit|uploads|rawActivities)\/([^\/]+)\.(fit|tcx|gpx)(?:\.gz)?$/i);
