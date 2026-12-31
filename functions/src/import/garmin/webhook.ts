@@ -272,7 +272,7 @@ export function verifyGarminWebhookAuth(
       ? Buffer.from(req.rawBody, "utf8")
       : Buffer.from(JSON.stringify(req.body ?? {}), "utf8");
     const expectedHmac = crypto
-      .createHmac("sha256", consumerSecret)
+      .createHmac("sha256", consumerSecret.trim())
       .update(bodyBuf)
       .digest("hex");
     if (timingSafeEqualString(cleanSig.toLowerCase(), expectedHmac.toLowerCase())) {
@@ -284,7 +284,9 @@ export function verifyGarminWebhookAuth(
   // 2. Strikte Fail-Closed Shared-Secret-Verifikation (`GARMIN_WEBHOOK_SECRET`)
   // Ist weder eine gültige HMAC-Signatur noch ein konfiguriertes Shared-Secret vorhanden,
   // weist der Webhook jede Anfrage ab (kein Fail-Open-Bypass!).
-  if (!expectedWebhookSecret || expectedWebhookSecret.trim().length === 0) {
+  const trimmedExpected =
+    typeof expectedWebhookSecret === "string" ? expectedWebhookSecret.trim() : "";
+  if (trimmedExpected.length === 0) {
     return { ok: false, status: 500, reason: "webhook_secret_not_configured" };
   }
 
@@ -293,11 +295,12 @@ export function verifyGarminWebhookAuth(
   const headerSecret = getHeader("x-garmin-webhook-secret");
   const querySecret = getQueryParam("secret");
   const queryToken = getQueryParam("token");
-  const provided = headerSecret || querySecret || queryToken;
-  if (!provided) {
+  const rawProvided = headerSecret ?? querySecret ?? queryToken;
+  const trimmedProvided = typeof rawProvided === "string" ? rawProvided.trim() : "";
+  if (!trimmedProvided) {
     return { ok: false, status: 401, reason: "missing_webhook_secret" };
   }
-  if (!timingSafeEqualString(provided, expectedWebhookSecret.trim())) {
+  if (!timingSafeEqualString(trimmedProvided, trimmedExpected)) {
     return { ok: false, status: 403, reason: "invalid_webhook_secret" };
   }
 
@@ -765,6 +768,42 @@ export async function handleGarminWebhookRequest(
   const consumerSec = options?.consumerSecret;
   const authCheck = verifyGarminWebhookAuth(req, expectedSecret, consumerSec);
   if (!authCheck.ok) {
+    const rawHeaderVal =
+      req.headers?.["x-garmin-webhook-secret"] ?? req.headers?.["X-Garmin-Webhook-Secret"];
+    const headerStr = Array.isArray(rawHeaderVal)
+      ? rawHeaderVal[0]
+      : typeof rawHeaderVal === "string"
+      ? rawHeaderVal
+      : undefined;
+    const rawQSecret = req.query?.secret;
+    const qSecretStr = Array.isArray(rawQSecret)
+      ? (typeof rawQSecret[0] === "string" ? rawQSecret[0] : undefined)
+      : typeof rawQSecret === "string"
+      ? rawQSecret
+      : undefined;
+    const rawQToken = req.query?.token;
+    const qTokenStr = Array.isArray(rawQToken)
+      ? (typeof rawQToken[0] === "string" ? rawQToken[0] : undefined)
+      : typeof rawQToken === "string"
+      ? rawQToken
+      : undefined;
+    const rawProvided = headerStr ?? qSecretStr ?? qTokenStr;
+
+    // Strukturiertes, vollständig secret-freies Reject-Logging (keine Secret-Werte, Hashes, Queries oder UIDs)
+    console.warn(
+      JSON.stringify({
+        stage: "webhook_auth",
+        status: authCheck.status || 403,
+        reason: authCheck.reason || "forbidden",
+        hasQuerySecret: typeof qSecretStr === "string" && qSecretStr.length > 0,
+        hasQueryToken: typeof qTokenStr === "string" && qTokenStr.length > 0,
+        hasHeaderSecret: typeof headerStr === "string" && headerStr.length > 0,
+        expectedHadWhitespace:
+          typeof expectedSecret === "string" && expectedSecret !== expectedSecret.trim(),
+        providedHadWhitespace:
+          typeof rawProvided === "string" && rawProvided !== rawProvided.trim(),
+      })
+    );
     res.status(authCheck.status || 403).send("Forbidden");
     return;
   }

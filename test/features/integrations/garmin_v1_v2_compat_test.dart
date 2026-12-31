@@ -64,5 +64,39 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'GarminConnectionScreen bietet 7 (Standard), 14, 30 und 90 Tage History-Fill-Zeitfenster',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              garminStatusStreamProvider.overrideWith(
+                (ref) => Stream.value(
+                  const GarminStatus(
+                    state: GarminConnectionState.connected,
+                    authVersion: 'OAUTH2',
+                  ),
+                ),
+              ),
+            ],
+            child: const MaterialApp(home: GarminConnectionScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('garmin_window_7d')), findsOneWidget);
+        expect(find.byKey(const Key('garmin_window_14d')), findsOneWidget);
+        expect(find.byKey(const Key('garmin_window_30d')), findsOneWidget);
+        expect(find.byKey(const Key('garmin_window_90d')), findsOneWidget);
+        // Standard-Auswahl ist 7 Tage
+        expect(find.text('Jetzt synchronisieren (7 Tage)'), findsOneWidget);
+
+        // Wechsel auf 30 Tage aktualisiert den Button-Text
+        await tester.tap(find.byKey(const Key('garmin_window_30d')));
+        await tester.pumpAndSettle();
+        expect(find.text('Jetzt synchronisieren (30 Tage)'), findsOneWidget);
+      },
+    );
   });
 }

@@ -75,6 +75,8 @@ class _GarminConnectionScreenState
   bool _isSubmittingCallback = false;
   String? _localErrorMessage;
   String? _handledResultKey;
+  /// Ausgewählter Zeitraum für den optionalen Rückwärts-Abruf (Standard: 7 Tage).
+  int _selectedBackfillDays = 7;
 
   @override
   void initState() {
@@ -304,12 +306,13 @@ class _GarminConnectionScreenState
     }
   }
 
-  /// Startet eine sofortige aktive REST-Pull-Synchronisation über Garmin.
+  /// Startet eine sofortige Synchronisation bzw. einen schonenden Abgleich für [_selectedBackfillDays].
   Future<void> _syncGarminNow({required bool isEn}) async {
     setState(() => _isLoading = true);
     try {
-      final syncResult =
-          await ref.read(garminServiceProvider).syncActivitiesNow(days: 90);
+      final syncResult = await ref
+          .read(garminServiceProvider)
+          .syncActivitiesNow(days: _selectedBackfillDays);
       ref.invalidate(activitiesProvider);
       ref.invalidate(homeDashboardProvider);
       if (!mounted) return;
@@ -755,15 +758,127 @@ class _GarminConnectionScreenState
                         ],
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
 
-                    // Primärer Button im verbundenen Zustand: Garmin trennen (sowie Sync)
+                    // Option-A+ History-Fill Zeitraumwahl (7 / 14 / 30 / 90 Tage; Standard: 7 Tage)
+                    Container(
+                      key: const Key('garmin_history_fill_card'),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isEn
+                                ? 'Historical import window'
+                                : 'Zeitraum für Rückwärts-Abruf',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            isEn
+                                ? 'Shorter windows respect Garmin rate limits. New workouts always sync automatically after saving on your watch.'
+                                : 'Kürzere Zeiträume schonen das Garmin-Ratenlimit. Neue Einheiten werden nach dem Speichern auf der Uhr automatisch übertragen.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.4,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final days in const [7, 14, 30, 90])
+                                ChoiceChip(
+                                  key: Key('garmin_window_${days}d'),
+                                  label: Text(
+                                    isEn ? '$days days' : '$days Tage',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: _selectedBackfillDays == days
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: _selectedBackfillDays == days
+                                          ? accentForeground
+                                          : theme.colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  selected: _selectedBackfillDays == days,
+                                  selectedColor: accentColor,
+                                  backgroundColor:
+                                      AppColors.subtleSurface(isDark: isDark),
+                                  showCheckmark: false,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    side: BorderSide(
+                                      color: _selectedBackfillDays == days
+                                          ? accentColor
+                                          : borderColor,
+                                    ),
+                                  ),
+                                  onSelected: _isLoading
+                                      ? null
+                                      : (_) => setState(
+                                            () => _selectedBackfillDays = days,
+                                          ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              key: const Key('garmin_sync_now_button'),
+                              onPressed: _isLoading
+                                  ? null
+                                  : () => _syncGarminNow(isEn: isEn),
+                              icon: _isLoading
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.sync),
+                              style: OutlinedButton.styleFrom(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              label: Text(
+                                isEn
+                                    ? 'Sync now ($_selectedBackfillDays days)'
+                                    : 'Jetzt synchronisieren ($_selectedBackfillDays Tage)',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Primärer Button im verbundenen Zustand: Garmin trennen
                     ElevatedButton.icon(
                       key: const Key('garmin_disconnect_button'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: errorColor,
                         foregroundColor: Colors.white,
+                        elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       onPressed: _isLoading
                           ? null
@@ -772,23 +887,6 @@ class _GarminConnectionScreenState
                       label: Text(
                         isEn ? 'Disconnect Garmin' : 'Garmin trennen',
                         style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      key: const Key('garmin_sync_now_button'),
-                      onPressed: _isLoading
-                          ? null
-                          : () => _syncGarminNow(isEn: isEn),
-                      icon: _isLoading
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.sync),
-                      label: Text(
-                        isEn ? 'Sync now' : 'Jetzt synchronisieren',
                       ),
                     ),
                   ] else ...[

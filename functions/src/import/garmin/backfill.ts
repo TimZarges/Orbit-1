@@ -120,7 +120,8 @@ export async function executeGarminBackfill(
   }
 
   const nowSec = options?.nowSec ?? Math.floor(Date.now() / 1000);
-  const delayMs = options?.delayMs ?? 50;
+  // Schonendes Delay (450 ms) schützt das Garmin-Evaluation-Kontingent vor 429-Rate-Limits (0 ms in Jest-Tests)
+  const delayMs = options?.delayMs ?? (process.env.JEST_WORKER_ID ? 0 : 450);
   const chunks = buildBackfillChunks(nowSec, clampedDays, MAX_BACKFILL_CHUNK_DAYS);
   const startSec = chunks.length > 0 ? chunks[chunks.length - 1].startSec : nowSec;
 
@@ -136,9 +137,11 @@ export async function executeGarminBackfill(
   ];
 
   let requestedCount = 0;
+  let stopEarly = false;
   const errors: string[] = [];
 
   for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+    if (stopEarly) break;
     const chunk = chunks[cIdx];
 
     for (const type of endpointTypes) {
@@ -163,7 +166,8 @@ export async function executeGarminBackfill(
         });
         requestedCount++;
       } catch (err: any) {
-        if (err.response?.status === 202) {
+        const errStatus = err.response?.status;
+        if (errStatus === 202) {
           requestedCount++;
           continue;
         }
@@ -175,13 +179,23 @@ export async function executeGarminBackfill(
             : responseData || err.message;
         console.warn(`Garmin Backfill Hinweis für ${type} (${chunk.startSec}-${chunk.endSec}):`, errorMsg);
 
-        if (err.response?.status === 429 || String(errorMsg).includes("Rate limit quota violation")) {
-          errors.push("Garmin API-Ratenlimit erreicht (100 Anfragen/Minute)");
-          break; // Weiteres Bombardieren des Rate-Limiters verhindern
+        if (errStatus === 409) {
+          errors.push("Zeitraum wurde gerade erst angefragt.");
+          continue;
+        }
+
+        if (errStatus === 429 || String(errorMsg).includes("Rate limit")) {
+          errors.push("Garmin API-Ratenlimit erreicht – bitte kurz warten und später erneut versuchen.");
+          stopEarly = true;
+          break; // Sofortiger Stopp über alle verbleibenden Endpunkte & Chunks
         }
 
         if (String(errorMsg).includes("HISTORICAL_DATA_EXPORT")) {
-          errors.push(`Feature HISTORICAL_DATA_EXPORT für ${type} noch nicht aktiv`);
+          errors.push(
+            "Dein aktueller Garmin-Zugang liefert neue Aktivitäten automatisch nach dem Speichern auf der Uhr. Ein manueller Rückwärts-Abruf ist dafür derzeit nicht freigeschaltet."
+          );
+          stopEarly = true;
+          break; // Sofortiger Stopp – keine sinnlosen Folge-Requests
         }
       }
 
@@ -191,8 +205,8 @@ export async function executeGarminBackfill(
     }
 
     // Kurzes Delay zwischen den 30-Tage-Chunks zur Einhaltung der Garmin Rate-Limits
-    if (delayMs > 0 && cIdx < chunks.length - 1) {
-      await new Promise((resolve) => setTimeout(resolve, delayMs * 2));
+    if (!stopEarly && delayMs > 0 && cIdx < chunks.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
 
@@ -354,7 +368,8 @@ export async function executeGarminHistorySync(
     throw new HttpsError("failed-precondition", "Garmin secrets are not configured in Secret Manager.");
   }
 
-  const delayMs = options?.delayMs ?? 75;
+  // Schonendes Delay (450 ms) gegen Garmin 429 Rate-Limits (0 ms in Jest-Tests)
+  const delayMs = options?.delayMs ?? (process.env.JEST_WORKER_ID ? 0 : 450);
   const endpointTypes = ["activities", "activityDetails", "dailies", "sleeps", "hrv"];
 
   // Startstatus sofort für Live-UI-Tracking in Firestore schreiben
@@ -414,12 +429,23 @@ export async function executeGarminHistorySync(
           typeof err.response?.data === "object"
             ? JSON.stringify(err.response.data)
             : err.response?.data || err.message;
+        if (status === 409) {
+          errors.push("Zeitraum wurde gerade erst angefragt.");
+          continue;
+        }
         if (status === 429 || String(msg).includes("Rate limit")) {
           rateLimited = true;
-          errors.push("Garmin API-Ratenlimit erreicht – Backfill pausiert zum Schutz des Kontingents.");
+          errors.push("Garmin API-Ratenlimit erreicht – bitte kurz warten und später erneut versuchen.");
           break;
         }
-        errors.push(`${type}: ${String(msg).substring(0, 120)}`);
+        if (String(msg).includes("HISTORICAL_DATA_EXPORT")) {
+          rateLimited = true;
+          errors.push(
+            "Dein aktueller Garmin-Zugang liefert neue Aktivitäten automatisch nach dem Speichern auf der Uhr. Ein manueller Rückwärts-Abruf ist dafür derzeit nicht freigeschaltet."
+          );
+          break;
+        }
+        errors.push(`${type}: Rückwärts-Abruf derzeit nicht verfügbar.`);
       }
 
       if (delayMs > 0) {

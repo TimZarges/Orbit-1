@@ -112,6 +112,7 @@ export const syncGarminActivitiesNow = onCall(
     const nowSec = Math.floor(Date.now() / 1000);
 
     // 3. Garmin REST-API direkt abfragen (<= 86.400s Tagesfenster gemäß Garmin Spezifikation)
+    let pingOnlyInfoMessage: string | null = null;
     if (key && secret) {
       const queryDays = Math.min(clampedDays, 7);
 
@@ -137,23 +138,66 @@ export const syncGarminActivitiesNow = onCall(
           }
         } catch (e: any) {
           const status = e.response?.status;
-          const msg = e.response?.data?.errorMessage || e.response?.data || e.message;
-          console.warn(`Garmin direkter REST-Abruf Tag -${d} (${status}):`, msg);
+          const rawMsg = e.response?.data?.errorMessage || e.response?.data || e.message;
+          const msgStr = typeof rawMsg === "object" ? JSON.stringify(rawMsg) : String(rawMsg ?? "");
+          console.warn(`Garmin direkter REST-Abruf Tag -${d} (${status}):`, msgStr);
 
-          if (status === 429) {
+          // OAuth-2.0-PING-Apps lehnen freie REST-Pulls ohne Pull-Token mit 400 InvalidPullTokenException ab:
+          // Sofort abbrechen (kein 7-fach-Fehlersturm!) und schonend einen kurzen 2-Tage-Backfill versuchen.
+          if (status === 400 && msgStr.includes("InvalidPullTokenException")) {
+            const twoDaysAgo = nowSec - 2 * 86400;
+            const backfillUrl =
+              `https://apis.garmin.com/wellness-api/rest/backfill/activities` +
+              `?summaryStartTimeInSeconds=${twoDaysAgo}&summaryEndTimeInSeconds=${nowSec}`;
+            try {
+              const bfHeaders = await getGarminRequestHeaders(
+                uid,
+                { url: backfillUrl, method: "GET" },
+                { key, secret },
+                garminData
+              );
+              await axios.get(backfillUrl, {
+                headers: bfHeaders,
+                timeout: 6000,
+                validateStatus: (s) => s === 200 || s === 202,
+              });
+              pingOnlyInfoMessage =
+                "Garmin liefert neue Aktivitäten automatisch nach dem Speichern auf der Uhr. Ein Abgleich der letzten 48 Stunden wurde angefordert.";
+            } catch (bfErr: any) {
+              const bfStatus = bfErr.response?.status;
+              const bfRaw = bfErr.response?.data?.errorMessage || bfErr.response?.data || bfErr.message;
+              const bfMsg = typeof bfRaw === "object" ? JSON.stringify(bfRaw) : String(bfRaw ?? "");
+              if (bfStatus === 409) {
+                pingOnlyInfoMessage =
+                  "Dieser Zeitraum wurde gerade erst angefragt. Neue Aktivitäten erscheinen automatisch nach dem Speichern auf der Uhr.";
+              } else if (bfStatus === 429 || bfMsg.includes("Rate limit")) {
+                errors.push(
+                  "Garmin API-Ratenlimit erreicht – bitte kurz warten und später erneut versuchen."
+                );
+              } else {
+                // Insbesondere bei fehlendem HISTORICAL_DATA_EXPORT ruhige, verständliche Meldung
+                pingOnlyInfoMessage =
+                  "Dein aktueller Garmin-Zugang liefert neue Aktivitäten automatisch nach dem Speichern auf der Uhr. Ein manueller Rückwärts-Abruf ist dafür derzeit nicht freigeschaltet.";
+              }
+            }
+            break;
+          } else if (status === 409) {
+            pingOnlyInfoMessage = "Zeitraum wurde gerade erst angefragt.";
+            break;
+          } else if (status === 429 || msgStr.includes("Rate limit")) {
             errors.push(
               "Garmin API-Ratenlimit erreicht (maximal 100 Anfragen/Minute). Bitte in 60 Sekunden erneut versuchen."
             );
             break;
-          } else if (status === 401 || status === 403) {
-            errors.push(
-              `Garmin-Berechtigungsfehler (${status}): ${typeof msg === "object" ? JSON.stringify(msg) : msg}`
-            );
+          } else if (status === 401 || status === 403 || msgStr.includes("HISTORICAL_DATA_EXPORT")) {
+            pingOnlyInfoMessage =
+              "Dein aktueller Garmin-Zugang liefert neue Aktivitäten automatisch nach dem Speichern auf der Uhr. Ein manueller Rückwärts-Abruf ist dafür derzeit nicht freigeschaltet.";
             break;
           } else {
             errors.push(
-              `Fehler bei Garmin-Abruf (Tag -${d}): ${typeof msg === "object" ? JSON.stringify(msg) : msg}`
+              "Garmin Connect ist momentan nicht erreichbar. Bitte versuche es später erneut."
             );
+            break;
           }
         }
 
@@ -162,8 +206,9 @@ export const syncGarminActivitiesNow = onCall(
         }
       }
 
-      // 4. Aktuelle Tages-Gesundheitsdaten (Dailies, Sleeps, HRV, UserMetrics) für die letzten 24h abrufen
-      if (errors.length === 0 && key !== "test_key") {
+      // 4. Aktuelle Tages-Gesundheitsdaten (Dailies, Sleeps, HRV, UserMetrics) nur abrufen,
+      // wenn kein PING-Only-Abbruch oder Fehler vorliegt
+      if (errors.length === 0 && pingOnlyInfoMessage === null && key !== "test_key") {
         const healthEndpoints: Array<{
           endpoint: string;
           type: "daily" | "sleep" | "hrv" | "userMetrics";
@@ -211,9 +256,11 @@ export const syncGarminActivitiesNow = onCall(
     const statusMessage =
       pulledCount > 0
         ? `${pulledCount} Aktivitäten erfolgreich mit Garmin Connect synchronisiert.`
-        : errors.length > 0
-          ? errors[0]
-          : "Garmin ist synchron. Keine neuen Aktivitäten in den letzten 7 Tagen.";
+        : pingOnlyInfoMessage != null
+          ? pingOnlyInfoMessage
+          : errors.length > 0
+            ? errors[0]
+            : "Garmin ist synchron. Keine neuen Aktivitäten in den letzten 7 Tagen.";
 
     const statusUpdate: Record<string, any> = {
       state: "CONNECTED",
