@@ -196,8 +196,8 @@ class _V2TrainingCommentsSectionState
               : 'Kommentar gespeichert & im Chat geteilt.';
         } else if (requestedShare) {
           snackText = isEn
-              ? 'Comment saved (no active chat linked).'
-              : 'Kommentar gespeichert (kein aktiver Chat verbunden).';
+              ? 'Comment saved — sharing to chat is only available with an active coach connection.'
+              : 'Kommentar gespeichert – im Chat teilen ist erst mit aktiver Trainer-Verbindung möglich.';
         } else {
           snackText = isEn ? 'Comment saved.' : 'Kommentar gespeichert.';
         }

@@ -7,6 +7,7 @@
  */
 
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import { createInAppNotification } from "../notifications";
 
@@ -435,3 +436,100 @@ export function isQuietTime(
   // Geht über Mitternacht (z. B. 22:00 bis 07:00)
   return currentMinutes >= fromMinutes || currentMinutes <= toMinutes;
 }
+
+/**
+ * Validiert eine Teilnehmer-UID gegen Pfadtrenner oder Traversal.
+ */
+function isSafeParticipantId(val: unknown): val is string {
+  if (typeof val !== "string") return false;
+  const t = val.trim();
+  return t.length > 0 && t.length <= 128 && !t.includes("/") && !t.includes("..");
+}
+
+/**
+ * Idempotente Callable-Function zur Heilung fehlender 1:1-Chat-Dokumente (`chats/{athleteId}_{coachId}`)
+ * für bestehende V1-Bestands-Verknüpfungen (`coachLinks/{athleteId}_{coachId}.status === "ACTIVE"`).
+ *
+ * Warum: `firestore.rules` verbietet Clients jedes Schreiben auf `chats/{chatId}` (`allow write: if false`).
+ * Bestehende V1-Links wurden vor dem V2-Trigger `onCoachLinkChanged` angelegt und besitzen daher oft
+ * noch kein `chats`-Dokument. Diese Funktion legt es serverseitig sicher und ohne Überschreiben an.
+ */
+export const ensureActiveCoachChat = onCall(
+  { region: "europe-west3", enforceAppCheck: false },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+      throw new HttpsError("unauthenticated", "Authentication is required.");
+    }
+
+    const rawAthleteId = request.data?.athleteId;
+    const rawCoachId = request.data?.coachId;
+    if (!isSafeParticipantId(rawAthleteId) || !isSafeParticipantId(rawCoachId)) {
+      throw new HttpsError("invalid-argument", "Valid athleteId and coachId are required.");
+    }
+
+    const athleteId = rawAthleteId.trim();
+    const coachId = rawCoachId.trim();
+    if (athleteId === coachId) {
+      throw new HttpsError("invalid-argument", "athleteId and coachId must differ.");
+    }
+    if (uid !== athleteId && uid !== coachId) {
+      throw new HttpsError(
+        "permission-denied",
+        "Only participants of the coach-athlete link may initialize this chat."
+      );
+    }
+
+    const db = admin.firestore();
+    const canonicalId = `${athleteId}_${coachId}`;
+    const linkSnap = await db.collection("coachLinks").doc(canonicalId).get();
+    const linkData = linkSnap.data();
+    if (!linkSnap.exists || linkData?.status !== "ACTIVE") {
+      throw new HttpsError(
+        "failed-precondition",
+        "An active coach-athlete link is required to open this chat."
+      );
+    }
+
+    const chatRef = db.collection("chats").doc(canonicalId);
+    const result = await db.runTransaction(async (tx) => {
+      const chatSnap = await tx.get(chatRef);
+      if (chatSnap.exists) {
+        // Bestehenden Chat niemals überschreiben (idempotent)
+        return {
+          chatId: canonicalId,
+          created: false,
+          status: (chatSnap.data()?.status as string | undefined) || "ACTIVE",
+        };
+      }
+
+      const athleteName =
+        typeof linkData?.athleteName === "string" && linkData.athleteName.trim()
+          ? linkData.athleteName.trim()
+          : undefined;
+      const coachName =
+        typeof linkData?.coachName === "string" && linkData.coachName.trim()
+          ? linkData.coachName.trim()
+          : undefined;
+
+      tx.create(chatRef, {
+        athleteId,
+        coachId,
+        ...(athleteName ? { athleteName } : {}),
+        ...(coachName ? { coachName } : {}),
+        participants: [athleteId, coachId],
+        status: "ACTIVE",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      return {
+        chatId: canonicalId,
+        created: true,
+        status: "ACTIVE",
+      };
+    });
+
+    return result;
+  }
+);

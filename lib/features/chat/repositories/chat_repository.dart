@@ -8,6 +8,7 @@ library;
 
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import '../models/chat_conversation.dart';
@@ -178,39 +179,71 @@ class ChatRepository {
   }
 
   /// Ermittelt die aktive 1:1-Chat-ID (`{athleteId}_{coachId}`) für ein Athleten-/Coach-Duo.
+  /// Nutzt ausschließlich Einzel-Feld-Queries auf `coachLinks` (kein Composite-Index-Risiko)
+  /// und heilt fehlende V1-Bestands-Chat-Dokumente einmalig serverseitig via `ensureActiveCoachChat`.
   Future<String?> resolveActiveChatId({
     required String athleteId,
     String? coachId,
   }) async {
-    if (coachId != null && coachId.isNotEmpty) {
-      final candidateId = '${athleteId}_$coachId';
-      final chatSnap =
-          await _firestore.collection('chats').doc(candidateId).get();
-      if (chatSnap.exists && chatSnap.data()?['status'] != 'REVOKED') {
-        return candidateId;
+    String? resolvedCoachId =
+        (coachId != null && coachId.trim().isNotEmpty) ? coachId.trim() : null;
+
+    if (resolvedCoachId == null) {
+      // Einzel-Feld-Query (vermeidet Composite-Index-Fehler) + lokaler ACTIVE-Filter
+      final linksSnap = await _firestore
+          .collection('coachLinks')
+          .where('athleteId', isEqualTo: athleteId)
+          .get();
+      for (final doc in linksSnap.docs) {
+        final data = doc.data();
+        if (data['status'] == 'ACTIVE' &&
+            data['coachId'] is String &&
+            (data['coachId'] as String).trim().isNotEmpty) {
+          resolvedCoachId = (data['coachId'] as String).trim();
+          break;
+        }
       }
     }
 
-    final linksSnap = await _firestore
-        .collection('coachLinks')
-        .where('athleteId', isEqualTo: athleteId)
-        .where('status', isEqualTo: 'ACTIVE')
-        .limit(1)
-        .get();
-    if (linksSnap.docs.isEmpty) return null;
-    final resolvedCoachId = linksSnap.docs.first.data()['coachId'] as String?;
-    if (resolvedCoachId == null || resolvedCoachId.isEmpty) return null;
+    if (resolvedCoachId == null || resolvedCoachId.isEmpty) {
+      return null;
+    }
+
     final candidateId = '${athleteId}_$resolvedCoachId';
-    final chatSnap =
-        await _firestore.collection('chats').doc(candidateId).get();
-    if (chatSnap.exists && chatSnap.data()?['status'] != 'REVOKED') {
-      return candidateId;
+    try {
+      final chatSnap =
+          await _firestore.collection('chats').doc(candidateId).get();
+      if (chatSnap.exists) {
+        return chatSnap.data()?['status'] != 'REVOKED' ? candidateId : null;
+      }
+    } catch (_) {
+      // Bei noch fehlendem Chat-Dokument greift die serverseitige Heilung unten
+    }
+
+    // V1-Bestands-Link ohne Chat-Dokument: einmalig serverseitig idempotent anlegen
+    try {
+      final callable = FirebaseFunctions.instanceFor(region: 'europe-west3')
+          .httpsCallable('ensureActiveCoachChat');
+      final res = await callable.call({
+        'athleteId': athleteId,
+        'coachId': resolvedCoachId,
+      });
+      final data = res.data;
+      if (data is Map &&
+          data['chatId'] is String &&
+          (data['chatId'] as String).isNotEmpty &&
+          data['status'] != 'REVOKED') {
+        return data['chatId'] as String;
+      }
+    } catch (_) {
+      // Kein aktiver Link oder temporär nicht erreichbar -> null (kein stummes Vortäuschen)
     }
     return null;
   }
 
   /// Speichert einen Kommentar an einer Aktivität oder geplanten Einheit und
   /// teilt ihn bei `shareToChat == true` nahtlos mit Einheits-Karte in den 1:1-Chat.
+  /// Setzt `sharedToChat` nur dann auf `true`, wenn `sendMessage(...)` tatsächlich erfolgreich war.
   Future<TrainingComment> addTrainingComment({
     required String parentCollection,
     required String parentId,
@@ -226,12 +259,47 @@ class ChatRepository {
   }) async {
     final trimmed = text.trim();
     String? targetChatId;
+    bool actuallyShared = false;
 
     if (shareToChat && athleteId != null && athleteId.isNotEmpty) {
       targetChatId = await resolveActiveChatId(
         athleteId: athleteId,
         coachId: coachId,
       );
+      if (targetChatId != null) {
+        try {
+          if (activitySnapshot != null) {
+            await sendMessage(
+              chatId: targetChatId,
+              senderId: authorId,
+              type: MessageType.activityShare,
+              text: trimmed,
+              attachedActivityId: activitySnapshot.activityId,
+              activityShare: activitySnapshot,
+            );
+          } else if (plannedWorkoutSnapshot != null) {
+            await sendMessage(
+              chatId: targetChatId,
+              senderId: authorId,
+              type: MessageType.workoutShare,
+              text: trimmed,
+              attachedPlannedWorkoutId: plannedWorkoutSnapshot.plannedWorkoutId,
+              plannedWorkoutShare: plannedWorkoutSnapshot,
+            );
+          } else {
+            await sendMessage(
+              chatId: targetChatId,
+              senderId: authorId,
+              type: MessageType.text,
+              text: trimmed,
+            );
+          }
+          actuallyShared = true;
+        } catch (_) {
+          // Spiegelung fehlgeschlagen -> Kommentar trotzdem speichern, aber ehrlich als nicht geteilt markieren
+          actuallyShared = false;
+        }
+      }
     }
 
     final commentDoc = _firestore
@@ -246,43 +314,12 @@ class ChatRepository {
       authorName: authorName,
       authorRole: authorRole.toUpperCase(),
       text: trimmed,
-      sharedToChat: targetChatId != null,
-      chatId: targetChatId,
+      sharedToChat: actuallyShared,
+      chatId: actuallyShared ? targetChatId : null,
       createdAt: DateTime.now(),
     );
 
     await commentDoc.set(comment.toMap());
-
-    // Bei aktivem „Auch im Chat teilen“ die Einheits-Karte + Kommentartext in den 1:1-Chat posten
-    if (targetChatId != null) {
-      if (activitySnapshot != null) {
-        await sendMessage(
-          chatId: targetChatId,
-          senderId: authorId,
-          type: MessageType.activityShare,
-          text: trimmed,
-          attachedActivityId: activitySnapshot.activityId,
-          activityShare: activitySnapshot,
-        );
-      } else if (plannedWorkoutSnapshot != null) {
-        await sendMessage(
-          chatId: targetChatId,
-          senderId: authorId,
-          type: MessageType.workoutShare,
-          text: trimmed,
-          attachedPlannedWorkoutId: plannedWorkoutSnapshot.plannedWorkoutId,
-          plannedWorkoutShare: plannedWorkoutSnapshot,
-        );
-      } else {
-        await sendMessage(
-          chatId: targetChatId,
-          senderId: authorId,
-          type: MessageType.text,
-          text: trimmed,
-        );
-      }
-    }
-
     return comment;
   }
 
