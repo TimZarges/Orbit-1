@@ -28,6 +28,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../coach_link/models/coach_global_mode.dart';
+import 'v1_athlete_coach_connection_card.dart';
 import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
 import '../../legal/widgets/legal_documents_sheet.dart';
 import '../../settings/models/app_settings.dart';
@@ -1226,6 +1227,22 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                       ),
                                     ),
                             ),
+
+                          // 5b. Coach-Verbindung & offene Anfragen (Athleten, Deep-Link-Ziel `/profile`)
+                          if (!widget.readOnly &&
+                              ref.watch(
+                                    userDocumentProvider.select(
+                                      (asyncDoc) =>
+                                          asyncDoc.valueOrNull?['role'],
+                                    ),
+                                  ) !=
+                                  'TRAINER') ...[
+                            const SizedBox(height: 20),
+                            V1AthleteCoachConnectionCard(
+                              key: const Key('v2_profile_coach_connection_card'),
+                              lang: lang,
+                            ),
+                          ],
 
                           // 6. Integrierte App-Einstellungen & Konto (kein separater Umweg mehr)
                           if (!widget.readOnly) ...[

@@ -90,10 +90,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final List<Widget> pages = isTrainer
         ? [
             const TrainerAthletesTabScreen(),
-            if (isV2Enabled)
-              const CalendarScreen()
-            else
-              const V1CoachCalendarTab(),
+            // Im Trainer-Kalender immer Athleten-Auswahlleiste (V1CoachCalendarTab) nutzen,
+            // damit Coaches auch in V2 niemals einen leeren eigenen Kalender sehen.
+            const V1CoachCalendarTab(),
             if (isV2Enabled || isV3Enabled) const AnalysisTabScreen(),
             if (isV2Enabled)
               const WorkoutTemplateLibraryScreen()

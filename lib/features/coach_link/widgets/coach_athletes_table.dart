@@ -33,12 +33,16 @@ class CoachAthletesTable extends ConsumerWidget {
   /// Callback zum Öffnen des Schwellenwert-Vorschlagsdialogs.
   final Function(CoachDashboardAthlete athlete) onCreateProposal;
 
+  /// Optionaler Callback zum Trennen einer aktiven Athleten-Verbindung (`revokeLink`).
+  final Function(CoachDashboardAthlete athlete)? onDisconnectAthlete;
+
   /// Erstellt die [CoachAthletesTable].
   const CoachAthletesTable({
     super.key,
     required this.athletes,
     required this.onAthleteOpen,
     required this.onCreateProposal,
+    this.onDisconnectAthlete,
   });
 
   @override
@@ -366,17 +370,36 @@ class CoachAthletesTable extends ConsumerWidget {
                             },
                           ),
                         ),
-                        // 7. Aktion (Kalender)
+                        // 7. Aktion (Kalender & Trennen)
                         DataCell(
-                          IconButton(
-                            icon: Icon(
-                              Icons.calendar_month,
-                              size: 18,
-                              color: accent,
-                            ),
-                            tooltip: 'Kalender öffnen',
-                            onPressed: () =>
-                                onAthleteOpen(athlete.athleteId, athlete.name),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: Icon(
+                                  Icons.calendar_month,
+                                  size: 18,
+                                  color: accent,
+                                ),
+                                tooltip: 'Kalender öffnen',
+                                onPressed: () => onAthleteOpen(
+                                  athlete.athleteId,
+                                  athlete.name,
+                                ),
+                              ),
+                              if (onDisconnectAthlete != null)
+                                IconButton(
+                                  icon: Icon(
+                                    Icons.link_off,
+                                    size: 18,
+                                    color:
+                                        AppColors.statusError(isDark: isDark),
+                                  ),
+                                  tooltip: 'Verbindung trennen',
+                                  onPressed: () =>
+                                      onDisconnectAthlete!(athlete),
+                                ),
+                            ],
                           ),
                         ),
                       ]
@@ -542,6 +565,18 @@ class CoachAthletesTable extends ConsumerWidget {
                                   athlete.name,
                                 ),
                               ),
+                              if (onDisconnectAthlete != null)
+                                IconButton(
+                                  icon: Icon(
+                                    Icons.link_off,
+                                    size: 18,
+                                    color:
+                                        AppColors.statusError(isDark: isDark),
+                                  ),
+                                  tooltip: 'Verbindung trennen',
+                                  onPressed: () =>
+                                      onDisconnectAthlete!(athlete),
+                                ),
                             ],
                           ),
                         ),

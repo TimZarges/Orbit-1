@@ -115,9 +115,50 @@ class _AthleteCoachTabScreenState extends ConsumerState<AthleteCoachTabScreen> {
     }
 
     final userDoc = ref.watch(userDocumentProvider).valueOrNull;
-    final coachId = userDoc?['coachId'] as String?;
+    final v1Links = Firebase.apps.isNotEmpty
+        ? (ref.watch(v1AthleteCoachLinksStreamProvider).valueOrNull ?? const [])
+        : const [];
+    final pendingLinks = v1Links.where((l) => l.isPending).toList();
+    final activeV1Links = v1Links.where((l) => l.isActive).toList();
 
+    // Primär userDoc['coachId'], mit V1-Fallback auf einen aktiven coachLinks-Eintrag
+    final rawCoachId = userDoc?['coachId'] as String?;
+    final coachId = (rawCoachId != null && rawCoachId.isNotEmpty)
+        ? rawCoachId
+        : (activeV1Links.isNotEmpty ? activeV1Links.first.coachId : null);
+
+    // Eingehende PENDING-Anfragen zuerst sichtbar machen, auch wenn noch kein aktiver Trainer gesetzt ist
     if (coachId == null || coachId.isEmpty) {
+      if (pendingLinks.isNotEmpty) {
+        return Scaffold(
+          appBar: AppBar(title: Text(isEn ? 'Your Coach' : 'Dein Coach')),
+          body: SafeArea(
+            child: ResponsiveContentFrame(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    V1AthleteCoachConnectionCard(lang: lang),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: _isActionInProgress
+                          ? null
+                          : () => _showEnterCodeDialog(context, isEn: isEn),
+                      icon: const Icon(Icons.vpn_key_outlined),
+                      label: Text(
+                        isEn
+                            ? 'Enter invite code instead'
+                            : 'Alternativ Einladungscode eingeben',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return _buildEmptyState(context, isDark: isDark, isEn: isEn);
     }
 
@@ -657,6 +698,7 @@ class _EnterInviteCodeDialog extends StatefulWidget {
 class _EnterInviteCodeDialogState extends State<_EnterInviteCodeDialog> {
   final TextEditingController _controller = TextEditingController();
   bool _isSubmitting = false;
+  bool _gdprConsentAccepted = false;
 
   @override
   void dispose() {
@@ -664,10 +706,10 @@ class _EnterInviteCodeDialogState extends State<_EnterInviteCodeDialog> {
     super.dispose();
   }
 
-  /// Übermittelt den bereinigten 6-stelligen Einladungscode.
+  /// Übermittelt den bereinigten 6-stelligen Einladungscode nach expliziter DSGVO-Einwilligung.
   Future<void> _submit() async {
     final code = _controller.text.trim().toUpperCase();
-    if (code.isEmpty || _isSubmitting) return;
+    if (code.isEmpty || _isSubmitting || !_gdprConsentAccepted) return;
 
     setState(() => _isSubmitting = true);
     try {
@@ -727,6 +769,26 @@ class _EnterInviteCodeDialogState extends State<_EnterInviteCodeDialog> {
               enabled: !_isSubmitting,
               onSubmitted: (_) => _submit(),
             ),
+            const SizedBox(height: 12),
+            // Explizite DSGVO-Einwilligung vor dem Verknüpfen mit dem Trainer
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _gdprConsentAccepted,
+              onChanged: _isSubmitting
+                  ? null
+                  : (val) =>
+                      setState(() => _gdprConsentAccepted = val ?? false),
+              title: Text(
+                widget.isEn
+                    ? 'I agree to share my training data with this coach. I can revoke access at any time.'
+                    : 'Ich stimme zu, meine Trainingsdaten mit diesem Trainer zu teilen. Ich kann die Freigabe jederzeit widerrufen.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.secondaryText(isDark: isDark),
+                ),
+              ),
+            ),
             if (_isSubmitting) ...[
               const SizedBox(height: 16),
               Center(
@@ -751,8 +813,13 @@ class _EnterInviteCodeDialogState extends State<_EnterInviteCodeDialog> {
             style: ElevatedButton.styleFrom(
               backgroundColor: accent,
               foregroundColor: onAccent,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
-            onPressed: _isSubmitting ? null : _submit,
+            onPressed:
+                (_isSubmitting || !_gdprConsentAccepted) ? null : _submit,
             child: Text(widget.isEn ? 'Connect' : 'Verknüpfen'),
           ),
         ],
