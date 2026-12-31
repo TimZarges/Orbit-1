@@ -610,6 +610,89 @@ class _GarminConnectionScreenState
                   ],
 
                   if (isConnected) ...[
+                    // Ruhiger 1-Klick-Upgrade-Hinweis für V1-Bestandskonten (OAuth 1.0a -> OAuth 2.0)
+                    if (status.authVersion != 'OAUTH2') ...[
+                      Container(
+                        key: const Key('garmin_legacy_oauth1_upgrade_card'),
+                        margin: const EdgeInsets.only(bottom: 16),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.statusWarning(isDark: isDark)
+                                .withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.upgrade,
+                                  size: 18,
+                                  color:
+                                      AppColors.statusWarning(isDark: isDark),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    isEn
+                                        ? 'Upgrade connection to OAuth 2.0'
+                                        : 'Verbindung auf OAuth 2.0 aktualisieren',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              isEn
+                                  ? 'Your Garmin account is still linked via the previous version (OAuth 1.0a). Refresh once with one click so new activities keep syncing reliably.'
+                                  : 'Dein Garmin-Konto ist noch über die Vorgängerversion (OAuth 1.0a) verbunden. Aktualisiere die Verbindung einmalig mit einem Klick, damit neue Einheiten zuverlässig synchronisiert werden.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.4,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                key: const Key(
+                                  'garmin_legacy_oauth1_upgrade_button',
+                                ),
+                                onPressed: _isLoading
+                                    ? null
+                                    : () => _connectGarmin(isEn: isEn),
+                                icon: const Icon(Icons.sync, size: 18),
+                                label: Text(
+                                  isEn
+                                      ? 'Upgrade to OAuth 2.0 now'
+                                      : 'Jetzt auf OAuth 2.0 aktualisieren',
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor:
+                                      AppColors.primaryAccent(isDark: isDark),
+                                  foregroundColor:
+                                      isDark ? AppColors.navy : AppColors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     // Kompakte Info-Karte im verbundenen Zustand
                     Container(
                       decoration: BoxDecoration(

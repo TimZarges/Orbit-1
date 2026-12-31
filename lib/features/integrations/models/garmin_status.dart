@@ -165,10 +165,17 @@ class GarminStatus {
             .toList()
         : const <String>[];
 
+    final rawAuthVersion = (data['authVersion'] as String?)?.trim();
+    // V1-Bestandsverbindungen ohne explizites `authVersion`-Feld stammen aus OAuth 1.0a
+    // und dürfen nicht blind als `'OAUTH2'` klassifiziert werden.
+    final resolvedAuthVersion = (rawAuthVersion != null && rawAuthVersion.isNotEmpty)
+        ? rawAuthVersion
+        : (state == GarminConnectionState.connected ? 'OAUTH1_LEGACY' : 'OAUTH2');
+
     return GarminStatus(
       state: state,
       garminUserId: data['garminUserId'] as String?,
-      authVersion: (data['authVersion'] as String?) ?? 'OAUTH2',
+      authVersion: resolvedAuthVersion,
       permissions: permissions,
       connectedAt: _parseTimestamp(data['connectedAt']),
       authStartedAt: _parseTimestamp(data['authStartedAt']),

@@ -19,9 +19,11 @@ import '../models/garmin_status.dart';
 import '../services/garmin_web_callback_bridge.dart';
 
 /// Live-Stream des öffentlichen Garmin-Verbindungsstatus aus `users/{uid}/integrationStatus/garmin`.
-/// Reagiert reaktiv auf `authStateChangesProvider`, damit Konto-Wechsel und Dev-Auto-Login
-/// den Stream ohne Neustart aktualisieren.
-final garminStatusStreamProvider = StreamProvider<GarminStatus>((ref) {
+/// Reagiert reaktiv auf `authStateChangesProvider` und `authSessionEpochProvider`,
+/// damit Konto-Wechsel und Dev-Auto-Login den Stream ohne Cache-Leak aktualisieren.
+final garminStatusStreamProvider =
+    StreamProvider.autoDispose<GarminStatus>((ref) {
+  ref.watch(authSessionEpochProvider);
   if (Firebase.apps.isEmpty) {
     return Stream.value(const GarminStatus());
   }

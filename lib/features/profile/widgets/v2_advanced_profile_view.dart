@@ -30,6 +30,8 @@ import '../../beta_feedback/widgets/beta_bug_reporter_sheet.dart';
 import '../../coach_link/models/coach_global_mode.dart';
 import 'v1_athlete_coach_connection_card.dart';
 import '../../diagnostics/screens/v2_zones_diagnostics_screen.dart';
+import '../../integrations/models/garmin_status.dart';
+import '../../integrations/providers/garmin_provider.dart';
 import '../../legal/widgets/legal_documents_sheet.dart';
 import '../../settings/models/app_settings.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -1368,14 +1370,86 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                                   ),
                                 ),
                                 const Divider(),
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: const Icon(Icons.sync_alt, size: 20),
-                                  title: Text(
-                                    AppStrings.settingsGarminTitle(lang: lang),
-                                  ),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: () => context.push('/garmin'),
+                                Builder(
+                                  builder: (context) {
+                                    final garminStatus = ref
+                                            .watch(garminStatusStreamProvider)
+                                            .valueOrNull ??
+                                        const GarminStatus();
+                                    final isConnected = garminStatus.state ==
+                                        GarminConnectionState.connected;
+                                    final isLegacyOAuth1 = isConnected &&
+                                        garminStatus.authVersion != 'OAUTH2';
+                                    final badgeColor = isLegacyOAuth1
+                                        ? AppColors.statusWarning(
+                                            isDark: isDark,
+                                          )
+                                        : isConnected
+                                            ? AppColors.statusSuccess(
+                                                isDark: isDark,
+                                              )
+                                            : secondaryText;
+                                    final badgeLabel = isLegacyOAuth1
+                                        ? (isEn
+                                            ? 'OAuth 2.0 Upgrade'
+                                            : 'OAuth-2.0-Upgrade')
+                                        : isConnected
+                                            ? (isEn ? 'Connected' : 'Verbunden')
+                                            : (isEn
+                                                ? 'Not connected'
+                                                : 'Nicht verbunden');
+
+                                    return ListTile(
+                                      key: const Key(
+                                        'v2_profile_garmin_connect_tile',
+                                      ),
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(
+                                        Icons.sync_alt,
+                                        size: 20,
+                                      ),
+                                      title: Text(
+                                        AppStrings.settingsGarminTitle(
+                                          lang: lang,
+                                        ),
+                                      ),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: badgeColor.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color: badgeColor.withValues(
+                                                  alpha: 0.4,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              badgeLabel,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: badgeColor,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          const Icon(Icons.chevron_right),
+                                        ],
+                                      ),
+                                      onTap: () =>
+                                          context.push('/settings/garmin'),
+                                    );
+                                  },
                                 ),
                                 ListTile(
                                   contentPadding: EdgeInsets.zero,
