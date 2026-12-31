@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/providers/auth_provider.dart';
 
 class CoachLinkData {
   final String athleteId;
@@ -38,10 +39,12 @@ class CoachLinkData {
   }
 }
 
-/// Stream-Provider für das aktive coachLinks-Dokument des Athleten
+/// Stream-Provider für das aktive coachLinks-Dokument des Athleten.
+/// Reagiert auf Auth-Wechsel, damit nach Logout keine Daten im Cache bleiben.
 final coachLinkStreamProvider =
-    StreamProvider.family<CoachLinkData?, String>((ref, linkId) {
-  if (linkId.isEmpty) return Stream.value(null);
+    StreamProvider.autoDispose.family<CoachLinkData?, String>((ref, linkId) {
+  final authUid = ref.watch(authStateChangesProvider).valueOrNull?.uid;
+  if (authUid == null || linkId.isEmpty) return Stream.value(null);
 
   return FirebaseFirestore.instance
       .collection('coachLinks')

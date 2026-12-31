@@ -372,10 +372,21 @@ final v1CoachConnectionServiceProvider =
 
 /// Aktiver Tab-Index der V1.0.0 Coach-3-Tab-Navigation
 /// (`0 = Athleten`, `1 = Kalender`, `2 = Profil`).
-final v1CoachTabIndexProvider = StateProvider<int>((ref) => 0);
+/// Reagiert auf Auth-Wechsel, damit nach Logout/Account-Wechsel kein alter Tab hängt.
+final v1CoachTabIndexProvider = StateProvider<int>((ref) {
+  ref.watch(authSessionEpochProvider);
+  ref.watch(authStateChangesProvider.select((s) => s.valueOrNull?.uid));
+  return 0;
+});
 
-/// Aktuell ausgewählter Athlet im V1.0.0 Coach-Kalender (Tab 2).
-final v1SelectedCoachAthleteIdProvider = StateProvider<String?>((ref) => null);
+/// Aktuell ausgewählter Athlet im Coach-Kalender.
+/// Reagiert auf Auth-Wechsel, damit nach Logout/Account-Wechsel niemals eine
+/// fremde Athleten-ID im Speicher verbleibt.
+final v1SelectedCoachAthleteIdProvider = StateProvider<String?>((ref) {
+  ref.watch(authSessionEpochProvider);
+  ref.watch(authStateChangesProvider.select((s) => s.valueOrNull?.uid));
+  return null;
+});
 
 /// Echtzeit-Stream aller aktiven und offenen Athleten-Verbindungen des Coaches.
 ///

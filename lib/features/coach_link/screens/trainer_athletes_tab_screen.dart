@@ -6,7 +6,6 @@
 library;
 
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +13,7 @@ import '../../../core/config/release_config.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/design/app_typography.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../calendar/screens/calendar_screen.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/coach_dashboard_athlete.dart';
@@ -136,7 +136,7 @@ class _TrainerAthletesTabScreenState
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final coachId = FirebaseAuth.instance.currentUser?.uid ?? 'coach_demo';
+    final coachId = ref.watch(authStateChangesProvider).valueOrNull?.uid ?? '';
     final athletes = ref.watch(coachFilteredAthletesProvider(coachId));
     final selectedIds = ref.watch(coachSelectedAthleteIdsProvider);
     final activePref = ref.watch(coachActivePreferenceProvider);

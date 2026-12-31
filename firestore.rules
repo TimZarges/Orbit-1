@@ -259,7 +259,9 @@ service cloud.firestore {
      * Prüft, ob ein Benutzerdokument (`users/{userId}`) sensible Gesundheits- oder
      * Aufenthaltsort-Daten (Art. 9 DSGVO / Standortdaten) enthält (0 `let`-Variablen).
      * Dient zum Schutz von Körpergewicht, Ruhepuls, Gesundheits-Maps und Abwesenheitsorten
-     * (`awayLocations`) vor Trainern ohne explizite `health`-Freigabe.
+     * (`awayLocations` auf Top-Level, unter Top-Level `trainingContext.awayLocations` sowie
+     * innerhalb von `profile.awayLocations` und `profile.trainingContext.awayLocations`) vor
+     * Trainern ohne explizite `health`-Freigabe.
      */
     function hasSensitiveHealthOrLocationData(data) {
       return
@@ -267,6 +269,14 @@ service cloud.firestore {
         ('health' in data && data.health != null) ||
         ('awayLocations' in data && data.awayLocations is list && data.awayLocations.size() > 0) ||
         ('weightKg' in data && data.weightKg != null) ||
+        // Top-Level `trainingContext.awayLocations` (Standort-/Abwesenheitsdaten außerhalb von `profile`)
+        (
+          'trainingContext' in data &&
+          data.trainingContext is map &&
+          'awayLocations' in data.trainingContext &&
+          data.trainingContext.awayLocations is list &&
+          data.trainingContext.awayLocations.size() > 0
+        ) ||
         // Eingebettete sensible Felder innerhalb der optionalen `profile`-Map
         (
           'profile' in data &&
@@ -284,6 +294,17 @@ service cloud.firestore {
             )
           )
         );
+    }
+
+    /**
+     * Prüft, ob zwischen `athleteId` und `coachId` eine aktive Coach-Verknüpfung (`status == 'ACTIVE'`)
+     * im serverseitig gepflegten Dokument `coachLinks/{athleteId}_{coachId}` existiert.
+     * Nutzt `exists(...)` vor `get(...)`, damit fehlende, ausstehende (`PENDING`) oder widerrufene
+     * (`REVOKED`) Verknüpfungen sofort und ohne Regel-Auswertungsfehler abgewiesen werden.
+     */
+    function isActiveCoach(athleteId, coachId) {
+      let linkPath = /databases/$(database)/documents/coachLinks/$(athleteId + '_' + coachId);
+      return exists(linkPath) && get(linkPath).data.status == 'ACTIVE';
     }
 
     function isCoachForHealth(userId) {
@@ -1045,21 +1066,14 @@ service cloud.firestore {
 
     /**
      * Trainer-Einladungscodes (`invites/{code}`):
-     * Trennung von Einzelabruf (`get`) und Listenabfrage (`list`) gegen Code-Enumeration und Datenabfluss:
-     * - `get`: Jeder authentifizierte Nutzer darf einen ihm bekannten Einladungscode gezielt prüfen
-     *   (z. B. Vorab-Validierung für `redeemInvite`).
-     * - `list`: Ausschließlich der erstellende Trainer darf seine eigenen Einladungen
-     *   (`resource.data.coachId == request.auth.uid`) auflisten (oder ein Admin via `isAdmin()`),
-     *   sodass niemand fremde Einladungscodes oder `usedBy`-Athletenlisten abgreifen kann.
-     * - `write`: Clientseitige Schreibzugriffe sind strikt gesperrt (ausschließlich Cloud Functions / Admin-SDK).
+     * Vollständige Client-Sperre (`allow read, write: if false;`), da sowohl das Erstellen
+     * (`createInvite`) als auch das Einlösen (`redeemInvite`) ausschließlich serverseitig über
+     * Cloud Functions (Admin-SDK) erfolgen und der Client keine direkten Firestore-Lesezugriffe
+     * auf diese Collection benötigt. Verhindert Code-Enumeration sowie das Auslesen fremder
+     * `coachId`- oder `usedBy`-Athletenlisten vollständig (Zero-Trust).
      */
     match /invites/{code} {
-      allow get: if isAuthenticated();
-      allow list: if isAuthenticated() && (
-        resource.data.coachId == request.auth.uid ||
-        isAdmin()
-      );
-      allow write: if false; // Ausschließlich Cloud Functions / Admin-SDK
+      allow read, write: if false; // Ausschließlich Cloud Functions / Admin-SDK (createInvite / redeemInvite)
     }
 
     /**
@@ -1214,9 +1228,21 @@ service cloud.firestore {
       }
     }
 
+    /**
+     * Coach-Dashboard-Projektion (`coachDashboard/{coachId}/athletes/{athleteId}`):
+     * Strikte Trennung von `list` und `get` zur sofortigen Durchsetzung von Widerrufen (`REVOKED`/`PENDING`):
+     * - `list`: Strikt gesperrt (`false`), da Firestore `get()`-Prüfungen auf `coachLinks` nicht für
+     *   Collection-Abfragen auswerten kann und getrennte Coaches sonst noch Einträge auflisten könnten.
+     * - `get`: Ausschließlich für den angemeldeten Coach (`request.auth.uid == coachId`) und nur bei
+     *   nachweislich aktiver Verknüpfung (`isActiveCoach(athleteId, coachId)`).
+     * - `write`: Strikt gesperrt (ausschließlich Cloud Functions / Admin-SDK).
+     */
     match /coachDashboard/{coachId}/athletes/{athleteId} {
-      allow read: if isAuthenticated() && request.auth.uid == coachId;
-      allow write: if false; // Only Cloud Functions
+      allow list: if false;
+      allow get: if isAuthenticated() &&
+        request.auth.uid == coachId &&
+        isActiveCoach(athleteId, coachId);
+      allow write: if false; // Ausschließlich Cloud Functions
     }
 
     match /betaFeedback/{reportId} {

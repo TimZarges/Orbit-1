@@ -5,6 +5,7 @@ import '../../auth/providers/auth_provider.dart';
 /// Für Athleten ist das immer ihre eigene ID.
 /// Für Trainer ist das die ID des Athleten, dessen Profil sie gerade öffnen.
 final viewedAthleteIdProvider = StateProvider<String?>((ref) {
+  ref.watch(authSessionEpochProvider);
   // Fallback auf die eigene UID, bis explizit ein anderer Athlet gesetzt wird.
   return ref.watch(authStateChangesProvider).valueOrNull?.uid;
 });

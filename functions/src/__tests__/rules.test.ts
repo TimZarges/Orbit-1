@@ -1999,9 +1999,9 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
   });
 
   // ===============================================================
-  // 19. V2-Audit Härtung: invites (get vs. list) & revisionssichere consents
+  // 19. V2-Audit Härtung: invites (vollständige Client-Sperre) & revisionssichere consents
   // ===============================================================
-  describe("19. V2-Audit Härtung — invites (get vs. list) & users/{uid}/consents (Delete-Sperre)", () => {
+  describe("19. V2-Audit Härtung — invites (server-only) & users/{uid}/consents (Delete-Sperre)", () => {
     beforeEach(async () => {
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
         const db = ctx.firestore();
@@ -2020,30 +2020,38 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
       });
     });
 
-    it("erlaubt authentifiziertes get auf invites/{code}, blockiert aber ungefiltertes/fremdes list", async () => {
+    it("sperrt sämtliche Client-Zugriffe (get, list, write) auf invites/{code} vollständig (rein serverseitig via Cloud Functions)", async () => {
       const aliceDb = testEnv.authenticatedContext("alice").firestore();
       const coachBobDb = testEnv.authenticatedContext("coachBob").firestore();
       const adminDb = testEnv.authenticatedContext("adminUid", { admin: true }).firestore();
       const anonDb = testEnv.unauthenticatedContext().firestore();
 
-      // Gezielter Einzelabruf eines bekannten Einladungscodes ist für eingeloggte Nutzer erlaubt
-      await assertSucceeds(aliceDb.collection("invites").doc("BOB777").get());
+      // P0-Security-Härtung: Da createInvite/redeemInvite rein serverseitig über Cloud Functions laufen,
+      // sind direkte Client-Einzelabrufe (get) für alle Nutzerrollen strikt gesperrt (Schutz gegen Code-Enumeration).
+      await assertFails(aliceDb.collection("invites").doc("BOB777").get());
+      await assertFails(coachBobDb.collection("invites").doc("BOB777").get());
+      await assertFails(adminDb.collection("invites").doc("BOB777").get());
       await assertFails(anonDb.collection("invites").doc("BOB777").get());
 
-      // Ungefiltertes Auflisten aller Einladungscodes sowie Abfragen fremder Trainer werden abgewiesen
+      // Auch sämtliche Listenabfragen (list) – ungefiltert wie gefiltert – werden strikt abgewiesen
       await assertFails(aliceDb.collection("invites").get());
       await assertFails(coachBobDb.collection("invites").get());
       await assertFails(
         coachBobDb.collection("invites").where("coachId", "==", "coachEva").get()
       );
-
-      // Der erstellende Trainer darf ausschließlich seine eigenen Einladungen auflisten; Admins dürfen alle listen
-      await assertSucceeds(
+      await assertFails(
         coachBobDb.collection("invites").where("coachId", "==", "coachBob").get()
       );
-      await assertSucceeds(adminDb.collection("invites").get());
+      await assertFails(adminDb.collection("invites").get());
 
-      // Clientseitige Schreibzugriffe bleiben gesperrt
+      // Clientseitige Schreibzugriffe (create, update, delete) bleiben vollständig gesperrt
+      await assertFails(
+        coachBobDb.collection("invites").doc("NEW999").set({
+          coachId: "coachBob",
+          maxUses: 1,
+          usedBy: [],
+        })
+      );
       await assertFails(aliceDb.collection("invites").doc("BOB777").delete());
     });
 
@@ -2412,6 +2420,187 @@ describe("Firestore Security Rules Tests (RULES_TESTPLAN.md)", () => {
           { merge: true }
         )
       );
+    });
+  });
+
+  // ===============================================================
+  // 20. V2.0.12 P0-Security: coachDashboard (get vs. list + isActiveCoach) & Top-Level trainingContext.awayLocations
+  // ===============================================================
+  describe("20. V2.0.12 P0-Security — coachDashboard Widerruf & Top-Level trainingContext.awayLocations", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+
+        // Coach-Dashboard-Projektionen für aktive, ausstehende (PENDING) und widerrufene (REVOKED) Verknüpfungen
+        await db
+          .collection("coachDashboard")
+          .doc("coachActive")
+          .collection("athletes")
+          .doc("athleteDash1")
+          .set({
+            athleteId: "athleteDash1",
+            coachId: "coachActive",
+            name: "Aktive Athletin",
+            ctl: 52,
+          });
+        await db
+          .collection("coachDashboard")
+          .doc("coachRevoked")
+          .collection("athletes")
+          .doc("athleteDash1")
+          .set({
+            athleteId: "athleteDash1",
+            coachId: "coachRevoked",
+            name: "Veraltete Projektion nach Widerruf",
+            ctl: 52,
+          });
+        await db
+          .collection("coachDashboard")
+          .doc("coachPending")
+          .collection("athletes")
+          .doc("athleteDash1")
+          .set({
+            athleteId: "athleteDash1",
+            coachId: "coachPending",
+            name: "Noch nicht bestätigte Verknüpfung",
+            ctl: 52,
+          });
+
+        // Zugehörige serverseitige coachLinks mit Status ACTIVE, REVOKED und PENDING
+        await db.collection("coachLinks").doc("athleteDash1_coachActive").set({
+          athleteId: "athleteDash1",
+          coachId: "coachActive",
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: false },
+        });
+        await db.collection("coachLinks").doc("athleteDash1_coachRevoked").set({
+          athleteId: "athleteDash1",
+          coachId: "coachRevoked",
+          status: "REVOKED",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+        await db.collection("coachLinks").doc("athleteDash1_coachPending").set({
+          athleteId: "athleteDash1",
+          coachId: "coachPending",
+          status: "PENDING",
+          permissions: { activities: true, calendar: true, health: false },
+        });
+
+        // Benutzerdokument mit Top-Level `trainingContext.awayLocations` (ohne `profile.trainingContext`)
+        await db.collection("users").doc("aliceTopLevelAway").set({
+          uid: "aliceTopLevelAway",
+          role: "ATHLETE",
+          profile: {
+            displayName: "Alice Top-Level",
+          },
+          trainingContext: {
+            awayLocations: [
+              {
+                id: "away_top_1",
+                location: "Sierra Nevada Höhenlager",
+                startDate: "2027-05-01",
+                endDate: "2027-05-14",
+              },
+            ],
+          },
+        });
+
+        // Aktiver Coach ohne health-Freigabe sowie aktiver Coach mit health-Freigabe für aliceTopLevelAway
+        await db.collection("coachLinks").doc("aliceTopLevelAway_coachNoHealthTop").set({
+          athleteId: "aliceTopLevelAway",
+          coachId: "coachNoHealthTop",
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: false },
+        });
+        await db.collection("coachLinks").doc("aliceTopLevelAway_coachWithHealthTop").set({
+          athleteId: "aliceTopLevelAway",
+          coachId: "coachWithHealthTop",
+          status: "ACTIVE",
+          permissions: { activities: true, calendar: true, health: true },
+        });
+      });
+    });
+
+    it("Test 1: REVOKED und PENDING Coach erhalten PERMISSION_DENIED bei get UND list auf coachDashboard/{coachId}/athletes/{athleteId}", async () => {
+      const revokedDb = testEnv.authenticatedContext("coachRevoked").firestore();
+      const pendingDb = testEnv.authenticatedContext("coachPending").firestore();
+
+      // REVOKED Coach: Sowohl gezielter get als auch list-Abfrage müssen sofort abgewiesen werden
+      await assertFails(
+        revokedDb
+          .collection("coachDashboard")
+          .doc("coachRevoked")
+          .collection("athletes")
+          .doc("athleteDash1")
+          .get()
+      );
+      await assertFails(
+        revokedDb.collection("coachDashboard").doc("coachRevoked").collection("athletes").get()
+      );
+
+      // PENDING Coach: Sowohl gezielter get als auch list-Abfrage müssen abgewiesen werden
+      await assertFails(
+        pendingDb
+          .collection("coachDashboard")
+          .doc("coachPending")
+          .collection("athletes")
+          .doc("athleteDash1")
+          .get()
+      );
+      await assertFails(
+        pendingDb.collection("coachDashboard").doc("coachPending").collection("athletes").get()
+      );
+    });
+
+    it("Test 2: ACTIVE Coach erhält allow get auf coachDashboard/{coachId}/athletes/{athleteId}, aber PERMISSION_DENIED bei list", async () => {
+      const activeDb = testEnv.authenticatedContext("coachActive").firestore();
+      const otherCoachDb = testEnv.authenticatedContext("coachOther").firestore();
+
+      // Gezielter Einzelabruf (get) bei aktiver Verknüpfung ist erlaubt
+      await assertSucceeds(
+        activeDb
+          .collection("coachDashboard")
+          .doc("coachActive")
+          .collection("athletes")
+          .doc("athleteDash1")
+          .get()
+      );
+
+      // Listenabfrage (list) auf coachDashboard/{coachId}/athletes ist auch für ACTIVE Coaches strikt gesperrt
+      await assertFails(
+        activeDb.collection("coachDashboard").doc("coachActive").collection("athletes").get()
+      );
+
+      // Fremder Coach darf das Dashboard-Dokument nicht abrufen; clientseitige Writes bleiben gesperrt
+      await assertFails(
+        otherCoachDb
+          .collection("coachDashboard")
+          .doc("coachActive")
+          .collection("athletes")
+          .doc("athleteDash1")
+          .get()
+      );
+      await assertFails(
+        activeDb
+          .collection("coachDashboard")
+          .doc("coachActive")
+          .collection("athletes")
+          .doc("athleteDash1")
+          .set({ ctl: 999 }, { merge: true })
+      );
+    });
+
+    it("Test 3: ACTIVE Coach ohne health-Freigabe darf users/{uid} mit Top-Level trainingContext.awayLocations nicht lesen; mit health: true schon", async () => {
+      const coachNoHealthDb = testEnv.authenticatedContext("coachNoHealthTop").firestore();
+      const coachWithHealthDb = testEnv.authenticatedContext("coachWithHealthTop").firestore();
+      const aliceDb = testEnv.authenticatedContext("aliceTopLevelAway").firestore();
+
+      // Negativ-Test: ACTIVE Coach ohne health-Freigabe -> PERMISSION_DENIED wegen Top-Level trainingContext.awayLocations
+      await assertFails(coachNoHealthDb.collection("users").doc("aliceTopLevelAway").get());
+
+      // Positiv-Tests: ACTIVE Coach mit health: true und Eigentümerin dürfen das Dokument lesen
+      await assertSucceeds(coachWithHealthDb.collection("users").doc("aliceTopLevelAway").get());
+      await assertSucceeds(aliceDb.collection("users").doc("aliceTopLevelAway").get());
     });
   });
 });

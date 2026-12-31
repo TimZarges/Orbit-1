@@ -1,8 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../activities/providers/activities_provider.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../profile/models/athlete_training_context.dart';
 import '../models/planned_workout.dart';
 import '../repositories/planned_workout_repository.dart';
@@ -27,17 +27,28 @@ final plannedWorkoutRepositoryProvider =
 
 /// Aktuell im Kalender ausgewähltes Datum (Standard: Heute).
 final selectedCalendarDateProvider = StateProvider<DateTime>((ref) {
+  ref.watch(authSessionEpochProvider);
+  ref.watch(authStateChangesProvider.select((s) => s.valueOrNull?.uid));
   return DateTime.now();
 });
 
 /// Aktueller Kalender-Ansichtsmodus (Woche, Monat, Liste).
 final calendarViewModeProvider = StateProvider<CalendarViewMode>((ref) {
+  ref.watch(authSessionEpochProvider);
+  ref.watch(authStateChangesProvider.select((s) => s.valueOrNull?.uid));
   return CalendarViewMode.week;
 });
 
 /// Liefert geplante Einheiten für einen beliebigen Datumsbereich.
-final athleteWorkoutsRangeProvider = StreamProvider.family<List<PlannedWorkout>,
+/// Reagiert auf Auth-Wechsel und verhindert Cross-Account-Cache-Leaks.
+final athleteWorkoutsRangeProvider = StreamProvider.autoDispose.family<
+    List<PlannedWorkout>,
     ({String athleteId, String startDate, String endDate})>((ref, arg) {
+  ref.watch(authSessionEpochProvider);
+  final authUid = ref.watch(authStateChangesProvider).valueOrNull?.uid;
+  if (authUid == null || arg.athleteId.isEmpty) {
+    return Stream.value(const []);
+  }
   final repo = ref.watch(plannedWorkoutRepositoryProvider);
   return repo.watchWorkoutsForAthlete(
     athleteId: arg.athleteId,
@@ -47,8 +58,12 @@ final athleteWorkoutsRangeProvider = StreamProvider.family<List<PlannedWorkout>,
 });
 
 /// Liefert die geplanten Workouts für die aktuell ausgewählte Woche (Montag bis Sonntag).
-final athleteCurrentWeekWorkoutsProvider =
-    StreamProvider.family<List<PlannedWorkout>, String>((ref, athleteId) {
+final athleteCurrentWeekWorkoutsProvider = StreamProvider.autoDispose
+    .family<List<PlannedWorkout>, String>((ref, athleteId) {
+  final authUid = ref.watch(authStateChangesProvider).valueOrNull?.uid;
+  if (authUid == null || athleteId.isEmpty) {
+    return Stream.value(const []);
+  }
   final selectedDate = ref.watch(selectedCalendarDateProvider);
   final repo = ref.watch(plannedWorkoutRepositoryProvider);
 
@@ -68,8 +83,12 @@ final athleteCurrentWeekWorkoutsProvider =
 });
 
 /// Liefert die geplanten Workouts für den aktuell ausgewählten Monat (inkl. Puffer für Randtage).
-final athleteCurrentMonthWorkoutsProvider =
-    StreamProvider.family<List<PlannedWorkout>, String>((ref, athleteId) {
+final athleteCurrentMonthWorkoutsProvider = StreamProvider.autoDispose
+    .family<List<PlannedWorkout>, String>((ref, athleteId) {
+  final authUid = ref.watch(authStateChangesProvider).valueOrNull?.uid;
+  if (authUid == null || athleteId.isEmpty) {
+    return Stream.value(const []);
+  }
   final selectedDate = ref.watch(selectedCalendarDateProvider);
   final repo = ref.watch(plannedWorkoutRepositoryProvider);
 
@@ -90,7 +109,7 @@ final athleteCurrentMonthWorkoutsProvider =
 
 /// Berechnet die Wochensummen (Soll vs. Ist) für die ausgewählte Woche.
 final weekSummaryProvider =
-    Provider.family<WeekSummary, String>((ref, athleteId) {
+    Provider.autoDispose.family<WeekSummary, String>((ref, athleteId) {
   final workouts =
       ref.watch(athleteCurrentWeekWorkoutsProvider(athleteId)).valueOrNull ??
           [];
@@ -143,15 +162,18 @@ final weekSummaryProvider =
 
 /// Liefert den gepflegten Planungskontext (`trainingContext`: Verfügbarkeiten,
 /// Trainingsmöglichkeiten & Standort) eines Athleten reaktiv aus Firestore.
-/// Gibt `null` zurück, wenn Firebase nicht initialisiert ist oder noch kein Kontext vorliegt.
-final athleteTrainingContextProvider =
-    StreamProvider.family<AthleteTrainingContext?, String>((ref, athleteId) {
+/// Reagiert auf Auth-Wechsel, sodass der Key `'me'` niemals Daten eines vorherigen Kontos leakt.
+final athleteTrainingContextProvider = StreamProvider.autoDispose
+    .family<AthleteTrainingContext?, String>((ref, athleteId) {
+  ref.watch(authSessionEpochProvider);
   if (Firebase.apps.isEmpty) {
     return Stream.value(null);
   }
-  final resolvedUid = athleteId == 'me'
-      ? (FirebaseAuth.instance.currentUser?.uid ?? '')
-      : athleteId;
+  final authUid = ref.watch(authStateChangesProvider).valueOrNull?.uid;
+  if (authUid == null || authUid.isEmpty) {
+    return Stream.value(null);
+  }
+  final resolvedUid = athleteId == 'me' ? authUid : athleteId;
   if (resolvedUid.isEmpty) {
     return Stream.value(null);
   }

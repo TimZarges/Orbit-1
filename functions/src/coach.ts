@@ -421,6 +421,14 @@ export const updatePermissions = onCall(async (request) => {
   if (linkData.athleteId !== uid) {
     throw new HttpsError("permission-denied", "Only the athlete can update sharing permissions.");
   }
+  // Sicherheitsprüfung: Nur für eine aktiv bestehende Verknüpfung dürfen Freigaben geändert werden,
+  // damit REVOKED- oder PENDING-Links niemals wieder authorizedCoachIds/coachId setzen können.
+  if (linkData.status !== "ACTIVE") {
+    throw new HttpsError(
+      "failed-precondition",
+      "Sharing permissions can only be updated for an active coach link."
+    );
+  }
 
   const normalizedPermissions = {
     activities: Boolean(permissions.activities),

@@ -276,8 +276,9 @@ export const onCoachLinkChanged = onDocumentWritten("coachLinks/{linkId}", async
 
   if (!athleteId || !coachId) return;
 
-  if (!event.data?.after?.exists || afterData?.status === "REVOKED") {
-    // Verknüpfung beendet -> Dokument aus dem Dashboard entfernen & Chat sofort archivieren
+  if (!event.data?.after?.exists || afterData?.status !== "ACTIVE") {
+    // Jede nicht-aktive Verknüpfung (z. B. REVOKED, DECLINED, PENDING, INACTIVE oder gelöscht)
+    // entfernt sofort das aggregierte Coach-Dashboard-Dokument und archiviert beide möglichen Chat-IDs.
     const db = admin.firestore();
     await db
       .collection("coachDashboard")
@@ -286,16 +287,19 @@ export const onCoachLinkChanged = onDocumentWritten("coachLinks/{linkId}", async
       .doc(athleteId)
       .delete();
 
-    const chatRef = db.collection("chats").doc(`${athleteId}_${coachId}`);
-    const chatSnap = await chatRef.get();
-    if (chatSnap.exists) {
-      await chatRef.set(
-        {
-          status: "REVOKED",
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
+    const chatIds = [`${athleteId}_${coachId}`, `${coachId}_${athleteId}`];
+    for (const chatId of chatIds) {
+      const chatRef = db.collection("chats").doc(chatId);
+      const chatSnap = await chatRef.get();
+      if (chatSnap.exists) {
+        await chatRef.set(
+          {
+            status: "REVOKED",
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
     }
   } else if (afterData?.status === "ACTIVE") {
     await syncCoachDashboardAthlete(coachId, athleteId);

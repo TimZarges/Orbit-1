@@ -21,8 +21,12 @@ import '../models/activity.dart';
 const int kActivitiesStreamDefaultLimit = 120;
 
 /// Kontrollierbares Limit für den Echtzeit-Stream der absolvierten Aktivitäten (Pagination).
-final activitiesStreamLimitProvider =
-    StateProvider<int>((ref) => kActivitiesStreamDefaultLimit);
+/// Reagiert auf Auth-Wechsel, damit nach Logout/Account-Wechsel das Standard-Limit gilt.
+final activitiesStreamLimitProvider = StateProvider<int>((ref) {
+  ref.watch(authSessionEpochProvider);
+  ref.watch(authStateChangesProvider.select((s) => s.valueOrNull?.uid));
+  return kActivitiesStreamDefaultLimit;
+});
 
 /// Echtzeit-Stream-Provider für absolvierte Aktivitäten des aktuellen Athleten (gedeckelt).
 ///

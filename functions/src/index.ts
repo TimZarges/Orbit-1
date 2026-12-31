@@ -32,7 +32,7 @@ export {
   downloadActivityFit,
 } from "./coach";
 export { onCoachLinkChanged } from "./coach/dashboard";
-export { seedCoachAthletes } from "./seeds/seed_coach_athletes";
+// Hinweis: `seedCoachAthletes` wird aus Sicherheitsgründen bewusst NICHT als Produktiv-Function exportiert.
 
 // 3. Metrics & Diagnostics Functions (Triggers & Callables)
 export { onActivityWritten, recomputeMetrics } from "./metrics/index";

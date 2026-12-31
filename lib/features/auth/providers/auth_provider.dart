@@ -13,6 +13,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/auth_guard_service.dart';
 
+/// Sitzungs-Epoche zur sofortigen Invalidierung aller benutzergebundenen
+/// Provider beim Abmelden oder Account-Wechsel im selben Browser (DSGVO / Anti-Cache-Leak).
+final authSessionEpochProvider = StateProvider<int>((ref) => 0);
+
 /// Stellt die zentrale [FirebaseAuth]-Instanz als Provider bereit.
 final firebaseAuthProvider = Provider<FirebaseAuth>((ref) {
   return FirebaseAuth.instance;
@@ -338,8 +342,13 @@ class AuthService {
     return reloadAndRefreshEmailVerification();
   }
 
-  /// Meldet den aktuellen Nutzer ab.
+  /// Meldet den aktuellen Nutzer ab und setzt die Sitzungs-Epoche hoch,
+  /// damit alle benutzergebundenen Riverpod-Provider (Coach-Auswahl, Kalender,
+  /// Aktivitäten, Filter) ohne Cache-Leak sofort zurückgesetzt werden.
   Future<void> signOut() async {
+    _ref.read(authSessionEpochProvider.notifier).state++;
     await _auth.signOut();
+    _ref.invalidate(authStateChangesProvider);
+    _ref.invalidate(userChangesProvider);
   }
 }

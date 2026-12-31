@@ -7,9 +7,10 @@ import * as admin from "firebase-admin";
  * SICHERHEIT: Streng abgesichert gegen Produktiv-Ausführung.
  */
 export async function seedCoachAthletes(coachId: string, count = 28): Promise<{ created: number }> {
-  // Schutz gegen Ausführung in Produktion
-  if (process.env.NODE_ENV === "production" || process.env.GCLOUD_PROJECT?.includes("prod")) {
-    throw new Error("ABBRUCH: Seed-Skript darf NIEMALS in der Produktivumgebung ausgeführt werden!");
+  // Strikter Emulator-Guard: Seed-Skript darf ausschließlich im lokalen Firebase-Emulator laufen,
+  // niemals in Staging- oder Produktivprojekten (wie orbit-app-mvp).
+  if (process.env.FUNCTIONS_EMULATOR !== "true") {
+    throw new Error("ABBRUCH: Seed-Skript darf ausschließlich im lokalen Firebase-Emulator ausgeführt werden!");
   }
 
   const db = admin.firestore();

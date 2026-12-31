@@ -195,4 +195,100 @@ describe("Block 1.4 — Coach-Dashboard Berechtigungsprüfung (syncCoachDashboar
     expect(queriedCollections).not.toContain("users/aggregates");
     expect(queriedCollections).not.toContain("users/thresholdProposals");
   });
+
+  test("onCoachLinkChanged löscht coachDashboard und archiviert beide Chat-IDs bei DECLINED/PENDING/INACTIVE", async () => {
+    const { onCoachLinkChanged } = await import("../coach/dashboard");
+    const deletedPaths: string[] = [];
+    const archivedChatIds: string[] = [];
+
+    const fakeDb = {
+      collection: (colName: string) => ({
+        doc: (docId: string) => ({
+          get: async () => ({ exists: colName === "chats" }),
+          set: async (data: Record<string, unknown>) => {
+            if (colName === "chats" && data.status === "REVOKED") {
+              archivedChatIds.push(docId);
+            }
+          },
+          collection: (sub: string) => ({
+            doc: (subId: string) => ({
+              delete: async () => {
+                deletedPaths.push(`${colName}/${docId}/${sub}/${subId}`);
+              },
+            }),
+          }),
+        }),
+      }),
+    };
+
+    const firestoreSpy = jest
+      .spyOn(admin, "firestore")
+      .mockReturnValue(fakeDb as unknown as admin.firestore.Firestore);
+    Object.assign(firestoreSpy, {
+      FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    });
+
+    const handler = (onCoachLinkChanged as unknown as {
+      run: (event: unknown) => Promise<void>;
+    }).run;
+
+    for (const status of ["DECLINED", "PENDING", "INACTIVE"]) {
+      deletedPaths.length = 0;
+      archivedChatIds.length = 0;
+      await handler({
+        data: {
+          before: { exists: true, data: () => ({ athleteId: "ath_1", coachId: "coach_1", status: "ACTIVE" }) },
+          after: { exists: true, data: () => ({ athleteId: "ath_1", coachId: "coach_1", status }) },
+        },
+      });
+      expect(deletedPaths).toEqual(["coachDashboard/coach_1/athletes/ath_1"]);
+      expect(archivedChatIds).toEqual(["ath_1_coach_1", "coach_1_ath_1"]);
+    }
+  });
+
+  test("updatePermissions lehnt REVOKED- und PENDING-Links strikt mit failed-precondition ab", async () => {
+    const { updatePermissions } = await import("../coach");
+    const handler = (updatePermissions as unknown as {
+      run: (req: unknown) => Promise<unknown>;
+    }).run;
+
+    for (const status of ["REVOKED", "PENDING"]) {
+      const fakeDb = {
+        collection: () => ({
+          doc: () => ({
+            get: async () => ({
+              exists: true,
+              data: () => ({ athleteId: "ath_1", coachId: "coach_1", status }),
+            }),
+          }),
+        }),
+      };
+      jest
+        .spyOn(admin, "firestore")
+        .mockReturnValue(fakeDb as unknown as admin.firestore.Firestore);
+
+      await expect(
+        handler({
+          auth: { uid: "ath_1" },
+          data: {
+            coachId: "coach_1",
+            permissions: { activities: true, calendar: true, health: false },
+          },
+        })
+      ).rejects.toMatchObject({ code: "failed-precondition" });
+    }
+  });
+
+  test("seedCoachAthletes bricht außerhalb des Emulators ab und ist nicht in index.ts exportiert", async () => {
+    const prev = process.env.FUNCTIONS_EMULATOR;
+    delete process.env.FUNCTIONS_EMULATOR;
+    try {
+      const { seedCoachAthletes } = await import("../seeds/seed_coach_athletes");
+      await expect(seedCoachAthletes("coach_1")).rejects.toThrow(/Emulator/i);
+      const indexExports = await import("../index");
+      expect("seedCoachAthletes" in indexExports).toBe(false);
+    } finally {
+      if (prev !== undefined) process.env.FUNCTIONS_EMULATOR = prev;
+    }
+  });
 });
