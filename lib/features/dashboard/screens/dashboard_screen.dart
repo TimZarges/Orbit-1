@@ -393,13 +393,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                     child: Semantics(
                       button: true,
-                      label: lang == 'en'
-                          ? 'ORBIT — Go to Home (Today)'
-                          : 'ORBIT — Zur Startseite (Heute)',
+                      label: isTrainer
+                          ? (lang == 'en'
+                              ? 'ORBIT — Go to Home (Athletes)'
+                              : 'ORBIT — Zur Startseite (Athleten)')
+                          : (lang == 'en'
+                              ? 'ORBIT — Go to Home (Today)'
+                              : 'ORBIT — Zur Startseite (Heute)'),
                       child: Tooltip(
-                        message: lang == 'en'
-                            ? 'Go to Home (Today)'
-                            : 'Zur Startseite (Heute)',
+                        message: isTrainer
+                            ? (lang == 'en'
+                                ? 'Go to Home (Athletes)'
+                                : 'Zur Startseite (Athleten)')
+                            : (lang == 'en'
+                                ? 'Go to Home (Today)'
+                                : 'Zur Startseite (Heute)'),
                         child: MouseRegion(
                           cursor: SystemMouseCursors.click,
                           child: Material(
@@ -468,8 +476,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     child: IconButton(
                       key: const Key('rail_settings_button'),
                       icon: const Icon(Icons.settings_outlined),
-                      tooltip: lang == 'en' ? 'Settings' : 'Einstellungen',
-                      onPressed: () => context.push('/settings'),
+                      tooltip: isV2Enabled
+                          ? (lang == 'en'
+                              ? 'Profile & Settings'
+                              : 'Profil & Einstellungen')
+                          : (lang == 'en' ? 'Settings' : 'Einstellungen'),
+                      onPressed: () =>
+                          context.push(isV2Enabled ? '/profile' : '/settings'),
                     ),
                   ),
                   destinations: railDestinations,

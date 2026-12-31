@@ -76,23 +76,22 @@ class UserAvatarCircle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final String? effectiveUrl;
-    String? initials;
-    if (photoUrlOverride != null) {
-      effectiveUrl = photoUrlOverride;
-    } else {
-      final authUser = ref.watch(
-        authStateChangesProvider.select((s) => s.valueOrNull),
-      );
-      final userDoc = ref.watch(
-        userDocumentProvider.select((docAsync) => docAsync.valueOrNull),
-      );
-      effectiveUrl = ProfileAvatarService.resolveAvatarUrl(
-        userDoc,
-        authUser: authUser,
-      );
-      initials = _resolveInitials(userDoc, authEmail: authUser?.email, authName: authUser?.displayName);
-    }
+    final authUser = ref.watch(
+      authStateChangesProvider.select((s) => s.valueOrNull),
+    );
+    final userDoc = ref.watch(
+      userDocumentProvider.select((docAsync) => docAsync.valueOrNull),
+    );
+    final String? effectiveUrl = photoUrlOverride ??
+        ProfileAvatarService.resolveAvatarUrl(
+          userDoc,
+          authUser: authUser,
+        );
+    final String? initials = _resolveInitials(
+      userDoc,
+      authEmail: authUser?.email,
+      authName: authUser?.displayName,
+    );
 
     final ImageProvider? imageProvider = buildImageProvider(
       url: effectiveUrl,

@@ -9,6 +9,7 @@
 /// auf Hell; Dark: Volt `#CDFB17`), DE/EN-lokalisiert, granulare Riverpod-Selektoren.
 library;
 
+import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -33,6 +34,8 @@ import '../../settings/models/app_settings.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/advanced_profile_data.dart';
 import '../models/athlete_training_context.dart';
+import '../services/profile_avatar_service.dart';
+import 'user_avatar_circle.dart';
 import 'v2_training_context_card.dart';
 
 /// V2.0.0-Ansicht „Profil Fortgeschritten“ für Athleten und Coaches.
@@ -64,6 +67,12 @@ class V2AdvancedProfileView extends ConsumerStatefulWidget {
   final Future<void> Function(Map<String, dynamic> savedPayload)?
       onSaveOverride;
 
+  /// Optionaler injizierter [ProfileAvatarService] für isolierte Avatar-Tests.
+  final ProfileAvatarService? avatarServiceOverride;
+
+  /// Optionaler Picker-Override für isolierte Upload-Tests ohne nativen Dateidialog.
+  final Future<Uint8List?> Function()? onPickAvatarBytesOverride;
+
   /// Erstellt die [V2AdvancedProfileView].
   const V2AdvancedProfileView({
     super.key,
@@ -72,6 +81,8 @@ class V2AdvancedProfileView extends ConsumerStatefulWidget {
     this.readOnly = false,
     this.initialUserDocOverride,
     this.onSaveOverride,
+    this.avatarServiceOverride,
+    this.onPickAvatarBytesOverride,
   });
 
   @override
@@ -82,12 +93,28 @@ class V2AdvancedProfileView extends ConsumerStatefulWidget {
 class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
   final _formKey = GlobalKey<FormState>();
 
+  // Persönliche Stammdaten-Controller (read-only E-Mail + editierbare Basisdaten)
+  final _firstNameCtrl = TextEditingController();
+  final _lastNameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _heightCtrl = TextEditingController();
+  final _weightCtrl = TextEditingController();
+
+  // Physiologie- & Schwellenwert-Controller
   final _restingHrCtrl = TextEditingController();
   final _maxHrCtrl = TextEditingController();
   final _lthrCtrl = TextEditingController();
   final _runPaceCtrl = TextEditingController();
   final _swimPaceCtrl = TextEditingController();
   final _ftpCtrl = TextEditingController();
+
+  String? _gender;
+  DateTime? _birthDate;
+  String? _loadedAvatarUrl;
+  bool _avatarExplicitlyRemoved = false;
+  Uint8List? _avatarPreviewBytes;
+  bool _isUploadingAvatar = false;
+  String? _avatarErrorText;
 
   MaxHrSource _maxHrSource = MaxHrSource.profile;
   DateTime? _lthrMeasuredAt;
@@ -114,6 +141,11 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
   @override
   void dispose() {
     // Konsequente Speicherfreigabe aller Eingabe-Controller (AGENTS.md 8.3)
+    _firstNameCtrl.dispose();
+    _lastNameCtrl.dispose();
+    _emailCtrl.dispose();
+    _heightCtrl.dispose();
+    _weightCtrl.dispose();
     _restingHrCtrl.dispose();
     _maxHrCtrl.dispose();
     _lthrCtrl.dispose();
@@ -154,6 +186,66 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
     if (_initialized) return;
     _initialized = true;
 
+    final profileMap = userDoc['profile'] is Map
+        ? Map<String, dynamic>.from(userDoc['profile'] as Map)
+        : const <String, dynamic>{};
+
+    // Persönliche Stammdaten konsistent aus Top-Level & `profile` übernehmen
+    final displayName = (profileMap['displayName'] as String? ??
+            userDoc['displayName'] as String? ??
+            '')
+        .trim();
+    final nameParts = displayName.isNotEmpty
+        ? displayName.split(RegExp(r'\s+'))
+        : const <String>[];
+    final firstName = (profileMap['firstName'] as String? ??
+            userDoc['firstName'] as String? ??
+            (nameParts.isNotEmpty ? nameParts.first : ''))
+        .trim();
+    final lastName = (profileMap['lastName'] as String? ??
+            userDoc['lastName'] as String? ??
+            (nameParts.length > 1 ? nameParts.sublist(1).join(' ') : ''))
+        .trim();
+
+    _firstNameCtrl.text = firstName;
+    _lastNameCtrl.text = lastName;
+
+    String email = (userDoc['email'] as String? ?? '').trim();
+    if (email.isEmpty && widget.targetAthleteId == null) {
+      try {
+        if (Firebase.apps.isNotEmpty) {
+          email = FirebaseAuth.instance.currentUser?.email?.trim() ?? '';
+        }
+      } catch (_) {}
+    }
+    _emailCtrl.text = email;
+
+    final rawGender = (profileMap['gender'] as String? ?? '').trim().toLowerCase();
+    _gender = const {'male', 'female', 'diverse'}.contains(rawGender)
+        ? rawGender
+        : null;
+
+    final birthDateRaw = (profileMap['birthDate'] as String? ?? '').trim();
+    _birthDate =
+        birthDateRaw.isNotEmpty ? DateTime.tryParse(birthDateRaw) : null;
+
+    final rawHeight = profileMap['heightCm'];
+    _heightCtrl.text = rawHeight != null ? rawHeight.toString() : '';
+
+    final rawWeight = profileMap['weightKg'];
+    _weightCtrl.text = rawWeight != null ? rawWeight.toString() : '';
+
+    User? authUser;
+    try {
+      if (Firebase.apps.isNotEmpty && widget.targetAthleteId == null) {
+        authUser = FirebaseAuth.instance.currentUser;
+      }
+    } catch (_) {}
+    _loadedAvatarUrl = ProfileAvatarService.resolveAvatarUrl(
+      userDoc,
+      authUser: authUser,
+    );
+
     final data = AdvancedProfileData.fromUserDoc(userDoc);
     _restingHrCtrl.text = data.restingHrBpm?.toString() ?? '';
     _maxHrCtrl.text = data.maxHrBpm?.toString() ?? '';
@@ -174,6 +266,135 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
     _trainingContext = AthleteTrainingContext.fromMap(
       userDoc['trainingContext'] as Map<String, dynamic>?,
     );
+  }
+
+  /// Ermittelt die aktive UID für Profil- und Avatar-Aktionen.
+  String? _resolveCurrentUid() {
+    if (widget.targetAthleteId != null && widget.targetAthleteId!.isNotEmpty) {
+      return widget.targetAthleteId;
+    }
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        return FirebaseAuth.instance.currentUser?.uid;
+      }
+    } catch (_) {}
+    return widget.initialUserDocOverride?['uid'] as String?;
+  }
+
+  /// Wählt ein neues Profilbild aus, komprimiert es und lädt es über [ProfileAvatarService] hoch.
+  Future<void> _handleUploadAvatar({required bool isEn}) async {
+    if (widget.readOnly || _isUploadingAvatar) return;
+    final uid = _resolveCurrentUid();
+    if (uid == null && widget.avatarServiceOverride == null) return;
+
+    final ProfileAvatarService service = widget.avatarServiceOverride ??
+        ref.read(profileAvatarServiceProvider);
+
+    setState(() {
+      _isUploadingAvatar = true;
+      _avatarErrorText = null;
+    });
+
+    try {
+      final bytes = widget.onPickAvatarBytesOverride != null
+          ? await widget.onPickAvatarBytesOverride!()
+          : await service.pickAndCompressAvatarBytes();
+      if (bytes == null || bytes.isEmpty) {
+        if (mounted) setState(() => _isUploadingAvatar = false);
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _avatarPreviewBytes = bytes;
+          _avatarExplicitlyRemoved = false;
+        });
+      }
+
+      final newUrl = await service.uploadAndPersistAvatar(
+        uid: uid ?? 'test_uid',
+        bytes: bytes,
+      );
+
+      ref.invalidate(userDocumentProvider);
+
+      if (mounted) {
+        setState(() {
+          _loadedAvatarUrl = newUrl;
+          _avatarPreviewBytes = null;
+          _avatarExplicitlyRemoved = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn ? 'Profile photo updated.' : 'Profilbild aktualisiert.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      final isTooLarge = e.toString().contains('AVATAR_TOO_LARGE');
+      final msg = isTooLarge
+          ? (isEn
+              ? 'The selected image exceeds 2 MB. Please choose a smaller photo.'
+              : 'Das ausgewählte Bild ist größer als 2 MB. Bitte wähle ein kleineres Foto.')
+          : (isEn
+              ? 'Could not upload profile photo. Please try again.'
+              : 'Profilbild konnte nicht hochgeladen werden. Bitte versuche es erneut.');
+      if (mounted) {
+        setState(() {
+          _avatarPreviewBytes = null;
+          _avatarErrorText = msg;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingAvatar = false);
+    }
+  }
+
+  /// Entfernt das aktuelle Profilbild sauber und stellt sofort den Initialen-Fallback her.
+  Future<void> _handleRemoveAvatar({required bool isEn}) async {
+    if (widget.readOnly || _isUploadingAvatar) return;
+    final uid = _resolveCurrentUid();
+    if (uid == null && widget.avatarServiceOverride == null) return;
+
+    final ProfileAvatarService service = widget.avatarServiceOverride ??
+        ref.read(profileAvatarServiceProvider);
+
+    setState(() {
+      _isUploadingAvatar = true;
+      _avatarErrorText = null;
+    });
+
+    try {
+      await service.removeAvatar(uid: uid ?? 'test_uid');
+      ref.invalidate(userDocumentProvider);
+
+      if (mounted) {
+        setState(() {
+          _loadedAvatarUrl = null;
+          _avatarPreviewBytes = null;
+          _avatarExplicitlyRemoved = true;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isEn ? 'Profile photo removed.' : 'Profilbild entfernt.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _avatarErrorText = isEn
+              ? 'Could not remove profile photo. Please try again.'
+              : 'Profilbild konnte nicht entfernt werden. Bitte versuche es erneut.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingAvatar = false);
+    }
   }
 
   /// Öffnet einen Datums-Dialog zur Auswahl eines optionalen Messdatums.
@@ -220,26 +441,32 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
     });
   }
 
-  /// Validiert alle optionalen Eingaben und speichert das erweiterte Profil
-  /// abwärtskompatibel in Firestore (`SetOptions(merge: true)`).
+  /// Validiert alle optionalen Eingaben und speichert ausschließlich die editierbaren
+  /// Profil- und Physiologiefelder (niemals gesperrte Server-Felder wie `role`, `coachId`,
+  /// `authorizedCoachIds`, `isAdmin`, `metrics` oder `email`) in Firestore.
   Future<void> _saveAdvancedProfile(bool isEn) async {
     if (widget.readOnly) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    String? uid = widget.targetAthleteId;
-    try {
-      if (uid == null && Firebase.apps.isNotEmpty) {
-        uid = FirebaseAuth.instance.currentUser?.uid;
-      }
-    } catch (e) {
-      debugPrint('[V2AdvancedProfile] Auth-UID beim Laden nicht verfügbar: $e');
-    }
+    final uid = _resolveCurrentUid();
     if (uid == null && widget.onSaveOverride == null) return;
 
     setState(() => _isSaving = true);
     try {
+      final firstName = _firstNameCtrl.text.trim();
+      final lastName = _lastNameCtrl.text.trim();
+      final displayName = '$firstName $lastName'.trim();
+      final heightCm = int.tryParse(_heightCtrl.text.trim());
+      final weightText = _weightCtrl.text.trim().replaceAll(',', '.');
+      final weightKg = double.tryParse(weightText);
+      final birthDateIso = _birthDate != null
+          ? '${_birthDate!.year.toString().padLeft(4, '0')}-'
+              '${_birthDate!.month.toString().padLeft(2, '0')}-'
+              '${_birthDate!.day.toString().padLeft(2, '0')}'
+          : null;
+
       final model = AdvancedProfileData(
         restingHrBpm: int.tryParse(_restingHrCtrl.text.trim()),
         maxHrBpm: int.tryParse(_maxHrCtrl.text.trim()),
@@ -259,18 +486,59 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
         ),
       );
 
+      final advPayload = model.toFirestorePayload();
+      final advProfileMap = advPayload['profile'] is Map
+          ? Map<String, dynamic>.from(advPayload['profile'] as Map)
+          : <String, dynamic>{};
+
+      final personalProfileMap = <String, dynamic>{
+        ...advProfileMap,
+        'firstName': firstName,
+        'lastName': lastName,
+        'displayName': displayName,
+        'gender': _gender,
+        'birthDate': birthDateIso,
+        'heightCm': heightCm,
+        'weightKg': weightKg,
+      };
+
+      // Strukturiertes Payload (für Tests & konsistente Struktur, strikt ohne Server-Felder)
       final payload = <String, dynamic>{
-        ...model.toFirestorePayload(),
+        ...advPayload,
+        'firstName': firstName,
+        'lastName': lastName,
+        'displayName': displayName,
+        'profile': personalProfileMap,
         'trainingContext': _trainingContext.toMap(),
       };
 
       if (widget.onSaveOverride != null) {
         await widget.onSaveOverride!(payload);
       } else {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .set(payload, SetOptions(merge: true));
+        // Explizites update() mit Dot-Notation schont unberührte profile-Subfelder
+        // (z. B. photoUrl, experienceLevel) und sendet niemals Server-Felder mit.
+        final updateMap = <String, dynamic>{
+          'firstName': firstName,
+          'lastName': lastName,
+          'displayName': displayName,
+          'trainingContext': _trainingContext.toMap(),
+          if (advPayload.containsKey('thresholds'))
+            'thresholds': advPayload['thresholds'],
+          if (advPayload.containsKey('personalBests'))
+            'personalBests': advPayload['personalBests'],
+          for (final entry in personalProfileMap.entries)
+            'profile.${entry.key}': entry.value,
+        };
+        final docRef = FirebaseFirestore.instance.collection('users').doc(uid);
+        try {
+          await docRef.update(updateMap);
+        } on FirebaseException catch (e) {
+          if (e.code == 'not-found') {
+            await docRef.set(payload, SetOptions(merge: true));
+          } else {
+            rethrow;
+          }
+        }
         ref.invalidate(userDocumentProvider);
       }
 
@@ -278,9 +546,7 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              isEn
-                  ? 'Advanced profile saved!'
-                  : 'Profil Fortgeschritten gespeichert!',
+              isEn ? 'Profile saved!' : 'Profil gespeichert!',
             ),
           ),
         );
@@ -292,7 +558,7 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
           SnackBar(
             content: Text(
               isEn
-                  ? 'Error saving advanced profile: $e'
+                  ? 'Error saving profile: $e'
                   : 'Fehler beim Speichern: $e',
             ),
             backgroundColor: AppColors.statusError(isDark: isDark),
@@ -366,6 +632,32 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // 0a. Profilbild-Sektion ganz oben (Option A+, gemeinsames UserAvatarCircle)
+                          _buildAvatarHeaderSection(
+                            isDark: isDark,
+                            isEn: isEn,
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            accentColor: accentColor,
+                            onAccentColor: onAccentColor,
+                          ),
+                          const SizedBox(height: 16),
+
+                          // 0b. Persönliche Daten (Vorname, Nachname, read-only E-Mail & optionale Stammdaten)
+                          _buildPersonalDataSection(
+                            isDark: isDark,
+                            isEn: isEn,
+                            countryCode: countryCode,
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            accentColor: accentColor,
+                          ),
+                          const SizedBox(height: 16),
+
                           // Ruhiger Hinweis zu freiwilligen Angaben & Coach-Ansicht
                           _InfoBanner(
                             icon: widget.readOnly
@@ -1174,6 +1466,492 @@ class _V2AdvancedProfileViewState extends ConsumerState<V2AdvancedProfileView> {
                 ),
               ),
       ),
+    );
+  }
+
+  /// Baut die Profilbild-Sektion ganz oben im Profil-Tab (Option A+, 0 Drop-Shadows).
+  ///
+  /// Nutzt exakt das gemeinsame [UserAvatarCircle] (`radius: 40`), zeigt Initialen-Fallback,
+  /// bietet Upload/Entfernen mit `>= 48x48 dp` Tippfläche sowie klaren Lade- & Fehlerstatus.
+  Widget _buildAvatarHeaderSection({
+    required bool isDark,
+    required bool isEn,
+    required Color cardBg,
+    required Color borderColor,
+    required Color primaryText,
+    required Color secondaryText,
+    required Color accentColor,
+    required Color onAccentColor,
+  }) {
+    final liveDoc = ref.watch(
+      userDocumentProvider.select((asyncDoc) => asyncDoc.valueOrNull),
+    );
+    final liveUrl = widget.targetAthleteId == null
+        ? ProfileAvatarService.resolveAvatarUrl(liveDoc)
+        : null;
+    final effectiveAvatarUrl = _avatarExplicitlyRemoved
+        ? ''
+        : (_loadedAvatarUrl ?? liveUrl);
+    final hasActivePhoto = (_avatarPreviewBytes != null &&
+            _avatarPreviewBytes!.isNotEmpty) ||
+        (effectiveAvatarUrl != null && effectiveAvatarUrl.trim().isNotEmpty);
+
+    final fullName =
+        '${_firstNameCtrl.text.trim()} ${_lastNameCtrl.text.trim()}'.trim();
+
+    return Container(
+      key: const Key('v2_profile_avatar_section'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              UserAvatarCircle(
+                key: const Key('v2_profile_avatar_circle'),
+                radius: 40,
+                previewBytes: _avatarPreviewBytes,
+                photoUrlOverride:
+                    widget.targetAthleteId != null || _avatarExplicitlyRemoved || _loadedAvatarUrl != null
+                        ? (effectiveAvatarUrl ?? '')
+                        : null,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      fullName.isNotEmpty
+                          ? fullName
+                          : (isEn ? 'Your Profile' : 'Dein Profil'),
+                      style: AppTypography.title.copyWith(
+                        fontSize: 17,
+                        color: primaryText,
+                      ),
+                    ),
+                    if (_emailCtrl.text.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        _emailCtrl.text.trim(),
+                        style: AppTypography.bodySmall.copyWith(
+                          fontSize: 12.5,
+                          color: secondaryText,
+                        ),
+                      ),
+                    ],
+                    if (!widget.readOnly) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            key: const Key('v2_profile_upload_avatar_btn'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: accentColor,
+                              foregroundColor: onAccentColor,
+                              minimumSize: const Size(48, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: _isUploadingAvatar
+                                ? null
+                                : () => _handleUploadAvatar(isEn: isEn),
+                            icon: _isUploadingAvatar
+                                ? SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: onAccentColor,
+                                    ),
+                                  )
+                                : const Icon(Icons.photo_camera_outlined, size: 18),
+                            label: Text(
+                              isEn ? 'Change photo' : 'Profilbild ändern',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (hasActivePhoto)
+                            OutlinedButton.icon(
+                              key: const Key('v2_profile_remove_avatar_btn'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: primaryText,
+                                side: BorderSide(color: borderColor),
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: _isUploadingAvatar
+                                  ? null
+                                  : () => _handleRemoveAvatar(isEn: isEn),
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              label: Text(
+                                isEn ? 'Remove photo' : 'Bild entfernen',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_avatarErrorText != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _avatarErrorText!,
+              key: const Key('v2_profile_avatar_error'),
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.statusError(isDark: isDark),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Baut die ruhige Karte „Persönliche Daten“ / „Personal details“ (Option A+, DE/EN).
+  ///
+  /// Enthält Vorname, Nachname, schreibgeschützte Login-E-Mail sowie die bestehenden
+  /// optionalen Profilfelder (Geburtsdatum, Geschlecht, Körpergröße, Gewicht).
+  Widget _buildPersonalDataSection({
+    required bool isDark,
+    required bool isEn,
+    required String countryCode,
+    required Color cardBg,
+    required Color borderColor,
+    required Color primaryText,
+    required Color secondaryText,
+    required Color accentColor,
+  }) {
+    final birthDateLabel = _birthDate != null
+        ? CountryDateTimeFormatter.formatDate(
+            _birthDate!,
+            countryCode: countryCode,
+          )
+        : (isEn ? 'Not set' : 'Nicht angegeben');
+
+    return _SectionCard(
+      key: const Key('v2_profile_personal_data_section'),
+      title: isEn ? 'Personal details' : 'Persönliche Daten',
+      cardBg: cardBg,
+      borderColor: borderColor,
+      primaryText: primaryText,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 520;
+            final firstField = TextFormField(
+              key: const Key('v2_profile_first_name_field'),
+              controller: _firstNameCtrl,
+              enabled: !widget.readOnly,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: isEn ? 'First name' : 'Vorname',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              validator: (val) {
+                if ((val ?? '').trim().length > 80) {
+                  return isEn ? 'Max. 80 characters' : 'Max. 80 Zeichen';
+                }
+                return null;
+              },
+            );
+            final lastField = TextFormField(
+              key: const Key('v2_profile_last_name_field'),
+              controller: _lastNameCtrl,
+              enabled: !widget.readOnly,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: isEn ? 'Last name' : 'Nachname',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              validator: (val) {
+                if ((val ?? '').trim().length > 80) {
+                  return isEn ? 'Max. 80 characters' : 'Max. 80 Zeichen';
+                }
+                return null;
+              },
+            );
+
+            if (isWide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: firstField),
+                  const SizedBox(width: 12),
+                  Expanded(child: lastField),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                firstField,
+                const SizedBox(height: 12),
+                lastField,
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+
+        // Schreibgeschützte Login-E-Mail-Adresse mit klarem Hinweis
+        TextFormField(
+          key: const Key('v2_profile_email_readonly_field'),
+          controller: _emailCtrl,
+          readOnly: true,
+          enabled: false,
+          decoration: InputDecoration(
+            labelText: isEn ? 'Email address' : 'E-Mail-Adresse',
+            helperText: isEn
+                ? 'Your sign-in email address cannot be changed directly here.'
+                : 'Deine Anmelde-E-Mail-Adresse kann hier nicht direkt geändert werden.',
+            helperMaxLines: 2,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Geburtsdatum & Geschlecht (optional)
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 520;
+            final birthField = InkWell(
+              key: const Key('v2_profile_birthdate_picker'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: widget.readOnly
+                  ? null
+                  : () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _birthDate ?? DateTime(1995, 6, 15),
+                        firstDate: DateTime(1920),
+                        lastDate: DateTime.now(),
+                      );
+                      if (picked != null && mounted) {
+                        setState(() => _birthDate = picked);
+                      }
+                    },
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: isEn ? 'Date of birth (optional)' : 'Geburtsdatum (optional)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  suffixIcon: (!widget.readOnly && _birthDate != null)
+                      ? IconButton(
+                          tooltip: isEn ? 'Clear date' : 'Datum entfernen',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () => setState(() => _birthDate = null),
+                        )
+                      : Icon(
+                          Icons.calendar_today_outlined,
+                          size: 18,
+                          color: secondaryText,
+                        ),
+                ),
+                child: Text(
+                  birthDateLabel,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: _birthDate != null ? primaryText : secondaryText,
+                  ),
+                ),
+              ),
+            );
+
+            final genderField = DropdownButtonFormField<String?>(
+              key: const Key('v2_profile_gender_dropdown'),
+              initialValue: _gender,
+              decoration: InputDecoration(
+                labelText: isEn ? 'Gender (optional)' : 'Geschlecht (optional)',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              items: [
+                DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text(isEn ? 'Not specified' : 'Nicht angegeben'),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'male',
+                  child: Text(isEn ? 'Male' : 'Männlich'),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'female',
+                  child: Text(isEn ? 'Female' : 'Weiblich'),
+                ),
+                DropdownMenuItem<String?>(
+                  value: 'diverse',
+                  child: Text(isEn ? 'Diverse' : 'Divers'),
+                ),
+              ],
+              onChanged: widget.readOnly
+                  ? null
+                  : (val) => setState(() => _gender = val),
+            );
+
+            if (isWide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: birthField),
+                  const SizedBox(width: 12),
+                  Expanded(child: genderField),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                birthField,
+                const SizedBox(height: 12),
+                genderField,
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+
+        // Körpergröße (cm) & Gewicht (kg) — optional
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 520;
+            final heightField = TextFormField(
+              key: const Key('v2_profile_height_field'),
+              controller: _heightCtrl,
+              enabled: !widget.readOnly,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: isEn ? 'Height in cm (optional)' : 'Körpergröße in cm (optional)',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              validator: (val) {
+                final clean = (val ?? '').trim();
+                if (clean.isEmpty) return null;
+                final parsed = int.tryParse(clean);
+                if (parsed == null || parsed < 100 || parsed > 250) {
+                  return isEn ? 'Enter 100–250 cm' : 'Bitte 100–250 cm eingeben';
+                }
+                return null;
+              },
+            );
+
+            final weightField = TextFormField(
+              key: const Key('v2_profile_weight_field'),
+              controller: _weightCtrl,
+              enabled: !widget.readOnly,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: isEn ? 'Weight in kg (optional)' : 'Gewicht in kg (optional)',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              validator: (val) {
+                final clean = (val ?? '').trim().replaceAll(',', '.');
+                if (clean.isEmpty) return null;
+                final parsed = double.tryParse(clean);
+                if (parsed == null || parsed < 30 || parsed > 250) {
+                  return isEn ? 'Enter 30–250 kg' : 'Bitte 30–250 kg eingeben';
+                }
+                return null;
+              },
+            );
+
+            if (isWide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: heightField),
+                  const SizedBox(width: 12),
+                  Expanded(child: weightField),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                heightField,
+                const SizedBox(height: 12),
+                weightField,
+              ],
+            );
+          },
+        ),
+        if (!widget.readOnly) ...[
+          const SizedBox(height: 14),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              key: const Key('v2_profile_personal_save_btn'),
+              style: FilledButton.styleFrom(
+                backgroundColor: accentColor,
+                foregroundColor: isDark ? AppColors.navy : AppColors.white,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: _isSaving ? null : () => _saveAdvancedProfile(isEn),
+              icon: _isSaving
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: isDark ? AppColors.navy : AppColors.white,
+                      ),
+                    )
+                  : const Icon(Icons.save_outlined, size: 18),
+              label: Text(
+                isEn ? 'Save personal details' : 'Persönliche Daten speichern',
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

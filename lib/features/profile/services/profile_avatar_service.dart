@@ -22,6 +22,9 @@ typedef AvatarUploadCallback = Future<String> Function(
   Uint8List bytes,
 );
 
+/// Callback-Signatur für testbares Entfernen des Profilbildes ohne Live-Firebase.
+typedef AvatarRemoveCallback = Future<void> Function(String uid);
+
 /// Service zur dauerhaften Profilbild-Verwaltung (Android & ORBIT Web).
 ///
 /// Was:
@@ -35,12 +38,21 @@ typedef AvatarUploadCallback = Future<String> Function(
 /// Warum: Base64-Strings direkt in Firestore sprengen schnell das Dokumentlimit und
 /// wurden beim nachträglichen Speichern nicht sauber mit der Topbar synchronisiert.
 class ProfileAvatarService {
+  /// Maximale zulässige Dateigröße nach clientseitiger Skalierung (2 MB).
+  static const int maxAvatarBytes = 2 * 1024 * 1024;
+
   /// Optionaler Override für isolierte Tests ohne echtes Firebase.
   final AvatarUploadCallback? _uploadOverride;
 
+  /// Optionaler Override zum Entfernen des Profilbildes in Tests.
+  final AvatarRemoveCallback? _removeOverride;
+
   /// Erstellt einen [ProfileAvatarService].
-  const ProfileAvatarService({AvatarUploadCallback? uploadOverride})
-      : _uploadOverride = uploadOverride;
+  const ProfileAvatarService({
+    AvatarUploadCallback? uploadOverride,
+    AvatarRemoveCallback? removeOverride,
+  })  : _uploadOverride = uploadOverride,
+        _removeOverride = removeOverride;
 
   /// Ermittelt die gespeicherte Profilbild-URL konsistent aus Firestore-Dokument
   /// und Firebase-Auth-Fallback (ignoriert leere Strings).
@@ -76,10 +88,14 @@ class ProfileAvatarService {
     if (rawBytes.isEmpty) return null;
 
     // Zu große Kamera-/Galeriefotos (> 450 KB) auf max. 512px Breite skalieren
+    Uint8List resultBytes = rawBytes;
     if (rawBytes.lengthInBytes > 450 * 1024) {
-      return _downscaleImageBytes(rawBytes, targetWidth: 512);
+      resultBytes = await _downscaleImageBytes(rawBytes, targetWidth: 512);
     }
-    return rawBytes;
+    if (resultBytes.lengthInBytes > maxAvatarBytes) {
+      throw StateError('AVATAR_TOO_LARGE');
+    }
+    return resultBytes;
   }
 
   /// Skaliert Bild-Bytes sicher per nativer Codec-Engine herunter, um Bandbreite
@@ -160,6 +176,51 @@ class ProfileAvatarService {
     }
 
     return downloadUrl;
+  }
+
+  /// Entfernt das gespeicherte Profilbild sauber aus Cloud Storage, Firestore und Firebase Auth.
+  ///
+  /// Was: Setzt `photoUrl` & `avatarUrl` (Top-Level & `profile`) auf `null` und löscht
+  /// `users/{uid}/avatars/profile.jpg` (ignoriert `object-not-found`).
+  /// Warum: Garantiert, dass auch Top-Bar-Avatare sofort auf den Initialen-Fallback wechseln.
+  Future<void> removeAvatar({required String uid}) async {
+    final override = _removeOverride;
+    if (override != null) {
+      await override(uid);
+      return;
+    }
+
+    if (Firebase.apps.isEmpty) {
+      throw StateError('Firebase ist nicht initialisiert.');
+    }
+
+    try {
+      await FirebaseStorage.instance
+          .ref('users/$uid/avatars/profile.jpg')
+          .delete();
+    } on FirebaseException catch (e) {
+      if (e.code != 'object-not-found') {
+        debugPrint('Warnung beim Löschen der Avatar-Datei: ${e.code}');
+      }
+    } catch (e) {
+      debugPrint('Warnung beim Löschen der Avatar-Datei: $e');
+    }
+
+    await FirebaseFirestore.instance.collection('users').doc(uid).update({
+      'photoUrl': null,
+      'avatarUrl': null,
+      'profile.photoUrl': null,
+      'profile.avatarUrl': null,
+    });
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null && user.uid == uid) {
+        await user.updatePhotoURL(null);
+      }
+    } catch (e) {
+      debugPrint('Warnung updatePhotoURL(null): $e');
+    }
   }
 }
 

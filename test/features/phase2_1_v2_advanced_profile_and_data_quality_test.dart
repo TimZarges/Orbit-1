@@ -239,6 +239,7 @@ void main() {
       expect(find.text('Herzfrequenz-Basis'), findsOneWidget);
       // Im Einsteiger-Niveau sind Experten-Sektionen verborgen -> auf Experte umschalten
       expect(find.text('Persönliche Bestleistungen (PRs)'), findsNothing);
+      await tester.ensureVisible(find.text('Experte'));
       await tester.tap(find.text('Experte'));
       await tester.pumpAndSettle();
       expect(find.text('Schwellenwerte & Messdaten'), findsOneWidget);
@@ -328,6 +329,7 @@ void main() {
 
       expect(find.text('Profile & Settings'), findsOneWidget);
       expect(find.text('Heart Rate Baseline'), findsOneWidget);
+      await tester.ensureVisible(find.text('Expert'));
       await tester.tap(find.text('Expert'));
       await tester.pumpAndSettle();
       expect(find.text('Personal Bests (PRs)'), findsOneWidget);
