@@ -519,39 +519,52 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 ),
                 const SizedBox(width: 4),
 
-                // Text-Eingabefeld (`Enter` = Senden am Desktop, `Shift+Enter` = Zeilenumbruch)
+                // Text-Eingabefeld (`Enter` = Senden am Desktop, `Shift+Enter` = Zeilenumbruch).
+                // Bewusst OHNE äußeren gerahmten Container: das TextField selbst trägt
+                // exakt eine ruhige Option-A+-Eingabefläche mit explizitem enabled-/focusedBorder,
+                // damit das globale InputDecorationTheme niemals einen zweiten Rahmen erzeugt.
                 Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: subtleBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: borderColor),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: TextField(
-                      key: const Key('chat_input_field'),
-                      controller: _controller,
-                      focusNode: _inputFocusNode,
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.newline,
-                      minLines: 1,
-                      maxLines: 4,
-                      onSubmitted: (_) => _handleSend(),
-                      style: TextStyle(color: primaryText, fontSize: 14.5),
-                      decoration: InputDecoration(
-                        hintText: _hasAttachment
-                            ? (isEn
-                                ? 'Add a comment to this session...'
-                                : 'Begleittext zur Einheit hinzufügen...')
-                            : (isEn
-                                ? 'Write a message...'
-                                : 'Nachricht schreiben...'),
-                        hintStyle:
-                            TextStyle(color: secondaryText, fontSize: 14),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding:
-                            const EdgeInsets.symmetric(vertical: 10),
+                  child: TextField(
+                    key: const Key('chat_input_field'),
+                    controller: _controller,
+                    focusNode: _inputFocusNode,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    minLines: 1,
+                    maxLines: 4,
+                    onSubmitted: (_) => _handleSend(),
+                    style: TextStyle(color: primaryText, fontSize: 14.5),
+                    decoration: InputDecoration(
+                      hintText: _hasAttachment
+                          ? (isEn
+                              ? 'Add a comment to this session...'
+                              : 'Begleittext zur Einheit hinzufügen...')
+                          : (isEn
+                              ? 'Write a message...'
+                              : 'Nachricht schreiben...'),
+                      hintStyle: TextStyle(color: secondaryText, fontSize: 14),
+                      filled: true,
+                      fillColor: subtleBg,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: borderColor, width: 1),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: borderColor, width: 1),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: accent, width: 1.5),
+                      ),
+                      disabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: borderColor, width: 1),
                       ),
                     ),
                   ),
